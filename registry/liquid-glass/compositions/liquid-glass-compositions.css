@@ -16,97 +16,97 @@
   pointer-events: none;
 }
 
-.glass-segmented-surface,
-.glass-segmented-surface .glass-surface__state,
-.glass-segmented-surface .glass-surface__overlay {
+/* Keep the expanding selection outside the shell clip. The material still
+   clips its own rounded edges at fractional device pixel ratios. */
+.glass-segmented-surface.glass-surface,
+.glass-segmented-surface > .glass-surface__overlay {
   overflow: visible;
 }
 
-.glass-segmented-surface {
-  box-shadow:
-    0 1px 1px rgb(0 0 0 / 0.22),
-    0 3px 4px -1px rgb(0 0 0 / 0.18),
-    0 7px 10px -2px rgb(0 0 0 / 0.14),
-    0 13px 20px -4px rgb(0 0 0 / 0.1),
-    0 22px 36px -8px rgb(0 0 0 / 0.07);
+.glass-segmented-surface > .glass-surface__material {
+  overflow: hidden;
 }
 
-.glass-segmented-surface .glass-surface__material {
-  overflow: hidden;
+.glass-segmented-surface,
+.glass-shell {
+  --glass-state-gray: 255;
+  --glass-state-alpha: 0.24;
+  --glass-state-fill: rgb(var(--glass-state-gray) var(--glass-state-gray) var(--glass-state-gray) / var(--glass-state-alpha));
+}
+
+:is(.glass-segmented-surface, .glass-shell)[data-glass-mode="light"] {
+  --glass-state-gray: 0;
+  --glass-state-alpha: 0.08;
 }
 
 .glass-state-chip {
   position: absolute;
   left: 0;
-  top: 4px;
-  height: 40px;
   border-radius: 9999px;
   overflow: hidden;
   pointer-events: none;
 }
 
-.glass-state-chip__fill,
-.glass-chip-active {
+.glass-state-chip__fill {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: rgb(255 255 255 / 0.14);
+}
+
+.glass-state-chip__fill,
+.glass-chip-active {
+  background: var(--glass-state-fill, rgb(255 255 255 / 0.24));
+}
+
+.glass-segmented-surface[data-glass-optics="lit"] .glass-state-chip__fill {
+  background-color: transparent;
+}
+
+.glass-state-chip--pressed,
+.glass-segmented-drag-glass {
+  overflow: visible;
 }
 
 .glass-segmented-drag-glass {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  overflow: hidden;
   pointer-events: none;
 }
 
-.glass-segmented-drag-surface {
+.glass-segmented-drag-surface.glass-surface {
+  box-shadow: none;
   transition: none;
-}
-
-.glass-segmented-drag-surface.glass-surface--backdrop-blur .glass-surface__backdrop {
-  backdrop-filter: blur(var(--glass-blur, 0px))
-    saturate(var(--glass-segmented-drag-saturation, 1));
-}
-
-.glass-segmented-drag-surface.glass-surface--backdrop-svg .glass-surface__backdrop {
-  backdrop-filter: var(--backdrop-filter-id)
-    saturate(var(--glass-segmented-drag-saturation, 1));
 }
 
 .glass-segmented-drag-surface .glass-surface__lens {
   opacity: var(--glass-segmented-drag-progress, 0);
 }
 
+/* A clear pressed chip shows only the contour light over the parent glass. */
+.glass-segmented-drag-surface .glass-kit-edges {
+  mix-blend-mode: normal;
+  --glass-kit-top-edge: rgb(255 255 255 / 0.42);
+  --glass-kit-bottom-edge: rgb(255 255 255 / 0.58);
+}
+
+.glass-segmented-drag-surface[data-glass-mode="light"] .glass-kit-edges {
+  --glass-kit-top-edge: rgb(255 255 255 / 0.9);
+  --glass-kit-bottom-edge: white;
+}
+
+.glass-segmented-drag-surface .glass-kit-base,
+.glass-segmented-drag-surface .glass-kit-luminosity,
+.glass-segmented-drag-surface .glass-kit-shade,
+.glass-segmented-drag-surface .glass-pointer-highlight {
+  display: none;
+}
+
 .glass-shell {
   background: transparent !important;
   overflow: hidden;
-  isolation: isolate;
-}
-
-.glass-shell-lens {
-  z-index: 1;
-  overflow: hidden;
-  background: transparent;
-}
-
-.glass-shell-lens-paint {
-  background-color: color-mix(
-    in srgb,
-    var(--glass-fill, #000000) calc(var(--glass-tint, var(--glass-tint-default, 0.2)) * 100%),
-    transparent
-  );
-}
-
-.glass-shell-spec-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  /* Matches filter-path additive specular; normal alpha is the fallback. */
-  mix-blend-mode: plus-lighter;
+  -webkit-backdrop-filter: blur(var(--glass-tuning-blur, var(--glass-blur, 3px))) saturate(var(--glass-kit-saturation, 2));
+  backdrop-filter: blur(var(--glass-tuning-blur, var(--glass-blur, 3px))) saturate(var(--glass-kit-saturation, 2));
 }
 
 .ios-pointer-native-hover-fill {

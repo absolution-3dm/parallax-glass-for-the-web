@@ -8,27 +8,10 @@ import {
   useTransform,
   type MotionValue,
 } from "motion/react";
+import { observeNearViewport } from "../../registry/liquid-glass/viewport-visibility";
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
 
-/** Hero stack — near-black fill so stacked panes don't wash out milky. */
-const heroStackMaterial = {
-  preset: "navigation" as const,
-  scale: 1,
-  splay: 1,
-  blur: 2,
-  tint: 0.15,
-  depth: 30,
-  specular: 3,
-  fill: "#000000",
-};
-
-/** Keep stacked hero panes from compounding backdrop saturate into neon. */
-const heroStackEngine = {
-  backdropSaturateSvg: 1.1,
-  backdropSaturateCssBlur: 1.08,
-  // Give the oversized hero panes a broader, more legible specular rim.
-  edgeWidth: 5,
-};
+const heroStackMaterial = { preset: "navigation" as const, tint: 0.15 };
 
 /** Staggered hero capsule stack — front-left to back-right. */
 const HERO_CAPSULE_COUNT = 5;
@@ -36,56 +19,57 @@ const HERO_CAPSULE_COUNT = 5;
 /** Axonometric resting pose — negative X tilts as if looking down from above. */
 const HERO_AXON_ROTATE_X = -22;
 const HERO_AXON_ROTATE_Y = -28;
+const HERO_PERSPECTIVE = 2200;
+const faceStyle = {
+  transform: `perspective(${HERO_PERSPECTIVE}px) rotateX(${HERO_AXON_ROTATE_X}deg) rotateY(${HERO_AXON_ROTATE_Y}deg)`,
+};
 
 /** Idle float: small vertical wave, staggered across the stack. */
 const HERO_FLOAT_AMPLITUDE_PX = 5;
 const HERO_FLOAT_PERIOD_SEC = 5.6;
 const HERO_FLOAT_PHASE_STEP = 0.9;
 const HERO_FLOAT_FPS = 12;
+const HERO_FLOAT_RESUME_MS = 120;
 
-/** Pointer pull: shorter travel with a tighter falloff around the hovered pane. */
-const HERO_PULL_DISTANCE_RATIO = 0.14;
-const HERO_PULL_SIGMA_RATIO = 0.62;
+/** Lift neighboring panes together so their bevels stay apart during a hover. */
+const HERO_PULL_DISTANCE_RATIO = 0.09;
+const HERO_PULL_SIGMA_RATIO = 0.9;
 /** Extra hit padding around the panel cluster (relative to cluster size). */
 const HERO_PULL_HIT_PAD_X = 0.35;
 const HERO_PULL_HIT_PAD_Y = 0.22;
 
 /** Panel aspect used when fitting the stack into the orbit stage. */
-const HERO_PANEL_ASPECT = 1;
 const HERO_PANEL_RADIUS_RATIO = 0.25;
 
 /**
  * Pick panel metrics so the axonometric stack fills most of the stage.
- * Sizes step by 8px to avoid thrashing LiquidGlass lens regeneration while resizing.
+ * Sizes step by 8px to keep the panel geometry stable while resizing.
  */
 function resolveHeroPanelMetrics(stageWidth: number, stageHeight: number) {
   const safeW = Math.max(0, stageWidth);
   const safeH = Math.max(0, stageHeight);
   // Fill most of the stage; leave a little room for the projected Z-stack margins.
-  const sizeByStage = Math.min(safeW * 0.7, safeH * 0.7);
-  const size = Math.round(Math.min(320, Math.max(180, sizeByStage)) / 8) * 8;
+  const sizeByStage = Math.min(safeW * 0.56, safeH * 0.56);
+  const size = Math.round(Math.min(320, Math.max(96, sizeByStage)) / 8) * 8;
   const radius = size * HERO_PANEL_RADIUS_RATIO;
-  const depthStep = Math.round(Math.min(136, Math.max(80, size * 0.42)));
+  const depthStep = Math.round(size * 0.42);
   return { width: size, height: size, radius, depthStep };
 }
 
 const HERO_PANEL_FALLBACK = resolveHeroPanelMetrics(560, 640);
 
 /**
- * Project a pure-Z offset through rotateY then rotateX. Panels stay
- * XY-aligned in model space; screen stagger comes only from this projection.
- *
- * Each panel applies the same rotateX/Y itself (transform-style: flat) instead
- * of sitting under a preserve-3d stage — that keeps the axonometric face tilt
- * while avoiding the WebKit bug where a rotating 3D ancestor drops
- * backdrop-filter on some panes.
+ * Project the depth of each pane. The face itself owns the rotation
+ * so both CSS paint and the shader see the same local perspective.
  */
 function projectAxonZ(z: number, rotateXDeg: number, rotateYDeg: number) {
   const alpha = (rotateXDeg * Math.PI) / 180;
   const beta = (rotateYDeg * Math.PI) / 180;
+  const scale = HERO_PERSPECTIVE / (HERO_PERSPECTIVE - z * Math.cos(beta) * Math.cos(alpha));
   return {
-    x: z * Math.sin(beta),
-    y: -z * Math.cos(beta) * Math.sin(alpha),
+    x: scale * z * Math.sin(beta),
+    y: -scale * z * Math.cos(beta) * Math.sin(alpha),
+    scale,
   };
 }
 
@@ -110,7 +94,7 @@ function HeroStackPanel({
   height: number;
   radius: number;
   depthStep: number;
-  pullPointerX: MotionValue<number>;
+  pullPointerX: MotionValue<number | null>;
   floatClock: MotionValue<number>;
 }) {
   // Center the Z stack on 0 so the projected stack stays visually centered.
@@ -130,11 +114,13 @@ function HeroStackPanel({
   const pull = useSpring(0, { stiffness: 280, damping: 28, mass: 0.55 });
 
   useEffect(() => {
-    const unsub = pullPointerX.on("change", (px) => {
-      pull.set(heroPullProximity(Number(px), rest.x, sigma));
-    });
-    pull.set(heroPullProximity(pullPointerX.get(), rest.x, sigma));
-    return unsub;
+    const syncPull = (px: number | null) => {
+      // An offscreen spring would keep redrawing both canvases during scroll.
+      if (px === null) pull.jump(0);
+      else pull.set(heroPullProximity(px, rest.x, sigma));
+    };
+    syncPull(pullPointerX.get());
+    return pullPointerX.on("change", syncPull);
   }, [pullPointerX, pull, rest.x, sigma]);
 
   const y = useTransform([pull, floatClock], ([p, t]) => {
@@ -148,24 +134,21 @@ function HeroStackPanel({
     <motion.div
       className="hero-orbit__capsule"
       style={{
-        width,
-        height,
+        width: width * rest.scale,
+        height: height * rest.scale,
+        left: (1 - rest.scale) * width / 2,
+        top: (1 - rest.scale) * height / 2,
         zIndex,
         x: rest.x,
         y,
-        rotateX: HERO_AXON_ROTATE_X,
-        rotateY: HERO_AXON_ROTATE_Y,
-        // Large perspective ≈ orthographic axonometric foreshortening.
-        transformPerspective: 12000,
-        transformOrigin: "50% 50%",
       }}
     >
       <LiquidGlass
-        width={width}
-        height={height}
-        borderRadius={radius}
+        width="100%"
+        height="100%"
+        borderRadius={radius * rest.scale}
+        style={faceStyle}
         material={heroStackMaterial}
-        engine={heroStackEngine}
         pointerHighlight={false}
         className="hero-orbit__capsule-glass"
       />
@@ -179,43 +162,66 @@ export function HeroFloatStage() {
   const [metrics, setMetrics] = useState(HERO_PANEL_FALLBACK);
   const reduceMotionRef = useRef(false);
 
-  // Pull uses cluster-local X. Far value collapses all pulls.
-  const pullPointerX = useMotionValue(10_000);
+  // A normal pointer exit springs back. Hidden panes reset immediately.
+  const pullPointerX = useMotionValue<number | null>(null);
   const floatClock = useMotionValue(0);
 
   useEffect(() => {
-    const reduceMq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const syncReduce = () => {
-      reduceMotionRef.current = reduceMq.matches;
-      if (reduceMq.matches) {
-        pullPointerX.set(10_000);
-        floatClock.set(0);
+    const cluster = clusterRef.current;
+    if (!cluster) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = 0;
+    let resumeTimer = 0;
+    let visible = false;
+    let lastUpdate = 0;
+    const frameInterval = 1000 / HERO_FLOAT_FPS;
+    function tick(now: number) {
+      const elapsed = now - lastUpdate;
+      if (elapsed >= frameInterval) {
+        const step = elapsed - (elapsed % frameInterval);
+        lastUpdate += step;
+        floatClock.set(floatClock.get() + step / 1000);
       }
-    };
-    syncReduce();
-    reduceMq.addEventListener("change", syncReduce);
+      frame = requestAnimationFrame(tick);
+    }
+    function sync() {
+      reduceMotionRef.current = reduced.matches;
+      cancelAnimationFrame(frame);
+      if (!visible || document.hidden || reduced.matches) {
+        pullPointerX.set(null);
+        if (reduced.matches) floatClock.set(0);
+      } else if (!resumeTimer) {
+        // Resume from the last displayed phase, excluding time spent paused.
+        lastUpdate = performance.now();
+        frame = requestAnimationFrame(tick);
+      }
+    }
+    function pauseForScroll() {
+      // A single wave step invalidates both the hero and the scrolling texture.
+      if (!visible || reduceMotionRef.current) return;
+      if (!resumeTimer) cancelAnimationFrame(frame);
+      window.clearTimeout(resumeTimer);
+      resumeTimer = window.setTimeout(() => {
+        resumeTimer = 0;
+        sync();
+      }, HERO_FLOAT_RESUME_MS);
+    }
+    const stop = observeNearViewport(cluster, near => {
+      visible = near;
+      sync();
+    }, "100px 0px"); // Projected panes extend above and below the cluster.
+    window.addEventListener("scroll", pauseForScroll, { passive: true });
+    document.addEventListener("visibilitychange", sync);
+    reduced.addEventListener("change", sync);
     return () => {
-      reduceMq.removeEventListener("change", syncReduce);
+      stop();
+      window.clearTimeout(resumeTimer);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", pauseForScroll);
+      document.removeEventListener("visibilitychange", sync);
+      reduced.removeEventListener("change", sync);
     };
   }, [pullPointerX, floatClock]);
-
-  useEffect(() => {
-    if (reduceMotionRef.current) return;
-    let frame = 0;
-    const started = performance.now();
-    let lastUpdate = started;
-    const frameInterval = 1000 / HERO_FLOAT_FPS;
-    const tick = (now: number) => {
-      const elapsed = now - lastUpdate;
-      if (!reduceMotionRef.current && elapsed >= frameInterval) {
-        lastUpdate = now - (elapsed % frameInterval);
-        floatClock.set((now - started) / 1000);
-      }
-      frame = window.requestAnimationFrame(tick);
-    };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
-  }, [floatClock]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -242,10 +248,10 @@ export function HeroFloatStage() {
 
   useEffect(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    const cluster = clusterRef.current;
+    if (!stage || !cluster) return;
 
-    // Cache cluster bounds — reading layout every pointermove while glass
-    // backdrops are busy can return hitchy rects and amplify pull jumps.
+    // Measure only on the first pointer move after a scroll or resize.
     let clusterCenterX = 0;
     let hitLeft = 0;
     let hitRight = 0;
@@ -253,9 +259,10 @@ export function HeroFloatStage() {
     let hitBottom = 0;
     let hasHitBounds = false;
 
+    const invalidateBounds = () => {
+      hasHitBounds = false;
+    };
     const syncClusterBounds = () => {
-      const cluster = clusterRef.current;
-      if (!cluster) return;
       const rect = cluster.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const padX = rect.width * HERO_PULL_HIT_PAD_X;
@@ -267,7 +274,6 @@ export function HeroFloatStage() {
       hitBottom = rect.bottom + padY;
       hasHitBounds = true;
     };
-    syncClusterBounds();
 
     const clearPull = () => {
       pullPointerX.set(10_000);
@@ -292,17 +298,18 @@ export function HeroFloatStage() {
       pullPointerX.set(event.clientX - clusterCenterX);
     };
 
-    window.addEventListener("scroll", syncClusterBounds, { passive: true });
-    window.addEventListener("resize", syncClusterBounds);
+    window.addEventListener("scroll", invalidateBounds, { passive: true });
+    window.addEventListener("resize", invalidateBounds);
     const resizeObserver =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncClusterBounds) : null;
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(invalidateBounds) : null;
     resizeObserver?.observe(stage);
+    resizeObserver?.observe(cluster);
     // Listen on the orbit stage (not `.hero`) so copy/CTA areas never drive pull.
     stage.addEventListener("pointermove", onPointerMove);
     stage.addEventListener("pointerleave", clearPull);
     return () => {
-      window.removeEventListener("scroll", syncClusterBounds);
-      window.removeEventListener("resize", syncClusterBounds);
+      window.removeEventListener("scroll", invalidateBounds);
+      window.removeEventListener("resize", invalidateBounds);
       resizeObserver?.disconnect();
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerleave", clearPull);
@@ -318,7 +325,7 @@ export function HeroFloatStage() {
           {Array.from({ length: HERO_CAPSULE_COUNT }, (_, index) => (
             <HeroStackPanel
               key={index}
-              index={index}
+              index={HERO_CAPSULE_COUNT - 1 - index}
               width={width}
               height={height}
               radius={radius}

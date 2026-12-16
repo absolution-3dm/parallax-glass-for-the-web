@@ -1,4 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import registry from "../registry.json";
+import { LiquidGlassShadcnPage } from "../src/seo-pages";
 import {
   canonicalUrl,
   getSeoRoute,
@@ -35,9 +39,25 @@ describe("SEO route manifest", () => {
   });
 
   it("uses website/source data on home and breadcrumbs elsewhere", () => {
-    expect(structuredDataFor("/")).toHaveProperty("@graph");
+    const home = structuredDataFor("/")["@graph"];
+    expect(home).toContainEqual(expect.objectContaining({
+      "@type": "SoftwareSourceCode",
+      description: getSeoRoute("/").description,
+      programmingLanguage: expect.arrayContaining(["TypeScript", "CSS", "GLSL"]),
+    }));
     for (const route of seoRoutes.slice(1)) {
       expect(structuredDataFor(route.path)).toHaveProperty("@type", "BreadcrumbList");
+    }
+  });
+
+  it("documents every installable item and its Motion dependency", () => {
+    const html = renderToStaticMarkup(createElement(LiquidGlassShadcnPage));
+    const rows = html.match(/<tr><td>[\s\S]*?<\/tr>/g) ?? [];
+    expect(rows).toHaveLength(registry.items.length);
+    for (const item of registry.items) {
+      const row = rows.find((value) => value.includes(`<code>${item.name}</code>`));
+      const motion = item.dependencies?.includes("motion") ? "Yes" : "No";
+      expect(row).toContain(`<td>${motion}</td></tr>`);
     }
   });
 

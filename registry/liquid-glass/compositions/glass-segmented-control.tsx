@@ -4,6 +4,7 @@ import {
   animate,
   motion,
   useMotionValue,
+  useSpring,
   useTransform,
 } from "motion/react";
 import type { MotionStyle, MotionValue } from "motion/react";
@@ -57,6 +58,8 @@ export type GlassSegmentedControlProps = {
   /** Material for the enlarged chip while pressed/dragged. */
   pressedMaterial?: GlassMaterialInput;
   materialMode?: GlassMaterialMode;
+  /** CSS expression from 0 to 1 controlling the navigation shell's sampler. */
+  materialProgress?: string;
   /** Force the real pressed-glass layer on for stories and visual regression captures. */
   pressedPreview?: boolean;
   className?: string;
@@ -82,12 +85,16 @@ const CHIP_SWITCH_EASE = [0.16, 0.84, 0.18, 1] as const;
 // A press+release with less movement than this counts as "just a tap": the
 // resulting click is allowed through instead of being swallowed as a drag.
 const CHIP_DRAG_CLICK_CANCEL_PX = 4;
+// The pointer pulls the front. A spring follows it and stretches the trailing
+// edge until the body catches up, even if the pointer is still down.
+const CHIP_DRAG_STRETCH_RATIO = 0.22;
+const CHIP_BODY_SPRING = { stiffness: 320, damping: 28, mass: 0.8 } as const;
 
 /**
  * Liquid-glass segmented control (Aave-style tab pill). The selected chip can
  * be grabbed and dragged between items — with mouse, touch, or pen — and
- * releasing snaps to the nearest one; its fixed-size glass grows from the
- * resting footprint into a full refracted surface while held.
+ * releasing snaps to the nearest one. While held, the glass grows from its
+ * resting footprint and stretches horizontally with drag speed.
  *
  * Controlled only: pass `value`/`onValueChange`, same shape as Radix `Tabs`.
  * This component owns geometry, drag physics, and glass material only — it
@@ -105,6 +112,7 @@ export function GlassSegmentedControl({
   material = "navigation",
   pressedMaterial = "selectionPressed",
   materialMode = "dark",
+  materialProgress,
   pressedPreview = false,
   className = "",
   itemClassName = "",
@@ -116,42 +124,34 @@ export function GlassSegmentedControl({
   const chipFinalHeight = itemHeight + radialExpansion * 2;
   const chipFinalRadius = chipFinalHeight / 2;
 
-  const rawActiveIndex = items.findIndex((item) => item.value === value);
-  if (process.env.NODE_ENV !== "production" && rawActiveIndex === -1) {
-    console.warn(
-      `GlassSegmentedControl: value "${value}" does not match any item's value; falling back to index 0.`,
-    );
-  }
-  const activeIndex = Math.max(0, rawActiveIndex);
+  const activeIndex = Math.max(0, items.findIndex((item) => item.value === value));
 
-  // The resting fill tracks its snap position via this state; the separate
-  // pressed/dragged layer owns its own live dimensions so its SVG map can be
-  // rebuilt from the actual animated box (see GlassSurface's ResizeObserver).
+  // The resting fill tracks its snap position. The pressed layer animates independently.
   const [pillX, setPillX] = useState(padding);
   const navRef = useRef<HTMLElement>(null);
   const itemRefs = useRef<Array<HTMLElement | null>>([]);
 
   const chipX = useMotionValue<number>(padding);
   const chipPress = useMotionValue(0); // eased 0→1 press amount (pop while held)
-  const chipWidth = useTransform(chipPress, [0, 1], [itemWidth, chipFinalWidth]);
+  const chipBodyX = useSpring(chipX, CHIP_BODY_SPRING);
+  const chipDrag = useMotionValue(0);
+  const chipTrail = useTransform(() => {
+    const limit = chipFinalWidth * CHIP_DRAG_STRETCH_RATIO;
+    return limit > 0 ? limit * Math.tanh((chipX.get() - chipBodyX.get()) / limit) * chipDrag.get() : 0;
+  });
+  const chipWidth = useTransform(
+    () => itemWidth + (radialExpansion * 2 + Math.abs(chipTrail.get())) * chipPress.get(),
+  );
   const chipHeight = useTransform(chipPress, [0, 1], [itemHeight, chipFinalHeight]);
   const chipTop = useTransform(chipPress, [0, 1], [padding, padding - radialExpansion]);
-  const chipVisualX = useTransform(() => chipX.get() - radialExpansion * chipPress.get());
+  // Extend the left edge on a rightward pull and the right edge on a leftward pull.
+  const chipVisualX = useTransform(
+    () => chipX.get() - (radialExpansion + Math.max(0, chipTrail.get())) * chipPress.get(),
+  );
   const restingFillOpacity = useTransform(chipPress, [0, 0.35, 1], [1, 0.35, 0]);
   const dragGlassOpacity = useTransform(chipPress, [0, 0.25, 1], [0, 0.85, 1]);
-  const dragGlassSaturation = useTransform(dragGlassOpacity, [0, 1], [1, 1.4]);
-  const chipShadow = useTransform(
-    chipPress,
-    [0, 1],
-    [
-      "0px 0px 0px rgba(0, 0, 0, 0), 0px 0px 0px rgba(0, 0, 0, 0)",
-      "0px 10px 24px rgba(0, 0, 0, 0.16), 0px 2px 6px rgba(0, 0, 0, 0.1)",
-    ],
-  );
 
-  // Story/visual-regression state only. This drives the same MotionValue as a
-  // real pointer press, so the enlarged surface, refraction progress, tint,
-  // saturation, shadow and resting-fill fade stay on the production path.
+  // The preview uses the same enlarged lens and selection fade as a real press.
   useLayoutEffect(() => {
     if (!pressedPreview) return;
     chipPress.set(1);
@@ -273,8 +273,9 @@ export function GlassSegmentedControl({
       // small x) while asymptoting to ±radialExpansion however far the
       // pointer keeps going, instead of growing without bound.
       const overshoot = raw - clamped;
-      const bounded =
-        radialExpansion * Math.tanh((overshoot * 0.12) / radialExpansion);
+      const bounded = radialExpansion > 0
+        ? radialExpansion * Math.tanh((overshoot * 0.12) / radialExpansion)
+        : 0;
       chipX.set(clamped + bounded);
     },
     [chipX, radialExpansion],
@@ -292,8 +293,9 @@ export function GlassSegmentedControl({
       dragAbortRef.current = null;
       dragRef.current = null;
       draggingRef.current = false;
+      animate(chipDrag, 0, CHIP_SNAP_SPRING);
       animate(chipPress, pressedPreview ? 1 : 0, CHIP_SNAP_SPRING);
-      if (drag.moved > CHIP_DRAG_CLICK_CANCEL_PX) suppressClickRef.current = true;
+      suppressClickRef.current = event.type === "pointerup" && drag.moved > CHIP_DRAG_CLICK_CANCEL_PX;
 
       const targetIndex = nearestSnapIndex(chipX.get());
       if (targetIndex !== activeIndexRef.current) {
@@ -302,7 +304,7 @@ export function GlassSegmentedControl({
         animate(chipX, snapsRef.current[activeIndexRef.current], CHIP_SNAP_SPRING);
       }
     },
-    [chipX, chipPress, items, nearestSnapIndex, onValueChange, pressedPreview],
+    [chipX, chipPress, chipDrag, items, nearestSnapIndex, onValueChange, pressedPreview],
   );
 
   // Click switching shares one overlapping timeline: movement and the glass
@@ -341,9 +343,15 @@ export function GlassSegmentedControl({
       // `button !== 0` still filters out e.g. a right-click drag with the
       // mouse; touch/pen report button 0 on contact, so this one check works
       // uniformly across all pointer types — no separate mouse/touch branch.
-      if (event.button !== 0) return;
+      if (event.button !== 0 || dragRef.current) return;
+      suppressClickRef.current = false;
       if (index !== activeIndexRef.current) return;
       measure();
+      // A new grab takes ownership from an in-flight snap or click timeline.
+      chipX.stop();
+      chipPress.stop();
+      ++switchEpochRef.current;
+      switchingRef.current = false;
       draggingRef.current = true;
       dragRef.current = {
         pointerId: event.pointerId,
@@ -351,6 +359,8 @@ export function GlassSegmentedControl({
         baseX: chipX.get(),
         moved: 0,
       };
+      chipBodyX.jump(chipX.get());
+      chipDrag.jump(1);
       // Route all subsequent events for this gesture to the item itself
       // (rather than whatever the finger/cursor happens to be over) so a
       // touch drifting off the small item's hit box mid-drag doesn't drop it.
@@ -363,7 +373,7 @@ export function GlassSegmentedControl({
       window.addEventListener("pointerup", handleDragEnd, { signal: ac.signal });
       window.addEventListener("pointercancel", handleDragEnd, { signal: ac.signal });
     },
-    [chipX, chipPress, handleDragEnd, handleDragMove, measure],
+    [chipX, chipPress, chipBodyX, chipDrag, handleDragEnd, handleDragMove, measure],
   );
 
   useLayoutEffect(() => {
@@ -398,8 +408,12 @@ export function GlassSegmentedControl({
     };
   }, [measure]);
 
-  // Drop drag listeners if we unmount mid-drag.
-  useEffect(() => () => dragAbortRef.current?.abort(), []);
+  useEffect(() => () => {
+    dragAbortRef.current?.abort();
+    draggingRef.current = false;
+    dragRef.current = null;
+    chipDrag.jump(0);
+  }, [chipDrag]);
 
   // iOS Safari can still start a text selection (word-select highlight, then
   // the selection-menu callout) from rapid repeated taps even though every
@@ -423,11 +437,12 @@ export function GlassSegmentedControl({
       borderRadius={height / 2}
       material={material}
       materialMode={materialMode}
+      materialProgress={materialProgress}
       className={`glass-pill-surface glass-segmented-surface ${className}`.trim()}
       stateLayer={
         <motion.span
           className="glass-state-chip"
-          style={{ width: itemWidth, x: chipX }}
+          style={{ width: itemWidth, height: itemHeight, top: padding, x: chipX }}
         >
           <motion.span
             className="glass-state-chip__fill"
@@ -437,13 +452,12 @@ export function GlassSegmentedControl({
       }
       overlayLayer={
         <motion.span
-          className="glass-state-chip"
+          className="glass-state-chip glass-state-chip--pressed"
           style={{
             width: chipWidth,
             height: chipHeight,
             top: chipTop,
             x: chipVisualX,
-            boxShadow: chipShadow,
           }}
         >
           <motion.span
@@ -451,10 +465,8 @@ export function GlassSegmentedControl({
             style={
               {
                 "--glass-segmented-drag-progress": dragGlassOpacity,
-                "--glass-segmented-drag-saturation": dragGlassSaturation,
               } as MotionCssVars<{
                 "--glass-segmented-drag-progress": typeof dragGlassOpacity;
-                "--glass-segmented-drag-saturation": typeof dragGlassSaturation;
               }>
             }
           >
@@ -462,7 +474,7 @@ export function GlassSegmentedControl({
               width="100%"
               height="100%"
               borderRadius={chipFinalRadius}
-              refractionProgress={chipPress}
+              backdrop={false}
               material={pressedMaterial}
               materialMode={materialMode}
               className="glass-segmented-drag-surface"
@@ -475,7 +487,7 @@ export function GlassSegmentedControl({
       <nav
         ref={navRef}
         role="tablist"
-        className="relative flex h-full w-full items-center rounded-full p-1"
+        className="relative flex h-full w-full items-center rounded-full"
         // Matches each item's own `touch-action: none` (see below) across the
         // whole pill, not just the pressed item's small hit box: dragging the
         // chip between items means the finger travels over its *neighbors*
@@ -490,7 +502,7 @@ export function GlassSegmentedControl({
         // selection on itself via the `select-none` Tailwind class, but a
         // fast tap landing a few px off-target, right on the bare nav
         // background, wasn't otherwise covered by that per-item rule.
-        style={{ touchAction: "none", userSelect: "none", WebkitUserSelect: "none" } as CSSProperties}
+        style={{ padding, touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}
       >
         {items.map((item, index) => {
           const isActive = index === activeIndex;

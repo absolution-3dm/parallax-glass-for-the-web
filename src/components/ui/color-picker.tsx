@@ -421,8 +421,7 @@ interface StoreState {
 interface Store {
   subscribe: (cb: () => void) => () => void;
   getState: () => StoreState;
-  setColor: (value: ColorValue) => void;
-  setHsv: (value: HSVColorValue) => void;
+  setColor: (value: ColorValue, hsv?: HSVColorValue, emitChange?: boolean) => void;
   setOpen: (value: boolean) => void;
   setFormat: (value: ColorFormat) => void;
   notify: () => void;
@@ -477,7 +476,7 @@ interface ColorPickerProps
     > {
   value?: string;
   defaultValue?: string;
-  onValueChange?: (value: string) => void;
+  onValueChange?: (value: string, hex: string) => void;
   dir?: Direction;
   format?: ColorFormat;
   defaultFormat?: ColorFormat;
@@ -535,29 +534,13 @@ function ColorPicker(props: ColorPickerProps) {
         return () => listenersRef.current.delete(cb);
       },
       getState: () => stateRef.current,
-      setColor: (value: ColorValue) => {
-        if (Object.is(stateRef.current.color, value)) return;
-
-        const prevState = { ...stateRef.current };
+      setColor: (value, hsv = rgbToHsv(value), emitChange = true) => {
+        // Send a single edit. Converting back through rounded HSV can shift
+        // the RGB bytes of a palette preset or a hex value entered by hand.
         stateRef.current.color = value;
-
-        if (propsRef.current.onValueChange) {
-          const colorString = colorToString(value, prevState.format);
-          propsRef.current.onValueChange(colorString);
-        }
-
-        store.notify();
-      },
-      setHsv: (value: HSVColorValue) => {
-        if (Object.is(stateRef.current.hsv, value)) return;
-
-        const prevState = { ...stateRef.current };
-        stateRef.current.hsv = value;
-
-        if (propsRef.current.onValueChange) {
-          const colorValue = hsvToRgb(value);
-          const colorString = colorToString(colorValue, prevState.format);
-          propsRef.current.onValueChange(colorString);
+        stateRef.current.hsv = hsv;
+        if (emitChange) {
+          propsRef.current.onValueChange?.(colorToString(value, stateRef.current.format), rgbToHex(value));
         }
 
         store.notify();
@@ -650,10 +633,9 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
   useIsomorphicLayoutEffect(() => {
     if (valueProp !== undefined) {
       const currentState = store.getState();
+      if (rgbToHex(currentState.color) === valueProp.toLowerCase()) return;
       const color = hexToRgb(valueProp, currentState.color.a);
-      const hsv = rgbToHsv(color);
-      store.setColor(color);
-      store.setHsv(hsv);
+      store.setColor(color, undefined, false);
     }
   }, [valueProp]);
 
@@ -818,8 +800,7 @@ function ColorPickerArea(props: DivProps) {
         a: hsv?.a ?? 1,
       };
 
-      store.setHsv(newHsv);
-      store.setColor(hsvToRgb(newHsv));
+      store.setColor(hsvToRgb(newHsv), newHsv);
     },
     [hsv, store],
   );
@@ -928,8 +909,7 @@ function ColorPickerHueSlider(
         v: hsv?.v ?? 0,
         a: hsv?.a ?? 1,
       };
-      store.setHsv(newHsv);
-      store.setColor(hsvToRgb(newHsv));
+      store.setColor(hsvToRgb(newHsv), newHsv);
     },
     [hsv, store],
   );
@@ -972,8 +952,7 @@ function ColorPickerAlphaSlider(
       const alpha = (values[0] ?? 0) / 100;
       const newColor = { ...color, a: alpha };
       const newHsv = { ...hsv, a: alpha };
-      store.setColor(newColor);
-      store.setHsv(newHsv);
+      store.setColor(newColor, newHsv);
     },
     [color, hsv, store],
   );
@@ -1090,9 +1069,7 @@ function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
       if (result.sRGBHex) {
         const currentAlpha = color?.a ?? 1;
         const newColor = hexToRgb(result.sRGBHex, currentAlpha);
-        const newHsv = rgbToHsv(newColor);
         store.setColor(newColor);
-        store.setHsv(newHsv);
       }
     } catch (error) {
       console.warn("EyeDropper error:", error);
@@ -1183,9 +1160,7 @@ function ColorPickerInput(props: ColorPickerInputProps) {
 
   const onColorChange = React.useCallback(
     (newColor: ColorValue) => {
-      const newHsv = rgbToHsv(newColor);
       store.setColor(newColor);
-      store.setHsv(newHsv);
     },
     [store],
   );

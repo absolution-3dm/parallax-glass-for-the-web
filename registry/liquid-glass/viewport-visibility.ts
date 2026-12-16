@@ -1,12 +1,4 @@
-/**
- * Viewport gating for live glass backdrops.
- *
- * Chromium re-evaluates `backdrop-filter: url(#svg)` whenever sampled content
- * changes (e.g. an animating page background). Off-screen instances still pay
- * that cost unless the filter is detached. Observe near-viewport visibility and
- * only keep the live backdrop active while the surface is close enough to see.
- */
-
+/** Load the WebGL stage as it approaches the viewport. */
 export const GLASS_VIEWPORT_ROOT_MARGIN_PX = 200;
 export const GLASS_VIEWPORT_ROOT_MARGIN = `${GLASS_VIEWPORT_ROOT_MARGIN_PX}px`;
 

@@ -1,0 +1,209 @@
+// Matches the shader arrays. Surfaces beyond this budget keep their CSS paint.
+const MAX_SHELLS = 8;
+
+// The client rect encloses the projected corners, but contains no information
+// about the tilt of the glass itself. Invert the CSS transform restricted to
+// the z=0 face. The inverse takes coordinates relative to that rect's origin.
+function unprojectFace(transform: string, halfWidth: number, halfHeight: number) {
+  const m = new DOMMatrixReadOnly(transform);
+  let left = Infinity, top = Infinity;
+  for (const x of [-halfWidth, halfWidth]) {
+    for (const y of [-halfHeight, halfHeight]) {
+      const w = m.m14 * x + m.m24 * y + m.m44;
+      if (w <= 0) return null;
+      left = Math.min(left, (m.m11 * x + m.m21 * y + m.m41) / w);
+      top = Math.min(top, (m.m12 * x + m.m22 * y + m.m42) / w);
+    }
+  }
+  // Inverting the original 4x4 matrix would require the missing screen Z.
+  const inverse = new DOMMatrixReadOnly([
+    m.m11, m.m12, 0, m.m14,
+    m.m21, m.m22, 0, m.m24,
+    0, 0, 1, 0,
+    m.m41, m.m42, 0, m.m44,
+  ]).inverse().translate(left, top);
+  if (!Number.isFinite(inverse.m11)) return null;
+  return [
+    inverse.m11, inverse.m12, inverse.m14,
+    inverse.m21, inverse.m22, inverse.m24,
+    inverse.m41, inverse.m42, inverse.m44,
+  ];
+}
+
+function materialStrength(style: CSSStyleDeclaration) {
+  const press = style.getPropertyValue("--glass-segmented-drag-progress");
+  return Math.min(1, Math.max(0, parseFloat(style.opacity) * Number(press || 1)));
+}
+
+function writeColor(buffer: Float32Array, i: number, r: number, g: number, b: number, a: number) {
+  const changed = buffer[i] !== Math.fround(r / 255) || buffer[i + 1] !== Math.fround(g / 255) ||
+    buffer[i + 2] !== Math.fround(b / 255) || buffer[i + 3] !== Math.fround(a);
+  if (changed) {
+    buffer[i] = r / 255;
+    buffer[i + 1] = g / 255;
+    buffer[i + 2] = b / 255;
+    buffer[i + 3] = a;
+  }
+  return changed;
+}
+
+export function createGlassBounds() {
+  const rects = new Float32Array(MAX_SHELLS * 4);
+  const faceSizes = new Float32Array(MAX_SHELLS * 2);
+  const inverses = new Float32Array(MAX_SHELLS * 9);
+  const transforms: string[] = [];
+  const radii = new Float32Array(MAX_SHELLS);
+  const strengths = new Float32Array(MAX_SHELLS);
+  const glow = new Float32Array(MAX_SHELLS);
+  const reflectionWidths = new Float32Array(MAX_SHELLS);
+  const bases = new Float32Array(MAX_SHELLS * 4);
+  const fills = new Float32Array(MAX_SHELLS * 4);
+  const saturations = new Float32Array(MAX_SHELLS);
+  const selection = new Float32Array(4);
+  const selectionFill = new Float32Array(2);
+  const active: HTMLElement[] = [];
+  const bounds = {
+    rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active,
+    count: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, measure,
+  };
+  let lastLeft = NaN, lastTop = NaN;
+
+  function measureFace(style: CSSStyleDeclaration, index: number) {
+    // Simple translation and scale already work in client-rect coordinates.
+    // A moving tilted face reuses its inverse while the wrapper translates.
+    const transform = style.transform?.startsWith("matrix3d(") ? style.transform : "";
+    const width = transform ? Math.fround(parseFloat(style.width) / 2) : 0;
+    const height = transform ? Math.fround(parseFloat(style.height) / 2) : 0;
+    const i = index * 2;
+    if (transforms[index] === transform && faceSizes[i] === width && faceSizes[i + 1] === height) return false;
+    transforms[index] = transform;
+    const inverse = width && height && unprojectFace(transform, width, height);
+    faceSizes[i] = inverse ? width : 0;
+    faceSizes[i + 1] = inverse ? height : 0;
+    if (inverse) inverses.set(inverse, index * 9);
+    return true;
+  }
+
+  function measurePaint(shell: HTMLElement, style: CSSStyleDeclaration, index: number) {
+    // The pressed navigation chip only contributes light.
+    const kit = !shell.classList.contains("glass-segmented-drag-surface");
+    const saturation = kit ? Number(style.getPropertyValue("--glass-kit-source-saturation") || 1) : 1;
+    const override = Number(shell.dataset?.glassReflectionWidth);
+    // Negative values inherit the stage width. Zero disables reflection.
+    const width = Number.isFinite(override) ? Math.fround(Math.max(0, override)) : -1;
+    const changed = saturations[index] !== Math.fround(saturation) || reflectionWidths[index] !== width;
+    reflectionWidths[index] = width;
+    saturations[index] = saturation;
+    const i = index * 4;
+    let baseChanged, fillChanged;
+    if (kit) {
+      // Computed tokens include local theme and custom material overrides.
+      const rgb = style.getPropertyValue("--glass-kit-luminosity-rgb").trim().split(/\s+/);
+      const alpha = Number(style.getPropertyValue("--glass-kit-luminosity-alpha"));
+      baseChanged = writeColor(bases, i, 255, 255, 255, Number(style.getPropertyValue("--glass-kit-base-alpha")));
+      fillChanged = writeColor(fills, i, +rgb[0] || 0, +rgb[1] || 0, +rgb[2] || 0, alpha);
+    } else {
+      baseChanged = writeColor(bases, i, 0, 0, 0, 0);
+      fillChanged = writeColor(fills, i, 0, 0, 0, 0);
+    }
+    return changed || baseChanged || fillChanged;
+  }
+
+  function measure(shells: HTMLElement[], viewport: DOMRectReadOnly, controlsChanged = true) {
+    // Preserve the stage-local transform as the viewport moves.
+    if (!controlsChanged && viewport.left === lastLeft && viewport.top === lastTop) return false;
+    lastLeft = viewport.left;
+    lastTop = viewport.top;
+    let count = 0, topEnd = 0, bottomStart = viewport.height;
+    let navigationIndex = -1, dragIndex = -1;
+    let changed = false;
+    let navigation: HTMLElement | null = null;
+    for (const shell of shells) {
+      if (!shell.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const rect = shell.getBoundingClientRect();
+      const left = rect.left - viewport.left, top = rect.top - viewport.top;
+      const { width, height } = rect;
+      if (width <= 0 || height <= 0 || left + width <= 0 || top + height <= 0 ||
+          left >= viewport.width || top >= viewport.height) continue;
+
+      // Only one selection uniform is available. Additional navigation
+      // groups keep the original CSS selection and material together.
+      if (navigation && shell.classList.contains("glass-segmented-surface")) continue;
+      if (shell.classList.contains("glass-segmented-drag-surface") &&
+          (!navigation || !navigation.contains(shell))) continue;
+      const style = getComputedStyle(shell);
+      const strength = materialStrength(style);
+      if (!strength) continue;
+      // Use the measured scale for magnetic presses, auto-height previews
+      // and toolbar transitions. A rounded-full value clamps to half height.
+      if (measureFace(style, count)) changed = true;
+      const halfWidth = faceSizes[count * 2] || width / 2;
+      const halfHeight = faceSizes[count * 2 + 1] || height / 2;
+      const scale = faceSizes[count * 2] ? 1 : height / (shell.offsetHeight || height);
+      const corner = parseFloat(style.borderTopLeftRadius) * scale;
+      const radius = Math.min(halfWidth, halfHeight, Number.isFinite(corner) ? corner : Infinity);
+      const i = count * 4;
+      if (active[count] !== shell) {
+        active[count] = shell;
+        changed = true;
+      }
+      if (measurePaint(shell, style, count)) changed = true;
+      // Direction and the opposing light come from Studio's live material.
+      const power = Math.fround(Number(style.getPropertyValue("--glass-kit-glow-strength") || "0.7"));
+      if (glow[count] !== power) {
+        glow[count] = power;
+        changed = true;
+      }
+      if (shell.classList.contains("glass-segmented-surface")) {
+        navigation = shell;
+        navigationIndex = count;
+      }
+      if (shell.classList.contains("glass-segmented-drag-surface")) dragIndex = count;
+      // Compare at shader precision so fractional transforms settle at rest.
+      if (rects[i] !== Math.fround(left) || rects[i + 1] !== Math.fround(top) ||
+          rects[i + 2] !== Math.fround(width) || rects[i + 3] !== Math.fround(height) ||
+          radii[count] !== Math.fround(radius) || strengths[count] !== Math.fround(strength)) {
+        rects[i] = left;
+        rects[i + 1] = top;
+        rects[i + 2] = width;
+        rects[i + 3] = height;
+        radii[count] = radius;
+        strengths[count] = strength;
+        changed = true;
+      }
+      if (top < viewport.height / 2) topEnd = Math.max(topEnd, top + height);
+      else bottomStart = Math.min(bottomStart, top);
+      if (++count === MAX_SHELLS) break;
+    }
+    active.length = count;
+    // The single navigation selection moves independently, without adding
+    // another refractive lens or displacing other controls from the array.
+    const chip = navigation?.querySelector<HTMLElement>(".glass-state-chip__fill");
+    if (chip) {
+      const rect = chip.getBoundingClientRect();
+      const style = getComputedStyle(chip);
+      const gray = Number(style.getPropertyValue("--glass-state-gray")) / 255;
+      const alpha = Number(style.getPropertyValue("--glass-state-alpha")) * Number(style.opacity);
+      const x = rect.left - viewport.left, y = rect.top - viewport.top;
+      if (selection[0] !== Math.fround(x) || selection[1] !== Math.fround(y) ||
+          selection[2] !== Math.fround(rect.width) || selection[3] !== Math.fround(rect.height) ||
+          selectionFill[0] !== Math.fround(gray) || selectionFill[1] !== Math.fround(alpha)) {
+        selection.set([x, y, rect.width, rect.height]);
+        selectionFill.set([gray, alpha]);
+        changed = true;
+      }
+    } else if (selectionFill[1]) {
+      selectionFill[1] = 0;
+      changed = true;
+    }
+    changed ||= count !== bounds.count || navigationIndex !== bounds.navigationIndex || dragIndex !== bounds.dragIndex;
+    bounds.navigationIndex = navigationIndex;
+    bounds.dragIndex = dragIndex;
+    bounds.count = count;
+    bounds.topEnd = topEnd;
+    bounds.bottomStart = bottomStart;
+    return changed;
+  }
+
+  return bounds;
+}

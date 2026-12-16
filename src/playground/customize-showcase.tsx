@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   CodeIcon,
   ColorsIcon,
   CpuIcon,
-  Cursor02Icon,
   DropletIcon,
   Layers01Icon,
   SlidersHorizontalIcon,
@@ -14,20 +13,14 @@ import {
 } from "@hugeicons/core-free-icons";
 import {
   resolveGlassMaterial,
+  type GlassMaterialMode,
   type GlassMaterialName,
-} from "../../registry/liquid-glass/materials/materials";
-import {
-  glassEngineSnapshot,
-  glassPointerHighlightSnapshot,
-} from "../../registry/liquid-glass/refraction/engine";
+  type GlassMaterialParams,
+} from "../../registry/liquid-glass/liquid-glass";
+import { siteDefaults, studioDefaults } from "../../registry/liquid-glass/studio/studio-settings";
 import { GlassSlider } from "../components/glass-slider";
 import { CustomizeColorField } from "../components/customize-color-field";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "../components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -35,22 +28,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import {
-  advancedMaterialParamDefs,
-  diffPartial,
-  engineParamDefs,
-  formatJsxObject,
-  pointerParamDefs,
-  type EngineState,
-  type PointerState,
-} from "../customizer-params";
+import { exportStudioSettings, previewCode, studioSections } from "../customizer-params";
 import { CodeBlock } from "./code-block";
 import { CustomizerDraggableGlass } from "./customizer-draggable-glass";
 
-const customizerPresets = ["regular", "navigation", "control", "panel"] as const;
-type CustomizerPreset = (typeof customizerPresets)[number];
+const presets = {
+  navigation: "Navigation",
+  control: "Control",
+  panel: "Panel",
+  ultraThin: "Ultra thin",
+  thin: "Thin",
+  regular: "Regular",
+  thick: "Thick",
+  ultraThick: "Ultra thick",
+} satisfies Partial<Record<GlassMaterialName, string>>;
 
-function CustomizerSectionSummary({
+function SectionSummary({
   icon,
   children,
 }: {
@@ -60,223 +53,65 @@ function CustomizerSectionSummary({
   return (
     <summary className="customizer-section__summary">
       <span className="customizer-section__summary-label">
-        <HugeiconsIcon
-          icon={icon}
-          size={14}
-          color="currentColor"
-          strokeWidth={1.75}
-          aria-hidden
-        />
+        <HugeiconsIcon icon={icon} size={14} color="currentColor" strokeWidth={1.75} aria-hidden />
         <span>{children}</span>
       </span>
     </summary>
   );
 }
 
-function CustomizerLabelWithIcon({
-  icon,
-  children,
+function Toggle({
+  label,
+  checked,
+  onChange,
 }: {
-  icon: typeof DropletIcon;
-  children: ReactNode;
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
 }) {
   return (
-    <span className="customizer-label-with-icon">
-      <HugeiconsIcon
-        icon={icon}
-        size={14}
-        color="currentColor"
-        strokeWidth={1.75}
-        aria-hidden
+    <label className="customizer-toggle">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.currentTarget.checked)}
       />
-      <span>{children}</span>
-    </span>
+    </label>
   );
 }
 
 export function CustomizeShowcase() {
-  const engineDefaults = useMemo(() => glassEngineSnapshot(), []);
-  const pointerDefaults = useMemo(() => glassPointerHighlightSnapshot(), []);
-  const initialMaterial = resolveGlassMaterial("regular");
-
-  const [preset, setPreset] = useState<CustomizerPreset>("regular");
-  const [scale, setScale] = useState(initialMaterial.scale);
-  const [blur, setBlur] = useState(initialMaterial.blur);
-  const [tint, setTint] = useState(initialMaterial.tint);
-  const [chroma, setChroma] = useState(initialMaterial.chroma);
-  const [fill, setFill] = useState(initialMaterial.fill);
+  const [preset, setPreset] = useState<GlassMaterialName>("navigation");
+  const [materialMode, setMaterialMode] = useState<GlassMaterialMode>("dark");
+  const [overrides, setOverrides] = useState<Partial<Record<GlassMaterialMode, Partial<GlassMaterialParams>>>>({});
   const [borderRadius, setBorderRadius] = useState(36);
-  const [depth, setDepth] = useState(initialMaterial.depth);
-  const [curvature, setCurvature] = useState(initialMaterial.curvature);
-  const [splay, setSplay] = useState(initialMaterial.splay);
-  const [glow, setGlow] = useState(initialMaterial.glow);
-  const [edgeHighlight, setEdgeHighlight] = useState(initialMaterial.edgeHighlight);
-  const [specular, setSpecular] = useState(initialMaterial.specular);
-  const [specularAngle, setSpecularAngle] = useState(initialMaterial.specularAngle);
-  const [engine, setEngine] = useState<EngineState>(engineDefaults);
-  const [pointerHighlightEnabled, setPointerHighlightEnabled] = useState(true);
-  const [pointerHighlight, setPointerHighlight] = useState<PointerState>(pointerDefaults);
+  const [pointerHighlight, setPointerHighlight] = useState(true);
+  const [settings, setSettings] = useState(siteDefaults);
+  const [renderer, setRenderer] = useState<"auto" | "css">("auto");
+  const [activeRenderer, setActiveRenderer] = useState<"webgl" | "css">("css");
 
-  const applyMaterialPreset = (material: ReturnType<typeof resolveGlassMaterial>) => {
-    setScale(material.scale);
-    setBlur(material.blur);
-    setTint(material.tint);
-    setChroma(material.chroma);
-    setFill(material.fill);
-    setDepth(material.depth);
-    setCurvature(material.curvature);
-    setSplay(material.splay);
-    setGlow(material.glow);
-    setEdgeHighlight(material.edgeHighlight);
-    setSpecular(material.specular);
-    setSpecularAngle(material.specularAngle);
+  const material = { preset, ...overrides[materialMode] };
+  const { blur, tint, fill } = resolveGlassMaterial(material, materialMode);
+  const preview = { borderRadius, material, materialMode, pointerHighlight, settings, renderer };
+  const updateMaterial = (patch: Partial<GlassMaterialParams>) => {
+    setOverrides(current => ({
+      ...current,
+      [materialMode]: { ...current[materialMode], ...patch },
+    }));
   };
-
-  const selectPreset = (next: CustomizerPreset) => {
-    setPreset(next);
-    applyMaterialPreset(resolveGlassMaterial(next));
-  };
-
-  const material = {
-    preset,
-    scale,
-    blur,
-    tint,
-    chroma,
-    fill,
-    depth,
-    curvature,
-    splay,
-    glow,
-    edgeHighlight,
-    specular,
-    specularAngle,
-  } satisfies {
-    preset: GlassMaterialName;
-    scale: number;
-    blur: number;
-    tint: number;
-    chroma: number;
-    fill: string;
-    depth: number;
-    curvature: number;
-    splay: number;
-    glow: number;
-    edgeHighlight: number;
-    specular: number;
-    specularAngle: number;
-  };
-
-  const engineOverrides = useMemo(
-    () => diffPartial(engine, engineDefaults),
-    [engine, engineDefaults],
+  const webgl = renderer === "auto" && activeRenderer === "webgl";
+  const fillDisabled = webgl && settings.themeFill === 0;
+  const shellBlurControl = (
+    <GlassSlider
+      label="Shell blur"
+      value={settings.shellBlur}
+      max={8}
+      step={0.05}
+      display={`${settings.shellBlur} px`}
+      onChange={(shellBlur) => setSettings(current => ({ ...current, shellBlur }))}
+    />
   );
-  const pointerHighlightProp = useMemo(() => {
-    if (!pointerHighlightEnabled) return false as const;
-    const overrides = diffPartial(pointerHighlight, pointerDefaults);
-    return Object.keys(overrides).length > 0 ? overrides : undefined;
-  }, [pointerHighlight, pointerDefaults, pointerHighlightEnabled]);
-
-  const advancedMaterialValues = {
-    depth,
-    curvature,
-    splay,
-    glow,
-    edgeHighlight,
-    specular,
-    specularAngle,
-  };
-
-  const setAdvancedMaterialValue = (key: keyof typeof advancedMaterialValues, value: number) => {
-    switch (key) {
-      case "depth":
-        setDepth(value);
-        break;
-      case "curvature":
-        setCurvature(value);
-        break;
-      case "splay":
-        setSplay(value);
-        break;
-      case "glow":
-        setGlow(value);
-        break;
-      case "edgeHighlight":
-        setEdgeHighlight(value);
-        break;
-      case "specular":
-        setSpecular(value);
-        break;
-      case "specularAngle":
-        setSpecularAngle(value);
-        break;
-    }
-  };
-
-  const setEngineValue = (key: keyof EngineState, value: number) => {
-    setEngine((current) => ({ ...current, [key]: value }));
-  };
-
-  const setPointerValue = (key: keyof PointerState, value: number) => {
-    setPointerHighlight((current) => ({ ...current, [key]: value }));
-  };
-
-  const generatedExample = useMemo(() => {
-    const props = [
-      "width={340}",
-      "height={180}",
-      `borderRadius={${borderRadius}}`,
-      `material={${formatJsxObject(
-        {
-          preset,
-          scale,
-          blur,
-          tint,
-          chroma,
-          fill,
-          depth,
-          curvature,
-          splay,
-          glow,
-          edgeHighlight,
-          specular,
-          specularAngle,
-        },
-        "    ",
-      )}}`,
-    ];
-
-    if (Object.keys(engineOverrides).length > 0) {
-      props.push(`engine={${formatJsxObject(engineOverrides as Record<string, number>, "  ")}}`);
-    }
-
-    if (pointerHighlightProp === false) {
-      props.push("pointerHighlight={false}");
-    } else if (pointerHighlightProp) {
-      props.push(
-        `pointerHighlight={${formatJsxObject(pointerHighlightProp as Record<string, number>, "  ")}}`,
-      );
-    }
-
-    return `<LiquidGlass\n  ${props.join("\n  ")}\n/>`;
-  }, [
-    preset,
-    scale,
-    blur,
-    tint,
-    chroma,
-    fill,
-    depth,
-    curvature,
-    splay,
-    glow,
-    edgeHighlight,
-    specular,
-    specularAngle,
-    borderRadius,
-    engineOverrides,
-    pointerHighlightProp,
-  ]);
 
   return (
     <div className="customizer-layout">
@@ -284,58 +119,49 @@ export function CustomizeShowcase() {
         <p>Interactive React tool</p>
         <h1>Liquid Glass Customizer</h1>
         <span>
-          Tune refraction, blur, tint, chroma, lighting, and radius, then copy
-          the generated JSX.
+          Drag the lens across the scene. Compare light and dark glass,
+          adjust the reflections, then copy the JSX.
         </span>
       </header>
       <CustomizerDraggableGlass
-        borderRadius={borderRadius}
-        material={material}
-        engine={Object.keys(engineOverrides).length > 0 ? engineOverrides : undefined}
-        pointerHighlight={pointerHighlightProp}
+        {...preview}
+        activeRenderer={activeRenderer}
+        onRendererChange={setActiveRenderer}
       />
 
       <div className="customizer-controls">
         <Tabs className="customizer-tabs" defaultValue="controls">
           <TabsList className="customizer-tabs__list" aria-label="Customize panel view">
             <TabsTrigger className="customizer-tabs__trigger" value="controls">
-              <HugeiconsIcon
-                icon={SlidersHorizontalIcon}
-                size={14}
-                color="currentColor"
-                strokeWidth={1.75}
-                aria-hidden
-              />
+              <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} strokeWidth={1.75} aria-hidden />
               Controls
             </TabsTrigger>
             <TabsTrigger className="customizer-tabs__trigger" value="jsx">
-              <HugeiconsIcon
-                icon={CodeIcon}
-                size={14}
-                color="currentColor"
-                strokeWidth={1.75}
-                aria-hidden
-              />
+              <HugeiconsIcon icon={CodeIcon} size={14} strokeWidth={1.75} aria-hidden />
               JSX
             </TabsTrigger>
           </TabsList>
 
           <TabsContent className="customizer-tabs__content" value="controls">
             <div className="customizer-select">
-              <label className="customizer-select__label" htmlFor="customizer-preset">
-                <CustomizerLabelWithIcon icon={Layers01Icon}>Preset</CustomizerLabelWithIcon>
+              <label className="customizer-select__label customizer-label-with-icon" htmlFor="customizer-preset">
+                <HugeiconsIcon icon={Layers01Icon} size={14} strokeWidth={1.75} aria-hidden />
+                Preset
               </label>
               <Select
                 value={preset}
-                onValueChange={(value) => selectPreset(value as CustomizerPreset)}
+                onValueChange={(value) => {
+                  setPreset(value as GlassMaterialName);
+                  setOverrides({});
+                }}
               >
                 <SelectTrigger id="customizer-preset" className="customizer-select__trigger w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="customizer-select__content" position="popper" align="start">
-                  {customizerPresets.map((name) => (
+                  {Object.entries(presets).map(([name, label]) => (
                     <SelectItem key={name} value={name} className="customizer-select__item">
-                      {name}
+                      {label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -343,90 +169,127 @@ export function CustomizeShowcase() {
             </div>
 
             <details className="customizer-section" open>
-              <CustomizerSectionSummary icon={DropletIcon}>Material</CustomizerSectionSummary>
+              <SectionSummary icon={DropletIcon}>Surface</SectionSummary>
+              <Toggle
+                label="Light mode"
+                checked={materialMode === "light"}
+                onChange={(light) => setMaterialMode(light ? "light" : "dark")}
+              />
+              <Toggle label="Pointer highlight" checked={pointerHighlight} onChange={setPointerHighlight} />
+              <Toggle
+                label="CSS only"
+                checked={renderer === "css"}
+                onChange={(css) => setRenderer(css ? "css" : "auto")}
+              />
               <div className="customizer-sliders">
-                <GlassSlider label="Scale" value={scale} min={0} max={3} step={0.01} onChange={setScale} />
-                <GlassSlider label="Blur" value={blur} min={0} max={8} step={0.1} display={`${blur.toFixed(1)} px`} onChange={setBlur} />
-                <GlassSlider label="Tint" value={tint} min={0} max={1} step={0.01} onChange={setTint} />
-                <GlassSlider label="Chroma" value={chroma} min={0} max={1} step={0.01} onChange={setChroma} />
-                <GlassSlider label="Radius" value={borderRadius} min={12} max={90} step={1} display={`${borderRadius} px`} onChange={setBorderRadius} />
+                <GlassSlider
+                  label="Radius"
+                  value={borderRadius}
+                  min={0}
+                  max={90}
+                  display={`${borderRadius} px`}
+                  onChange={setBorderRadius}
+                />
+                {webgl ? shellBlurControl : (
+                  <GlassSlider
+                    label="CSS blur"
+                    value={blur}
+                    max={12}
+                    step={0.1}
+                    display={`${blur} px`}
+                    onChange={(blur) => updateMaterial({ blur })}
+                  />
+                )}
+                {fillDisabled && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Raise Theme fill in WebGL settings to see the surface color.
+                  </p>
+                )}
+                <GlassSlider
+                  label="Fill opacity"
+                  disabled={fillDisabled}
+                  value={tint}
+                  max={1}
+                  step={0.01}
+                  display={`${Math.round(tint * 100)}%`}
+                  onChange={(tint) => updateMaterial({ tint })}
+                />
                 <CustomizeColorField
                   label="Fill"
+                  disabled={fillDisabled}
                   icon={ColorsIcon}
                   value={fill}
-                  onChange={setFill}
+                  onChange={(fill) => updateMaterial({ fill })}
                 />
               </div>
             </details>
 
-            <details className="customizer-section">
-              <CustomizerSectionSummary icon={SparklesIcon}>Advanced Material</CustomizerSectionSummary>
-              <div className="customizer-sliders">
-                {advancedMaterialParamDefs.map((param) => (
-                  <GlassSlider
-                    key={param.key}
-                    label={param.label}
-                    value={advancedMaterialValues[param.key as keyof typeof advancedMaterialValues]}
-                    min={param.min}
-                    max={param.max}
-                    step={param.step}
-                    display={param.format?.(advancedMaterialValues[param.key as keyof typeof advancedMaterialValues])}
-                    onChange={(value) =>
-                      setAdvancedMaterialValue(param.key as keyof typeof advancedMaterialValues, value)
-                    }
-                  />
-                ))}
-              </div>
-            </details>
+            {renderer === "auto" && (
+              <>
+                <div className="customizer-section">
+                  <span className="customizer-label-with-icon customizer-select__label">
+                    <HugeiconsIcon icon={CpuIcon} size={14} strokeWidth={1.75} aria-hidden />
+                    WebGL settings
+                  </span>
+                  {!webgl && (
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                      This browser is showing CSS glass. The JSX includes your WebGL
+                      settings for browsers with HTML-in-Canvas and WebGL 2.
+                    </p>
+                  )}
+                  <div className="customizer-actions">
+                    <button className="customizer-tabs__trigger" type="button" onClick={() => setSettings(siteDefaults)}>
+                      Site defaults
+                    </button>
+                    <button className="customizer-tabs__trigger" type="button" onClick={() => setSettings(studioDefaults)}>
+                      Studio defaults
+                    </button>
+                    <button className="customizer-tabs__trigger" type="button" onClick={() => exportStudioSettings(settings)}>
+                      Export JSON
+                    </button>
+                  </div>
+                </div>
 
-            <details className="customizer-section">
-              <CustomizerSectionSummary icon={CpuIcon}>Engine</CustomizerSectionSummary>
-              <div className="customizer-sliders">
-                {engineParamDefs.map((param) => (
-                  <GlassSlider
-                    key={param.key}
-                    label={param.label}
-                    value={engine[param.key as keyof EngineState]}
-                    min={param.min}
-                    max={param.max}
-                    step={param.step}
-                    display={param.format?.(engine[param.key as keyof EngineState])}
-                    onChange={(value) => setEngineValue(param.key as keyof EngineState, value)}
-                  />
+                {studioSections.map(({ label, sliders }) => (
+                  <details className="customizer-section" key={label} open={label === "Lens"}>
+                    <SectionSummary icon={SparklesIcon}>{label}</SectionSummary>
+                    <div className="customizer-sliders">
+                      {sliders.map(([key, name, min, max, step]) => (
+                        <GlassSlider
+                          key={key}
+                          label={name}
+                          value={settings[key]}
+                          min={min}
+                          max={max}
+                          step={step}
+                          onChange={(value) => setSettings(current => ({ ...current, [key]: value }))}
+                        />
+                      ))}
+                      {label === "Theme" && !webgl && shellBlurControl}
+                      {label === "Lens" && (
+                        <>
+                          <CustomizeColorField
+                            label="Tint"
+                            icon={ColorsIcon}
+                            value={settings.tintColor}
+                            onChange={(tintColor) => setSettings(current => ({ ...current, tintColor }))}
+                          />
+                          <Toggle
+                            label="Blur edge"
+                            checked={settings.blurEdge}
+                            onChange={(blurEdge) => setSettings(current => ({ ...current, blurEdge }))}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </details>
                 ))}
-              </div>
-            </details>
-
-            <details className="customizer-section">
-              <CustomizerSectionSummary icon={Cursor02Icon}>Pointer Highlight</CustomizerSectionSummary>
-              <label className="customizer-toggle">
-                <span>Enabled</span>
-                <input
-                  type="checkbox"
-                  checked={pointerHighlightEnabled}
-                  onChange={(event) => setPointerHighlightEnabled(event.currentTarget.checked)}
-                />
-              </label>
-              <div className={`customizer-sliders${pointerHighlightEnabled ? "" : " customizer-sliders--disabled"}`}>
-                {pointerParamDefs.map((param) => (
-                  <GlassSlider
-                    key={param.key}
-                    label={param.label}
-                    value={pointerHighlight[param.key as keyof PointerState]}
-                    min={param.min}
-                    max={param.max}
-                    step={param.step}
-                    display={param.format?.(pointerHighlight[param.key as keyof PointerState])}
-                    disabled={!pointerHighlightEnabled}
-                    onChange={(value) => setPointerValue(param.key as keyof PointerState, value)}
-                  />
-                ))}
-              </div>
-            </details>
+              </>
+            )}
           </TabsContent>
 
           <TabsContent className="customizer-tabs__content customizer-tabs__content--code" value="jsx">
-            <CodeBlock label="JSX" code={generatedExample} language="tsx" />
+            <CodeBlock label="JSX" code={previewCode(preview)} language="tsx" />
           </TabsContent>
         </Tabs>
       </div>

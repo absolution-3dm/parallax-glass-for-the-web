@@ -42,27 +42,13 @@ export const glassBrowserSupport = detectGlassBrowserSupport(
   currentBrowserIdentity(),
 );
 
-let backdropSvgSupport: boolean | null = null;
-
-/**
- * Chromium-only capability gate for SVG reference filters on backdrops.
- * Safari and Firefox deliberately stay on the honest CSS blur fallback.
- */
-export function supportsBackdropSvgFilter(): boolean {
-  if (backdropSvgSupport !== null) return backdropSvgSupport;
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return false;
-  }
-  if (
-    glassBrowserSupport.isSafari ||
-    glassBrowserSupport.isFirefox
-  ) {
-    backdropSvgSupport = false;
-    return false;
-  }
-
-  const probe = document.createElement("div");
-  probe.style.backdropFilter = "url(#liquid-glass-backdrop-probe)";
-  backdropSvgSupport = probe.style.backdropFilter !== "";
-  return backdropSvgSupport;
+/** Only a browser with a native drawable and element uploads can run a stage. */
+export function supportsGlassStage(): boolean {
+  return !glassBrowserSupport.isSafari && !glassBrowserSupport.isFirefox &&
+    typeof HTMLCanvasElement !== "undefined" &&
+    typeof WebGL2RenderingContext !== "undefined" &&
+    "moveBefore" in HTMLCanvasElement.prototype &&
+    "requestPaint" in HTMLCanvasElement.prototype &&
+    "updateElementGeometry" in HTMLCanvasElement.prototype &&
+    "texElementSubImage2D" in WebGL2RenderingContext.prototype;
 }

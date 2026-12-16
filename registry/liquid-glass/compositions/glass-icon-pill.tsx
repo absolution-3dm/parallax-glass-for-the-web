@@ -30,7 +30,7 @@ export function GlassIconPill({
       borderRadius={size / 2}
       material={material}
       materialMode={materialMode}
-      className={["glass-pill-surface", className].filter(Boolean).join(" ")}
+      className={`glass-pill-surface ${className}`.trim()}
     >
       {children}
     </LiquidGlass>

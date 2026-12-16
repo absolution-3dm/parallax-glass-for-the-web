@@ -13,6 +13,7 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from "../components/ui/carousel";
+import { LiquidGlassStage, type LiquidGlassStageProps } from "../../registry/liquid-glass/liquid-glass-stage";
 import { cn } from "../lib/utils";
 import { vercelImageSrcSet, vercelImageUrl } from "../lib/vercel-image";
 
@@ -127,6 +128,8 @@ type ShowcaseCarouselCardProps = {
    * Defaults to the shared playground scene.
    */
   background?: string | ReactNode;
+  settings?: LiquidGlassStageProps["settings"];
+  fallbackTitle?: string;
   /** Centered object rendered in the card stage. */
   children: ReactNode;
   className?: string;
@@ -138,6 +141,8 @@ type ShowcaseCarouselCardProps = {
 
 export function ShowcaseCarouselCard({
   title,
+  settings,
+  fallbackTitle,
   background = SHOWCASE_CAROUSEL_BACKGROUND,
   children,
   className,
@@ -146,23 +151,33 @@ export function ShowcaseCarouselCard({
   loading = "lazy",
   ...props
 }: ShowcaseCarouselCardProps) {
+  const [active, setActive] = useState<"css" | "webgl">("css");
   return (
     <article className={cn("showcase-card", className)} {...props}>
-      {typeof background === "string" ? (
-        <ShowcaseScene src={background} loading={loading} />
-      ) : (
-        background
-      )}
-      <div className="showcase-card__veil" aria-hidden="true" />
-      <div className="showcase-card__copy">
-        <h3>{title}</h3>
-      </div>
-      <div
-        key={stageKey}
-        className={cn("showcase-card__stage", stageClassName)}
+      <LiquidGlassStage
+        decorativeBackdrop
+        style={{ position: "absolute", inset: 0, padding: 22 }}
+        settings={settings}
+        onRendererChange={setActive}
+        backdrop={
+          <>
+            {typeof background === "string" ? (
+              <ShowcaseScene src={background} loading={loading} />
+            ) : background}
+            <div className="showcase-card__veil" aria-hidden="true" />
+          </>
+        }
       >
-        {children}
-      </div>
+        <div className="showcase-card__copy">
+          <h3>{active === "css" ? fallbackTitle ?? title : title}</h3>
+        </div>
+        <div
+          key={stageKey}
+          className={cn("showcase-card__stage", stageClassName)}
+        >
+          {children}
+        </div>
+      </LiquidGlassStage>
     </article>
   );
 }

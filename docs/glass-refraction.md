@@ -1,267 +1,202 @@
-# Glass refraction: Chromium axis-isolated displacement workaround
+# Liquid Glass rendering
 
-## Status
+[`LiquidGlassStage`](../registry/liquid-glass/liquid-glass-stage.tsx)
+uses WebGL 2 to refract one supplied backdrop under a group of controls.
+A standalone [`LiquidGlass`](../registry/liquid-glass/liquid-glass.tsx)
+uses the same CSS material that a stage shows before its first frame and
+when native drawing is unavailable.
 
-This is a user-validated rendering workaround for two Chromium GPU-pipeline
-regressions. The primitive keeps the canonical graph in:
+## What the stage draws
 
-- `registry/liquid-glass/liquid-glass.tsx`
-- `registry/liquid-glass/refraction/lens-map.ts`
+Pass the background scene to `backdrop` once. Its absolute layer fills the
+space determined by the foreground and the stage’s CSS. Labels, buttons
+and other controls stay in the foreground DOM. Keep the stage large enough
+for a dragged lens or an expanded menu.
 
-The final independent-axis-texture fix was visually confirmed on the affected
-current Chrome build on 2026-07-22. A second test configuration did not
-reproduce the newer regression. The current implementation preserves that graph
-and its default material/engine parameters; it does not attempt a visual retune.
+The [renderer](../registry/liquid-glass/studio/render-glass.ts) sets up a
+native HTML-in-Canvas drawable for the scene. It moves the original
+backdrop into the canvas with `moveBefore`, updates its hit testing with
+`updateElementGeometry` and uploads its pixels to a WebGL texture with
+`texElementSubImage2D` during a paint event. The stage never captures the
+surrounding page, duplicates DOM or filters unrelated content.
 
-## Safari/WebKit boundary and rejected fallbacks
+The [geometry pass](../registry/liquid-glass/studio/glass-bounds.ts) measures
+the visible shells relative to the stage. It sends their positions, sizes,
+corner radii and theme colors to the shader. Measurements account for
+movement during a drag, a resize or a menu transition.
 
-Safari currently accepts the syntax of an SVG reference in
-`backdrop-filter`, but does not render reference filters such as
-`feDisplacementMap` against the backdrop. Keep Safari and Firefox on the CSS
-blur/tint/highlight fallback until their engines provide a working backdrop
-reference-filter implementation.
+- Each stage handles up to eight visible rounded rectangles.
+  Place overlapping controls in DOM order from back to front. A pressed
+  navigation chip uses one slot.
+- To tilt a surface, apply a centered transform such as
+  `perspective(2200px) rotateX(-22deg) rotateY(-28deg)` to `LiquidGlass`
+  itself. A wrapper may translate it. The renderer reads the surface's
+  own matrix and does not reconstruct rotations on ancestors.
+- The shader draws one segmented selection. Additional groups and surfaces
+  beyond the eight-lens limit keep their CSS material.
+- The front lens bends the view of each lens behind it. Foreground text
+  and controls stay out of the source texture.
+- Set `renderer="css"` on a stage to disable WebGL for the group, or on an
+  individual surface to exclude just that control.
 
-Aave's Safari implementation is not a general backdrop sampler. It applies an
-ordinary SVG `filter` to the real content being refracted; the source DOM's own
-painted pixels move. Applying that architecture to arbitrary page content made
-content visibly change as it scrolled underneath fixed glass and is rejected
-for this project.
+### Scrolling backdrops
 
-Do not reintroduce any of these workarounds:
+For a fixed navigation bar, set `viewport` on the stage and pass the
+original scrolling content as its backdrop. The backdrop sets the document
+height. A sticky canvas moves its sampling window and hit targets together.
+Position the foreground bar with CSS.
 
-1. Do not assign `filter: url(...)`, `will-change: filter`, or refraction
-   bookkeeping attributes to page-content DOM nodes.
-2. Do not use `html2canvas`, DOM screenshots, `foreignObject`, canvas capture,
-   or a rasterized clone of the page.
-3. Do not duplicate the DOM beneath the glass or maintain a second,
-   glass-local copy that follows scrolling.
-4. Do not substitute a known image URL or duplicated image layer for live page
-   content. That path was tried and did not produce a correct result.
-5. Do not claim CSS blur is refraction. The Safari fallback must remain
-   explicitly blur-only until WebKit can apply SVG displacement to a real
-   backdrop.
+The [texture window](../registry/liquid-glass/studio/texture-window.ts)
+keeps overlapping rows in the same GPU texture as you scroll. Within the
+cache, a scroll changes only the sampling coordinates. At the boundary,
+the renderer uploads the newly exposed strips and wraps at the end of the
+texture. It aligns samples to backing pixels to keep text sharp.
 
-WebGL remains appropriate only when the source is already an explicit media
-surface that can legally be used as a texture, such as a video or an
-application-owned canvas. It cannot read arbitrary rendered DOM without one of
-the rejected capture/copy paths above.
+For a page like the [playground](../src/playground.tsx), place
+`data-glass-regions=""` on the sole backdrop root. Its direct children
+must form a stable vertical stack of full-width opaque sections with no
+gaps, overlap or outer margins. Keep the root free of padding. Each section
+can change height and content independently. A change to one section
+refreshes only its cached rows. The renderer can cache up to 3.5 viewports,
+subject to an 80 MiB page texture budget and the device's texture size
+limit. Gaussian blur reads a smaller window of this cache. Its targets and
+pages without sections use the viewport plus at most 384 CSS pixels of
+vertical padding.
 
-## Symptoms
+Inside this scrolling content, a stage with static artwork can opt into
+`decorativeBackdrop`. This makes its backdrop inert. Keep links, buttons
+and other interactive content in the foreground. The renderer moves the
+artwork to a separate source canvas beside the viewport canvas to avoid
+nesting native drawables in Chromium. The inner stage's WebGL output stays
+in place. Nested stages with interactive backdrops keep their CSS material.
 
-On affected Chrome/Chromium GPU rendering pipelines, applying the displacement
-map with one SVG primitive produces a directional shear:
+## One WebGL draw for all active lenses
 
-- pixels near the top edge are displaced toward the left;
-- pixels near the bottom edge are displaced toward the right.
+On each redraw, the stage passes the full set of measured shells to the
+[fragment shader](../registry/liquid-glass/studio/refraction-shaders.ts).
+A single `gl.drawArrays` call computes refraction across all active lenses.
+For each sample, the shader finds the distance to the rounded edge, derives
+its normal and calculates the two-dimensional offset directly. It uses
+that offset to read the shared background texture. Dispersion, reflections,
+edge smoothing and pointer light run in the same draw.
 
-At the time of this diagnosis the material used `splay = 1`, whose generated
-CPU displacement field is symmetric. The left/right shear therefore was not
-present in the map calculation.
+The stage may prepare a second, blurred texture before this draw. When
+`blurRadius` exceeds 1, the [Gaussian blur](../registry/liquid-glass/studio/studio-blur.ts)
+runs in separate passes and caches the result. Moving a lens over an
+unchanged scene reuses that texture.
 
-After X and Y were split into two passes, a newer Chrome build exposed a second
-directional artifact:
+### Overlapping glass
 
-- top and bottom became correct;
-- the left edge pulled upward and the right edge downward;
-- the lateral edges showed discontinuities and stair-stepping.
+For a tilted pane the bounding rectangle only rules out distant samples.
+The renderer inverts the projection of the pane's plane and reuses that
+matrix while the pane moves. The shader locates each intersection in
+local coordinates, then transforms the edge normal back into screen space
+for refraction and reflections.
 
-The second direction signature also could not come from that symmetric CPU
-field: mirrored left/right pixels had equal G/Y values, while their R/X values
-had exactly the opposing signs seen in the erroneous vertical movement.
+The shader follows the ray from front to back. After each bend it tests
+the next outline at the displaced point. A ray can now enter a lens that
+the original screen point missed. Once the colors separate, red and blue
+follow their own paths through the remaining lenses.
 
-## Intended center-radial splay
+The shader reads the backdrop at the final coordinates and applies each
+surface’s tint, reflections and highlights from back to front. This lets
+a rear rim show through a flat front face and bend at its bevel.
 
-`splay` interpolates between two symmetric CPU direction fields:
+The navigation bar uses the normal refraction path. The shader skips the
+pressed chip when tracing rays, then adds its highlights and environmental
+reflections over the finished bar. This keeps the bar's rim in place and
+the chip's overhang transparent, with no additional blur, tint or shadow.
 
-- `splay = 0`: the local rounded-box silhouette normal;
-- `splay = 1`: the ray from the panel center through the current map pixel.
+## Optical model
 
-The center-radial field gives every straight edge two directional halves. For
-example, the upper half of the left edge bends upward-left and its lower half
-bends downward-left. The top edge similarly splits left/right, and the other
-two edges mirror those directions. This is the intended large-panel Liquid
-Glass behavior, not a global vertical bias.
+[Studio settings](../registry/liquid-glass/studio/studio-settings.ts) belong
+to each stage. Changing a setting updates shader uniforms without rebuilding
+the program. The [optical equations](../registry/liquid-glass/studio/studio-optics.ts)
+adapt Charles Yin’s Liquid Glass Studio under its
+[MIT license](../registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt).
 
-This same-axis variation is distinct from the Chromium cross-axis regressions
-above. It is calculated before `generateAxisLensMaps` and remains four-fold
-symmetric. Keep it encoded in the independent X/Y textures.
+### Refraction and dispersion
 
-## Edge-dependent axis composition
+At the bevel, the sine of the incident angle follows
+`(1 - depth / thickness)²`. The shader uses Snell’s law to calculate the
+transmitted angle and samples the scene along the inward normal. The bend
+fades toward the flat face. Site defaults use a thickness of 20.3, a
+distance of 0.05 and a refractive index of 1.76.
 
-One full-scale `X → Y` pair is not sufficient for the center-radial field.
-The Y pass resamples the already X-displaced result at a vertically shifted
-coordinate. Near the top and bottom rims, that coordinate can land in the
-flat lens interior where the X map is neutral, erasing the horizontal
-tangential component. This is why the left/right split remains visible while
-the corresponding top/bottom split disappears.
+Dispersion offsets the red and blue samples on either side of green. At
+the default `refDispersion` of 7.92, each bend is scaled by ±15.84%.
+A value of zero skips both extra samples.
 
-The order therefore has to follow the edge orientation:
+### Blur and edge quality
 
-```text
-top / bottom: Y → X  (horizontal tangential displacement last)
-left / right: X → Y  (vertical tangential displacement last)
-```
+The blur works on premultiplied colors in backing pixels. A radius of zero
+bypasses the blur. Radius one uses inline texture samples. Radii 2–200 use
+vertical and horizontal passes, with downsampling above eight.
 
-Both branches use the same two independent axis textures at the full requested
-scale. A third CPU-baked PNG is only a compositing mask: its alpha is
-`normalY²`, so horizontal rims select `Y → X`, vertical rims select `X → Y`,
-and rounded corners blend smoothly between them. It is not a displacement
-source and does not combine the X/Y channels.
+The shader evaluates eight subpixel positions near the rim so thin lines stay
+visible as the lens moves. It averages the finished colors, including coverage,
+refraction and light. The flat face uses one sample. The default GPU blur
+radius is 12 backing pixels. The final `shellBlur` defaults to 0 CSS px.
 
-Mask each finished branch with the complementary edge-order masks, then add
-the two premultiplied results. Using `over` here would multiply the partial
-corner alpha twice and produce a dark seam.
+### Lighting and press feedback
 
-## Confirmed workaround
+The shader adjusts saturation, applies the theme paints and adds tint,
+Fresnel light, glare and environmental reflections. It compares nearby
+light with the untinted scene in linear RGB. A uniform background contributes
+no extra reflection. By default the outer 2 CSS px reflect colors from up
+to 160 CSS px away, bounded by the stage.
 
-Do not apply both axes in one primitive:
+[Pointer lighting](../registry/liquid-glass/studio/pointer-light.ts) uses
+screen distance from the contact point. A primary press reaches full
+intensity in 80 ms and spreads over 160 ms. Release fades over 180 ms.
+Reduced motion skips expansion. The pressed chip and its parent share
+the light. Use `pointerHighlight={false}` to disable it on a surface.
 
-```xml
-<feDisplacementMap
-  in="source"
-  in2="displacementMap"
-  xChannelSelector="R"
-  yChannelSelector="G"
-/>
-```
+## CSS material and fallback
 
-Do not derive both axis inputs from one combined `feImage`, even with separate
-`feComponentTransfer` or `feColorMatrix` primitives. Instead:
+The [capability check](../registry/liquid-glass/browser-support.ts) runs
+after hydration. A supported stage loads the WebGL renderer as it approaches
+the viewport. Safari, Firefox and browsers missing the required drawing
+APIs keep the original backdrop and CSS paint.
 
-1. Calculate the combined optical field once on the CPU.
-2. Split it into two independent pixel buffers:
-   - X texture: original R, neutral G, original B/specular, opaque A.
-   - Y texture: neutral R, original G, neutral B, opaque A.
-3. Encode and cache the two displacement PNGs independently with
-   `generateAxisLensMaps`; also encode the non-displacement edge-order mask.
-4. Load them through two distinct `feImage` primitives.
-5. Produce `xDisplacementMap` by bias-correcting R (PNG mid `128/255` → exact
-   `0.5`) and forcing G to exactly `0.5`.
-6. Produce `yDisplacementMap` by forcing R to exactly `0.5` and bias-correcting
-   G the same way.
-7. Build a top/bottom branch with full-scale Y-only then X-only passes.
-8. Build a left/right branch with full-scale X-only then Y-only passes.
-9. Mask the branches by edge orientation and add their complementary results.
+Only successfully drawn shells receive `data-glass-optics="lit"`. This
+turns off duplicate CSS lighting and shadows while preserving the final
+shell blur. If a shader fails, the first paint times out or the context
+is lost, the renderer restores the original backdrop and CSS material.
+Inspect `data-glass-renderer` on the stage or use `onRendererChange` in a
+client component to distinguish `css` and `webgl`.
 
-The exact `0.5` mid is produced with `feComponentTransfer`. Do not substitute
-an 8-bit neutral PNG channel: `128 / 255` is close to, but not exactly, `0.5`.
-Unused axes use `slope="0" intercept="0.5"`. Active axes use
-`slope="1" intercept={0.5 − 128/255}` so a flat encoded mid produces zero
-displacement — otherwise chromatic scale differentials turn that residual into
-flat-field color fringing.
+The shell applies one CSS backdrop filter. The
+[presets](../registry/liquid-glass/materials/materials.json) use 3 CSS px of
+blur for navigation, controls and panels, 6 px for the five physical
+presets and 0 px for a pressed selection. Saturation starts at 2.
+Setting `backdrop={false}` removes that sampler. Keep the filter directly
+on a transformed shell. A nested filter can report the expected blur
+while leaving the background sharp.
 
-The X texture intentionally retains B so the specular filter can reuse it.
-Sharing the CPU calculation is safe. Sharing the encoded displacement texture
-or `feImage` node between axes is not. The third PNG is only an alpha mask and
-is safe to share across the two order branches.
+The [shared paint](../registry/liquid-glass/paint/glass-paint.tsx) applies
+a base, luminosity, inner shade, two soft directional lights and a thin rim.
+Inline SVG paths paint the edge highlights and inner shade. Six matching
+ribbons mask the fills under the bright arcs, letting through more of the
+background color. Resizing updates these paths in place. Keep the paint
+wrappers free of isolation so that color dodge and burn see the sampled
+colors. CSS softens the backdrop and leaves straight lines straight.
 
-Each chromatic refraction branch (red, green, and blue) must retain both
-opposite-order axis branches and use its channel's full scale consistently
-across all four displacement primitives.
+## Visual checks
 
-## 8-bit displacement range normalization
-
-`feDisplacementMap` reads an 8-bit PNG channel, so one pass can represent only
-256 displacement values. The optical field's peak includes the Snell factor
-`refrPow = 1 - 1/ior` (at most `0.6` for the current curvature mapping); writing
-that value directly into R/G wastes the rest of the channel range and makes
-large-surface quantization bands wider than necessary.
-
-The encoder therefore divides `refrPow` out of R/G only, and
-`refractionBackdropScale` requires the same factor and multiplies it back into
-every SVG displacement scale. Their product—and therefore the intended optical
-displacement—stays unchanged, while the channel code step shrinks by
-`refrPow`. Do not normalize the shared optical magnitude used by B/specular,
-and do not make the scale parameter optional: changing only one side changes
-the material's refraction strength.
-
-## Cost of one backdrop evaluation
-
-Chromium re-evaluates a `backdrop-filter: url(...)` graph whenever the content
-it samples moves. On the landing hero, five panels overlap by roughly 72% each,
-so their backdrops form a chain: every panel refracts the already-filtered
-output of the ones behind it, and moving any panel invalidates every panel in
-front of it. Frozen, that chain composites once and costs nothing measurable;
-animated, it is the dominant cost on the first screen.
-
-What one evaluation costs tracks the displacement map's own pixel count far
-more than the filter region, because each `feImage` source is resampled per
-evaluation. Measured on that hero stack with all five panels driven at refresh
-rate:
-
-```text
-map 360x408 (147k px)  ~30 fps
-map 282x320 ( 90k px)  ~45 fps
-map 240x274 ( 66k px)   60 fps
-```
-
-`mapMaxPixels` in `engine.json` therefore caps the map's *area*, not its long
-edge. Capping the long edge would crush the short edge of a wide, short surface
-such as a navigation bar; an area budget leaves those untouched, since they are
-already cheap, and only downsamples large square-ish panels where the bevel
-occupies a small fraction of the bitmap. A frozen side-by-side of the hero at
-the full-resolution map versus the capped one put fewer than 0.1% of pixels
-more than 8/255 apart.
-
-This is a sampling-density knob, not a change to the graph: the number of
-displacement passes, their order, and the axis isolation above are unaffected.
-One-shot bakes that want full resolution regardless of per-frame cost (the
-settled `GlassShellBackdrop` bake) pass `Infinity` to opt out.
-
-Skipping work is cheaper than shrinking it. A surface with `pointerHighlight`
-disabled omits the saturate/brightness/mask/composite chain from its backdrop
-graph entirely: with a 0x0 mask that chain is an identity, but Chromium still
-rasterizes it over the whole filter region on every evaluation.
-
-## Investigation history
-
-The following controlled changes produced no visual change and therefore did
-not resolve the bug:
-
-1. Replacing a square displacement bitmap stretched to the element with an
-   aspect-correct bitmap generated at the target proportions.
-2. Making the displacement texture fully opaque while retaining neutral RGB
-   outside the lens.
-3. Separating R/G displacement and B specular data into independent PNGs and
-   independent `feImage` primitives.
-
-Splitting X and Y into sequential displacement primitives removed the GPU
-artifact. The edge-dependent composition still uses only isolated-axis
-primitives; it does not reintroduce a combined dual-axis primitive.
-
-## Newer Chrome shared-source regression
-
-Four controlled experiments produced no visual change and were reverted:
-
-1. Disabling Skia Graphite, so the problem is not isolated to that backend.
-2. Replacing the two `feComponentTransfer` axis maps with explicit
-   `feColorMatrix` outputs and using neutral B as the inactive selector. This
-   rules out that particular component-transfer or R/G-selector combination.
-3. Expanding the SVG filter region by the measured map extent in addition to
-   blur padding, ruling out hard clipping of the two displacement passes.
-4. Extending the raw displacement image over that larger region with an opaque
-   50% gray neutral field, ruling out transparent-black samples outside the
-   image box. The extra padding and neutral extension were both reverted.
-
-The fix was to bake independent X-only and Y-only bitmaps from one CPU map
-calculation and feed them through distinct `feImage` nodes into the confirmed
-axis-isolated passes. This removed the left-up/right-down artifact without
-changing the current `navigation.scale = 1.465` material preset.
-
-The exact internal Chromium fault is not proven, but the controlled result
-isolates it to sharing the combined R/G encoded texture or its filter-graph
-source between the two axis paths—not the CPU field, Graphite specifically,
-filter bounds, or the intended refraction strength.
-
-## Regression check
-
-The pixel test in
-`registry/liquid-glass/refraction/lens-map.test.ts` protects the encoded
-channel split, opacity, B/specular preservation, source-buffer immutability,
-four-edge center-radial directions, and the mirrored edge-order mask.
-
-Any proposed filter simplification must also be checked by the user on an
-affected Chromium configuration with high-contrast background content crossing
-all four glass edges. Compare both top/bottom and left/right directions. A
-successful build, expected CPU pixels, or automated non-visual tests cannot
-detect this GPU rendering bug.
+1. Use [the striped example](../README.md#a-refractive-stage). Inspect
+   `data-glass-renderer` and check that all four edges bend the stripes
+   in WebGL. Compare the straight edges and the rounded corners in both
+   light and dark modes.
+2. Set `renderer="css"`. The stripes should soften and keep their
+   direction. A control with `backdrop={false}` should leave them sharp.
+3. Move the lens, resize the stage and drag a navigation selection.
+   Check that the shell's rim stays in place under the pressed chip and
+   highlights extend beyond it without clipping. Confirm that the label stays
+   sharp and another stage keeps its own settings.
+4. Overlap two lenses. The rear edge should be visible through the flat
+   front face. Tilt the front lens and move its bevel across the rear edge.
+   Check that the bend follows the sloped outline through all four corners.
+5. Force context loss on a test stage. Verify that the canvas is removed,
+   the original backdrop remains interactive, the mode returns to `css`
+   and neighboring stages keep their own mode.

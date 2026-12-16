@@ -1,40 +1,138 @@
 # Parallax Glass compositions
 
-The registry keeps the optical primitive and animated compositions as separate
-installation boundaries.
+Use the [shadcn Registry](../README.md#install) to copy the pieces you
+need. The glass controls share the light and dark materials, rim lighting
+and pointer feedback of `LiquidGlass`. The standalone magnetic pointer
+can also move controls outside the glass components.
 
-| Registry item | Motion | Includes |
+| Registry item | Main export | Motion dependency |
 | --- | --- | --- |
-| `liquid-glass` | No | Stable optical primitive and local material/refraction source |
-| `liquid-glass-icon-pill` | No | Circular icon-action composition |
-| `liquid-glass-magnetic-pointer` | No | Fine-pointer magnetic attraction, press deformation and spring return |
-| `liquid-glass-navigation` | Yes | Draggable segmented navigation, rubber bounds, nearest-item spring snap |
-| `liquid-glass-capsule` | Yes | Free drag, press squish, velocity deformation, optional spring leash hook |
-| `liquid-glass-menu` | Yes | Compound morph menu, dynamic glass shell, hover fill and dismiss behavior |
+| `liquid-glass` | `LiquidGlass`, `LiquidGlassStage` | No |
+| `liquid-glass-icon-pill` | `GlassIconPill` | No |
+| `liquid-glass-magnetic-pointer` | `IOSPointer` | No |
+| `liquid-glass-navigation` | `GlassSegmentedControl` | Yes |
+| `liquid-glass-capsule` | `LiquidGlassCapsule` | Yes |
+| `liquid-glass-menu` | `MorphMenu`, `GlassShellBackdrop` | Yes |
 
-Motion is not required by the refraction engine. It is declared only by items
-whose source implementation uses Motion values or springs. A consumer that only
-installs `liquid-glass` or `liquid-glass-icon-pill` does not install Motion.
+Each item includes its required files. The CLI adds `motion` only for the
+three controls that use it for dragging, snapping or resizing.
 
-The magnetic pointer is also Motion-free. It uses a local
-`requestAnimationFrame` spring integrator and an embedded cursor SVG, so it does
-not require a public asset path. Mount `<IOSPointer />` once near the application
-root, then mark targets with `data-ios-pointer-target` (or use the attributes
-already emitted by the menu parts).
+## Segmented navigation
 
-Application concerns such as site headers, translations, framework navigation,
-smooth scrolling, icon libraries and concrete links are intentionally outside
-the registry boundary. Consumers compose those concerns around the generic
-navigation and menu primitives.
+```bash
+pnpm dlx shadcn@latest add https://parallax-glass.vercel.app/r/liquid-glass-navigation.json
+```
 
-## Why the animated items retain Motion
+```tsx
+"use client"
 
-The same effects can be implemented without Motion, but not as a dependency
-deletion. Menu expansion coordinates width, height, radius, offset, blur and
-content transitions. Navigation snapping also coordinates pointer capture,
-bounded overshoot, nearest-item selection and spring settling. Replacing that
-runtime requires a new animation implementation and separate parity work.
+import { useState } from "react"
+import { GlassSegmentedControl } from "@/components/liquid-glass/compositions/glass-segmented-control"
 
-The registry therefore preserves the validated interaction behavior and uses
-item-level `motion` dependencies. This does not create a private runtime: all
-Parallax Glass primitive and composition source is copied into the consumer.
+export function ProjectFilter() {
+  const [value, setValue] = useState("all")
+  return (
+    <GlassSegmentedControl
+      items={[
+        { value: "all", label: "All" },
+        { value: "saved", label: "Saved" },
+        { value: "recent", label: "Recent" },
+      ]}
+      value={value}
+      onValueChange={setValue}
+      material="navigation"
+    />
+  )
+}
+```
+
+The active selection follows a press or drag. Its leading edge follows the
+pointer while a spring delays the trailing edge. The extra width is limited
+to 22% of the pressed width and recedes when movement slows. In a WebGL
+stage, the bar refracts the backdrop. The pressed chip adds only highlights
+and reflections, so the rim of the bar stays in place as the chip moves.
+Labels stay sharp throughout the gesture.
+
+The control reports the selected value on release. Use `onValueChange` for
+filtering or navigation. An item with an `href` renders as a link and
+preserves native modifier-click behavior.
+
+## Icon actions and magnetic attraction
+
+`GlassIconPill` draws a circular surface. Put a button or link inside and
+give icon-only controls an accessible name.
+
+```tsx
+import { GlassIconPill } from "@/components/liquid-glass/compositions/glass-icon-pill"
+
+export function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <GlassIconPill size={48} material="control">
+      <button type="button" aria-label="Close" onClick={onClose}>×</button>
+    </GlassIconPill>
+  )
+}
+```
+
+For magnetic motion, install `liquid-glass-magnetic-pointer` and mount
+`<IOSPointer />` once near the root. Import it from
+`components/liquid-glass/compositions/ios-pointer`. Buttons and links
+inside glass follow the native cursor on fine-pointer devices. Mark
+additional elements with `data-ios-pointer-target`.
+
+Attraction moves the control. Pointer lighting brightens its surface.
+On `LiquidGlass`, use `pointerAttraction={false}` and
+`pointerHighlight={false}` to disable them independently.
+
+## Draggable capsule
+
+Place `LiquidGlassCapsule` in a positioned container. Give it an initial
+position with `initial={{ x: 24, y: 24 }}` and optionally pass a parent ref
+as `dragConstraints`. The shell squashes on press, stretches with horizontal
+velocity and settles where you release it. Its label stays at its original
+scale. The item also includes the separate `useGlassLeash` hook for a
+spring return.
+
+## Expanding menu
+
+Place `MorphMenu.Trigger` and `MorphMenu.Content` inside
+`MorphMenu.Container`, under `MorphMenu.Root`. Use the container’s
+`backdrop` slot for `GlassShellBackdrop`. It applies the material directly
+to the moving shell as the trigger expands into a panel.
+
+```tsx
+import { GlassShellBackdrop } from "@/components/liquid-glass/compositions/glass-shell-backdrop"
+import { MorphMenu } from "@/components/liquid-glass/compositions/morph-menu"
+
+export function ProjectMenu({ onSave }: { onSave: () => void }) {
+  return (
+    <MorphMenu.Root direction="bottom" anchor="start">
+      <MorphMenu.Container
+        menuWidth={180}
+        backdrop={<GlassShellBackdrop material="panel" />}
+      >
+        <MorphMenu.Trigger aria-label="Project actions">•••</MorphMenu.Trigger>
+        <MorphMenu.Content style={{ padding: 16 }}>
+          <MorphMenu.Item onSelect={onSave}>Save project</MorphMenu.Item>
+        </MorphMenu.Content>
+      </MorphMenu.Container>
+    </MorphMenu.Root>
+  )
+}
+```
+
+Escape and outside presses dismiss the menu by default. Use `open` and
+`onOpenChange` on the root when the application owns its state.
+
+## Adding refraction
+
+The components work on their own with CSS. To refract a shared background,
+put the controls inside a [`LiquidGlassStage`](../README.md#a-refractive-stage).
+Pass the scene to the stage’s `backdrop` prop. Size it to cover the full
+drag area or the expanded menu, including space for the rim.
+
+Each stage draws up to eight visible glass surfaces in one WebGL draw.
+A pressed chip occupies one slot. The shader also draws one
+segmented selection. Additional controls keep their CSS lighting. The stage uses
+the same CSS material throughout when the browser lacks the required
+native drawing APIs.

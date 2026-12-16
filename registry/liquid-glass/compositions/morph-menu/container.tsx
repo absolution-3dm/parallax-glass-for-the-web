@@ -64,7 +64,6 @@ export function Container({
     bounce,
     shellRef,
     contentRef,
-    reportMorphSize,
     setMorphing,
     morphing,
     isOpenAnimationCompleteRef,
@@ -156,11 +155,6 @@ export function Container({
     if (alreadyAtRest) {
       progressMv.set(open ? 1 : 0);
       setMorphing(false);
-      reportMorphSize({
-        width: widthMv.get(),
-        height: heightMv.get(),
-        borderRadius: radiusMv.get(),
-      });
       return;
     }
 
@@ -182,7 +176,6 @@ export function Container({
         radiusMv.set(radius);
         xMv.set(openX * progress);
         yMv.set(openY * progress);
-        reportMorphSize({ width, height, borderRadius: radius });
       };
       applyProgress(progressMv.get());
       unsubscribeProgress = progressMv.on("change", applyProgress);
@@ -192,11 +185,6 @@ export function Container({
       await Promise.all(controls.map((c) => c.finished));
       if (animGen !== animGenRef.current) return;
       setMorphing(false);
-      reportMorphSize({
-        width: widthMv.get(),
-        height: heightMv.get(),
-        borderRadius: radiusMv.get(),
-      });
     };
     void start();
 
@@ -226,7 +214,6 @@ export function Container({
     yMv,
     progressMv,
     setMorphing,
-    reportMorphSize,
     isOpenAnimationCompleteRef,
   ]);
 
@@ -248,7 +235,7 @@ export function Container({
           overflow: "hidden",
           cursor: open ? "default" : "pointer",
           // Keep elevated while morphing — dropping to auto the instant `open`
-          // flips false lets neighbors cover the shell and kills refraction.
+          // flips false lets neighbors cover the closing shell.
           zIndex: open || morphing ? 50 : "auto",
           willChange: "transform",
           ...style,

@@ -1,70 +1,149 @@
-import type { GlassEngineParams, GlassPointerHighlightParams } from "../registry/liquid-glass/refraction/engine";
+import type { GlassMaterialMode, GlassMaterialName } from "../registry/liquid-glass/liquid-glass";
+import { siteDefaults, type StudioSettings } from "../registry/liquid-glass/studio/studio-settings";
 
-export type SliderParamDef = {
-  key: string;
+type StudioSliderKey = Exclude<
+  keyof StudioSettings,
+  "tintColor" | "blurEdge" | "selectionStrength" | "shellBlur"
+>;
+
+type StudioSection = {
   label: string;
-  min: number;
-  max: number;
-  step: number;
-  format?: (value: number) => string;
+  sliders: [key: StudioSliderKey, label: string, min?: number, max?: number, step?: number][];
 };
 
-export const advancedMaterialParamDefs: SliderParamDef[] = [
-  { key: "depth", label: "Depth", min: 0, max: 40, step: 1 },
-  { key: "curvature", label: "Curvature", min: 0, max: 1, step: 0.01 },
-  { key: "splay", label: "Splay", min: 0, max: 1, step: 0.01 },
-  { key: "glow", label: "Glow", min: 0, max: 0.2, step: 0.005 },
-  { key: "edgeHighlight", label: "Edge Highlight", min: 0, max: 2, step: 0.01 },
-  { key: "specular", label: "Specular", min: 0, max: 5, step: 0.05 },
-  { key: "specularAngle", label: "Specular Angle", min: 0, max: 360, step: 1, format: (v) => `${Math.round(v)}°` },
+// Match the portfolio tuner units. The preview has no segmented selection.
+export const studioSections: StudioSection[] = [
+  {
+    label: "Lens",
+    sliders: [
+      ["refThickness", "Thickness", 1, 80, 0.01],
+      ["refDistance", "Distance", 0, 0.2, 0.001],
+      ["refFactor", "Refraction", 1, 4, 0.01],
+      ["refDispersion", "Dispersion", 0, 50, 0.01],
+      ["blurRadius", "Blur radius (px)", 0, 200],
+      ["tintOpacity", "Tint opacity (%)"],
+    ],
+  },
+  {
+    label: "Environment",
+    sliders: [
+      ["extraBrightness", "Extra brightness", 0, 4, 0.01],
+      ["reflectionStrength", "Reflection (%)"],
+      ["reflectionWidth", "Width (px)", 0, 12, 0.05],
+      ["reflectionReach", "Reach (px)", 0, 160],
+    ],
+  },
+  {
+    label: "Lighting",
+    sliders: [
+      ["glareAngle", "Angle (°)", -180, 180, 0.01],
+      ["glareFactor", "Glare (%)", 0, 120, 0.01],
+      ["glareRange", "Range (%)", 0, 100, 0.01],
+      ["glareHardness", "Hardness (%)", 0, 100, 0.01],
+      ["glareConvergence", "Convergence (%)", 0, 100, 0.01],
+      ["glareOppositeFactor", "Opposite (%)", 0, 100, 0.01],
+    ],
+  },
+  {
+    label: "Fresnel",
+    sliders: [
+      ["refFresnelFactor", "Strength (%)", 0, 100, 0.01],
+      ["refFresnelRange", "Range (%)", 0, 100, 0.01],
+      ["refFresnelHardness", "Hardness (%)", 0, 100, 0.01],
+    ],
+  },
+  {
+    label: "Dark edge",
+    sliders: [
+      ["darkEdgeFactor", "Strength (%)"],
+      ["darkEdgeWidth", "Width (px)", 0, 10, 0.1],
+      ["darkEdgeRange", "Range (%)"],
+      ["darkEdgeFade", "Fade (%)"],
+      ["darkEdgeSoftness", "Softness", 0, 5, 0.1],
+      ["darkEdgeLighting", "Lighting (%)"],
+    ],
+  },
+  {
+    label: "Shadow",
+    sliders: [
+      ["shadowFactor", "Strength (%)", 0, 100, 0.01],
+      ["shadowExpand", "Expand", 2, 100, 0.01],
+      ["shadowX", "Horizontal", -20, 20],
+      ["shadowY", "Vertical", -20, 20],
+    ],
+  },
+  {
+    label: "Theme",
+    sliders: [
+      ["themeFill", "Theme fill (%)"],
+      ["saturation", "Saturation (%)", 0, 200],
+    ],
+  },
 ];
 
-export const engineParamDefs: SliderParamDef[] = [
-  { key: "glareOppositeFactor", label: "Glare Opposite", min: 0, max: 1, step: 0.01 },
-  { key: "specularColorPreserve", label: "Specular Preserve", min: 0, max: 1, step: 0.01 },
-  { key: "glowSpread", label: "Glow Spread", min: 0, max: 0.5, step: 0.01 },
-  { key: "glowExponent", label: "Glow Exponent", min: 0.5, max: 5, step: 0.1 },
-  { key: "edgeWidth", label: "Edge Width", min: 0, max: 10, step: 0.1 },
-  { key: "edgeExponent", label: "Edge Exponent", min: 0.5, max: 5, step: 0.1 },
-  { key: "chromaRedBoost", label: "Chroma Red", min: 0, max: 1, step: 0.01 },
-  { key: "chromaGreenBoost", label: "Chroma Green", min: 0, max: 1, step: 0.01 },
-  { key: "backdropSaturateSvg", label: "Saturate SVG", min: 1, max: 3, step: 0.05 },
-  { key: "backdropSaturateCssBlur", label: "Saturate Blur", min: 1, max: 3, step: 0.05 },
-];
+export type PreviewSettings = {
+  borderRadius: number;
+  material: { preset: GlassMaterialName; blur?: number; tint?: number; fill?: string };
+  materialMode: GlassMaterialMode;
+  pointerHighlight: boolean;
+  settings: StudioSettings;
+  renderer: "auto" | "css";
+};
 
-export const pointerParamDefs: SliderParamDef[] = [
-  { key: "hoverStrength", label: "Hover Strength", min: 0, max: 1, step: 0.01 },
-  { key: "pressedStrength", label: "Pressed Strength", min: 0, max: 1, step: 0.01 },
-  { key: "bloomOpacity", label: "Bloom Opacity", min: 0, max: 0.5, step: 0.01 },
-  { key: "radius", label: "Radius", min: 24, max: 160, step: 1, format: (v) => `${Math.round(v)} px` },
-  { key: "saturation", label: "Saturation", min: 1, max: 2, step: 0.01 },
-  { key: "brightness", label: "Brightness", min: 1, max: 1.5, step: 0.01 },
-];
-
-export function diffPartial<T extends Record<string, unknown>>(value: T, base: T): Partial<T> {
-  const diff: Partial<T> = {};
-  for (const key of Object.keys(value) as Array<keyof T>) {
-    if (value[key] !== base[key]) {
-      diff[key] = value[key];
-    }
-  }
-  return diff;
+function jsxObject(values: Record<string, string | number | boolean>, indent: string) {
+  const lines = Object.entries(values).map(([key, value]) => `${indent}  ${key}: ${JSON.stringify(value)},`);
+  return `{{\n${lines.join("\n")}\n${indent}}}`;
 }
 
-export function formatNumeric(value: number) {
-  if (Number.isInteger(value)) return String(value);
-  return Number(value.toFixed(4)).toString();
-}
-
-export function formatJsxObject(
-  value: Record<string, string | number>,
-  indent = "  ",
-) {
-  const lines = Object.entries(value).map(
-    ([key, entry]) => `${indent}${key}: ${typeof entry === "string" ? `"${entry}"` : formatNumeric(entry)},`,
+export function previewCode({
+  borderRadius, material, materialMode, pointerHighlight, settings, renderer,
+}: PreviewSettings) {
+  const overrides = Object.fromEntries(
+    Object.entries(settings).filter(([key, value]) => siteDefaults[key as keyof StudioSettings] !== value),
   );
-  return `{\n${lines.join("\n")}\n}`;
+  const stageProps = [];
+  if (renderer === "css") stageProps.push('renderer="css"');
+  else if (Object.keys(overrides).length) stageProps.push(`settings=${jsxObject(overrides, "      ")}`);
+
+  const glassProps = [
+    'width="min(340px, calc(100% - 32px))"',
+    "height={180}",
+    `borderRadius={${borderRadius}}`,
+    `materialMode="${materialMode}"`,
+    Object.keys(material).length === 1
+      ? `material="${material.preset}"`
+      : `material=${jsxObject(material, "        ")}`,
+  ];
+  if (!pointerHighlight) glassProps.push("pointerHighlight={false}");
+
+  return `import { LiquidGlass } from "@/components/liquid-glass/liquid-glass";
+import { LiquidGlassStage } from "@/components/liquid-glass/liquid-glass-stage";
+
+export function GlassPreview() {
+  return (
+    <LiquidGlassStage
+      style={{ height: 320, display: "grid", placeItems: "center" }}${stageProps.map(prop => "\n      " + prop).join("")}
+      backdrop={
+        <div style={{
+          height: "100%",
+          background: "repeating-linear-gradient(125deg, #151035, #716be9 68px, #fda77a 90px, #151035 128px)",
+        }} />
+      }
+    >
+      <LiquidGlass
+        ${glassProps.join("\n        ")}
+      />
+    </LiquidGlassStage>
+  );
+}`;
 }
 
-export type EngineState = GlassEngineParams;
-export type PointerState = GlassPointerHighlightParams;
+export function exportStudioSettings(settings: StudioSettings) {
+  const file = new Blob([JSON.stringify(settings, null, 2) + "\n"], { type: "application/json" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "glass-studio.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

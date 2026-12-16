@@ -1,53 +1,84 @@
 # Parallax Glass
 
-A source-owned liquid glass primitive and a set of interactive compositions for
-React. It is distributed through the [shadcn Registry](https://ui.shadcn.com/docs/registry),
-so the CLI copies the implementation into your project: there is no private
-runtime package and the installed source remains yours to inspect and modify.
+Liquid Glass surfaces and controls for React. `LiquidGlassStage` uses
+WebGL 2 to refract a supplied backdrop, reflect nearby colors along the
+rim and light up the point where you press. Controls keep their CSS blur,
+tint and directional highlights when WebGL or native drawing is unavailable.
 
-Parallax Glass combines live backdrop refraction, tint, blur, specular edges,
-pointer lighting, material presets, and responsive lens-map generation. Chromium
-gets the full SVG displacement effect; Safari and Firefox receive a deliberate
-CSS blur, tint, and highlight fallback.
+[Live demo](https://parallax-glass.vercel.app/) ·
+[Material customizer](https://parallax-glass.vercel.app/customize) ·
+[Browser support](https://parallax-glass.vercel.app/browser-support)
 
-**[Live demo and material customizer](https://parallax-glass.vercel.app/)**
+## Install
 
-## Features
-
-- Live, aspect-correct backdrop refraction in Chromium
-- CSS blur/tint/highlight fallback for Safari and Firefox
-- Five physical thickness presets and four semantic material recipes
-- Explicit dark and light material modes
-- Per-instance material and pointer-highlight overrides
-- Automatic resizing, lens-map caching, and off-screen work suspension
-- Optional animated compositions for navigation, capsules, and morphing menus
-- Source-only shadcn Registry distribution with no project-specific runtime
-
-## Install from the registry
-
-Every registry item is self-contained. Install only the primitive, or install a
-composition and let the shadcn CLI copy its required files and dependencies.
-
-Run the following command from the root of a shadcn-enabled project:
+Run either command at the root of a shadcn project.
 
 ```bash
 pnpm dlx shadcn@latest add https://parallax-glass.vercel.app/r/liquid-glass.json
 ```
 
-With npm, use:
-
 ```bash
 npx shadcn@latest add https://parallax-glass.vercel.app/r/liquid-glass.json
 ```
 
-This is the shadcn Registry CLI installation path. It downloads the registry
-item from the deployed Vercel site, resolves its declared dependencies, and
-copies the editable source into your application.
+The [shadcn Registry](https://ui.shadcn.com/docs/registry) copies the
+TypeScript, CSS, material presets and shaders into `components/liquid-glass/`.
+You can edit them directly. The core item requires neither Motion nor a
+private runtime package. Adjust the example imports to match your aliases.
 
-## Basic usage
+## A refractive stage
 
-The default registry target is `components/liquid-glass/`. Adjust the import if
-your shadcn aliases differ.
+Pass the scene to `backdrop` once. Put the glass and its controls in
+`children`. This example uses diagonal stripes so you can see the bend at
+each edge without loading an image.
+
+```tsx
+import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
+import { LiquidGlassStage } from "@/components/liquid-glass/liquid-glass-stage"
+
+export function GlassPreview() {
+  return (
+    <LiquidGlassStage
+      style={{ display: "grid", placeItems: "center", height: 260 }}
+      backdrop={
+        <div style={{
+          height: "100%",
+          background: "repeating-linear-gradient(45deg, #3554a3 0 24px, #e5dafa 24px 48px)",
+        }} />
+      }
+      settings={{ refDispersion: 4 }}
+    >
+      <LiquidGlass material="panel" borderRadius={32}>
+        <span style={{ color: "white" }}>Parallax Glass</span>
+      </LiquidGlass>
+    </LiquidGlassStage>
+  )
+}
+```
+
+Give the stage a measurable size. The backdrop fills the stage and does
+not determine its height. **One WebGL draw computes refraction for all
+active lenses in a stage.** The shader calculates the full bend directly
+from each rounded outline. For `blurRadius` above 1, separate passes prepare
+a cached Gaussian blur of the backdrop. Moving a lens over an unchanged
+scene reuses that texture.
+
+A stage handles up to eight visible glass surfaces and one segmented
+selection. For stacked glass, place the rear surface first in the DOM.
+Each lens refracts the outlines and highlights behind it.
+Additional controls keep their CSS material. Labels, buttons
+and links stay sharp in the foreground. The stage never captures the
+surrounding page or duplicates its content.
+
+For fixed navigation, set `viewport` on the stage, pass the scrolling
+content as its backdrop and position the navigation with `position: fixed`.
+The stage reuses cached rows as you scroll.
+See [scrolling backdrops](docs/glass-refraction.md#scrolling-backdrops)
+for nested stages and decorative artwork.
+
+## A standalone CSS control
+
+Use `LiquidGlass` on its own for a frosted control over the existing page.
 
 ```tsx
 import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
@@ -55,178 +86,141 @@ import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
 export function GlassButton() {
   return (
     <LiquidGlass
-      width={240}
-      height={72}
+      width={156}
+      height={48}
       borderRadius={24}
       material="control"
       materialMode="dark"
     >
-      <button type="button">Open project</button>
+      <button type="button" style={{ color: "white" }}>Open project</button>
     </LiquidGlass>
   )
 }
 ```
 
-`LiquidGlass` is a client component. Its children remain sharp and are rendered
-above the optical surface. Use `stateLayer` for selection chrome between the
-glass and the content, and `overlayLayer` for interactive glass that must sit
-above the content.
+The outer shell applies CSS blur and saturation directly to its backdrop.
+The fill, inner shade, soft highlights and thin vector edges follow the
+rounded outline. Children keep their own event handlers. Set foreground
+colors to suit the chosen material.
 
-### Responsive sizing
+## Browser behavior
 
-`width` and `height` accept either numbers (CSS pixels) or CSS size strings.
-String sizes need a measurable parent layout.
+| Setup | What appears |
+| --- | --- |
+| `LiquidGlassStage` with native HTML-in-Canvas and WebGL 2 element uploads | Refracted backdrop, dispersion, reflections, directional glare and press lighting |
+| Stage in Safari, Firefox or a browser without the required APIs | The original backdrop with CSS glass |
+| Standalone `LiquidGlass` | CSS blur, saturation, theme fills, directional edges and pointer light |
 
-```tsx
-<div style={{ width: "min(92vw, 720px)", height: 180 }}>
-  <LiquidGlass
-    width="100%"
-    height="100%"
-    borderRadius={32}
-    material="panel"
-  >
-    <div>Responsive glass panel</div>
-  </LiquidGlass>
-</div>
-```
+The stage starts with CSS and checks the native drawable APIs at runtime.
+It loads the WebGL renderer as it approaches the viewport. If the stage
+loses its WebGL context, it returns to CSS. Set `renderer="css"` on the
+stage for a direct comparison. Inspect `data-glass-renderer` on the stage
+or use `onRendererChange` to read the active mode in a client component.
 
-The component observes its layout box and rebuilds the optical map when its
-actual size changes. Prefer animating a wrapper with CSS transforms when an
-interaction only needs to move, squash, or scale the glass; this avoids baking a
-new map for every animation frame.
+## Material and lens settings
 
-## Materials
-
-Pass a preset name to `material`, or extend a preset with local overrides.
-
-| Kind | Presets | Intended use |
-| --- | --- | --- |
-| Physical | `ultraThin`, `thin`, `regular`, `thick`, `ultraThick` | Increasing optical weight, blur, and background separation |
-| Semantic | `navigation`, `control`, `panel`, `selectionPressed` | Navigation chrome, compact controls, floating panels, and pressed selection states |
+Use `material` for the appearance of one control. The CSS and WebGL paths
+share the same light and dark colors. CSS blur is measured in CSS pixels.
+`fill` takes a `#RRGGBB` color and `tint` sets the opacity of the luminosity
+layer from 0 to 1.
 
 ```tsx
 <LiquidGlass
-  width={320}
+  width="100%"
   height={112}
-  material={{
-    preset: "panel",
-    blur: 2,
-    chroma: 0.12,
-    tint: 0.46,
-    fill: "#0a1020",
-  }}
+  material={{ preset: "panel", blur: 4, fill: "#263455", tint: 0.54 }}
+  pointerHighlight={false}
 >
-  Custom material
+  Project details
 </LiquidGlass>
 ```
 
-Available material parameters are `scale`, `depth`, `curvature`, `splay`,
-`chroma`, `blur`, `glow`, `edgeHighlight`, `specularAngle`, `specular`, `tint`,
-and `fill`. Colors use the `#RRGGBB` form. `materialMode="light"` applies the
-checked-in light transform to the selected preset; it does not read or change
-the application's global theme.
+| Presets | CSS blur | Dark appearance |
+| --- | --- | --- |
+| `ultraThin`, `thin`, `regular`, `thick`, `ultraThick` | 6 px | Black at 6%, 10%, 14%, 24% or 38% |
+| `navigation`, `control`, `panel` | 3 px | `#262626` at 67% |
+| `selectionPressed` | 0 px | A faint tint on its own. In WebGL navigation, the pressed chip adds only highlights and reflections. |
 
-## Pointer highlight
+Light mode uses a white base at 62% and a `#f8f8f8` luminosity layer at 20%.
+Explicit overrides apply after the mode is resolved. The component exports
+`resolveGlassMaterial` for reading the resulting `blur`, `fill` and `tint`.
 
-Pointer lighting is enabled by default and can be tuned per surface. Partial
-objects merge with the shared defaults.
+Use `settings` on the stage to adjust the WebGL effect for all its lenses.
+The stage merges partial settings with [the site defaults](registry/liquid-glass/studio/studio-settings.ts).
 
-```tsx
-<LiquidGlass
-  width={280}
-  height={88}
-  material="navigation"
-  pointerHighlight={{ radius: 110, hoverStrength: 0.24 }}
->
-  Softer pointer light
-</LiquidGlass>
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `refThickness`, `refDistance`, `refFactor` | 20.3, 0.05, 1.76 | Bevel width, sampling distance and refractive index |
+| `refDispersion` | 7.92 | Separation of red and blue around the green ray. Zero skips the extra samples. |
+| `reflectionStrength`, `reflectionWidth`, `reflectionReach` | 100%, 2 px, 160 px | How strongly the rim reflects nearby light, how wide it is and how far it looks |
+| `blurRadius`, `shellBlur` | 12, 0 | GPU blur radius in backing pixels and optional final shell blur in CSS pixels |
+| `themeFill`, `saturation` | 100%, 110% | Theme paint strength and saturation before the fill |
 
-<LiquidGlass pointerHighlight={false}>No pointer light</LiquidGlass>
-```
+The WebGL renderer uses `shellBlur` in place of the CSS material blur.
+Pass percentages as numbers, such as `reflectionStrength: 50` for 50%.
+The [customizer](https://parallax-glass.vercel.app/customize) generates
+React JSX from the preview. Choose **Site defaults** to restore the tuned
+lens, **Studio defaults** to try the original settings, or **Export JSON**
+to save the WebGL settings separately.
 
-Disabling it is useful for non-interactive surfaces and removes the associated
-backdrop-filter work entirely.
+## Component reference
 
-## API
+### LiquidGlass
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `children` | `ReactNode` | — | Sharp content above the glass |
-| `stateLayer` | `ReactNode` | — | Selection or state chrome between the optical layer and content |
-| `overlayLayer` | `ReactNode` | — | Interactive layer above the content |
-| `width` | `number \| string` | `200` | Surface width; numbers are pixels |
-| `height` | `number \| string` | `80` | Surface height; numbers are pixels |
-| `borderRadius` | `number` | `20` | Corner radius in pixels |
-| `material` | `GlassMaterialInput` | `"regular"` | Preset, recipe, or preset with overrides |
-| `materialMode` | `"dark" \| "light"` | `"dark"` | Explicit material appearance |
-| `backdrop` | `boolean` | `true` | Enables live backdrop sampling and its browser fallback |
-| `pointerHighlight` | `Partial<GlassPointerHighlightParams> \| false` | shared defaults | Per-instance pointer lighting, or `false` to disable |
-| `className` | `string` | `""` | Class name for the root surface |
-| `style` | `CSSProperties` | `{}` | Inline styles for the root surface |
-| `refractionProgress` | motion-value-like `0–1` source | — | Animates displacement strength without resizing the map |
-| `onDisplacementMapChange` | callback | — | Development callback fired after map regeneration |
-| `engine` | `Partial<GlassEngineParams>` | shared defaults | Development-only engine preview overrides |
-| `pointerHighlightPreview` | `{ x, y, strength? }` | — | Drives a normalized fixed highlight position for demos or stories |
+| Prop | Default | Behavior |
+| --- | --- | --- |
+| `children` | — | Foreground React content |
+| `stateLayer`, `overlayLayer` | — | Selection and press feedback layers |
+| `width`, `height` | 200, 80 | Numbers in pixels or CSS sizes such as `"100%"` |
+| `borderRadius` | 20 | Corner radius in pixels |
+| `material` | `"regular"` | Preset name or an object with `preset` and local overrides |
+| `materialMode` | `"dark"` | `"dark"` or `"light"` for this surface |
+| `renderer` | `"auto"` | Join the WebGL stage when available, or set `"css"` to keep this surface on CSS |
+| `backdrop` | `true` | Set to `false` to disable this shell’s backdrop filter |
+| `reflectionWidth` | Inherited from the stage | Width of this surface’s WebGL reflection band in CSS pixels. Set to zero to disable reflections. |
+| `materialProgress` | — | CSS expression from 0 to 1 for the shell’s blur and saturation |
+| `pointerHighlight` | Enabled | Set to `false` to disable hover and press light |
+| `pointerHighlightPreview` | — | Drive a highlight at normalized `x`, `y` and optional `strength`. In a stage this keeps the surface on CSS. |
+| `pointerAttraction` | `true` | Opt out of the optional magnetic pointer by passing `false` |
+| `className`, `style` | — | CSS class and inline styles for the shell |
 
-The public material types and `resolveGlassMaterial` helper are exported from
-the same module as `LiquidGlass`.
+### LiquidGlassStage
+
+| Prop | Default | Behavior |
+| --- | --- | --- |
+| `backdrop` | Required | React content to draw behind the lenses |
+| `children` | Required | Foreground glass and controls |
+| `settings` | `siteDefaults` | Partial `StudioSettings` from `studio/studio-settings` |
+| `renderer` | `"auto"` | Attempt WebGL when supported, or use `"css"` to disable it |
+| `onRendererChange` | — | Receives `"css"` or `"webgl"` |
+| `className`, `style` | — | CSS class and inline styles for the stage |
+
+## Updating an existing install
+
+WebGL replaces the previous SVG refraction API. Review local changes before
+updating the copied files. Remove old lens props, keep `blur`, `fill` and
+`tint` in the surface material, and pass the background and lens settings
+to [`LiquidGlassStage`](#a-refractive-stage). Standalone surfaces use CSS.
 
 ## Registry items
 
-| Item | Motion dependency | What it installs |
+| Item | Motion | What it installs |
 | --- | --- | --- |
-| `liquid-glass` | No | Core optical primitive, materials, browser detection, and refraction engine |
-| `liquid-glass-icon-pill` | No | Circular icon-action surface built on the primitive |
-| `liquid-glass-magnetic-pointer` | No | Fine-pointer attraction, press deformation, and spring return |
-| `liquid-glass-navigation` | Yes | Draggable segmented navigation with elastic bounds and spring snapping |
-| `liquid-glass-capsule` | Yes | Free dragging, press squish, velocity deformation, and leash utilities |
-| `liquid-glass-menu` | Yes | Compound morph menu with a dynamically resizing glass shell |
+| `liquid-glass` | No | CSS surface, WebGL stage, materials and shaders |
+| `liquid-glass-icon-pill` | No | Circular glass for an icon action |
+| `liquid-glass-magnetic-pointer` | No | Attraction toward the native cursor, press deformation and spring return |
+| `liquid-glass-navigation` | Yes | Segmented control with a stretching, draggable selection |
+| `liquid-glass-capsule` | Yes | Free dragging, press deformation and optional leash utilities |
+| `liquid-glass-menu` | Yes | Trigger that expands into a menu with a shared glass shell |
 
-Install a composition by changing the registry filename, for example:
+To install a specific control, replace the registry filename.
 
 ```bash
 pnpm dlx shadcn@latest add https://parallax-glass.vercel.app/r/liquid-glass-navigation.json
 ```
 
-Motion is scoped to the items that use it. Installing the core primitive, icon
-pill, or magnetic pointer does not add Motion.
-
-See [the composition guide](docs/liquid-glass-compositions.md) for component
-boundaries and dependency details.
-
-## Browser behavior
-
-| Browser engine | Rendering path |
-| --- | --- |
-| Chromium | Live SVG backdrop displacement, chromatic refraction, blur, tint, specular edge, and pointer lighting |
-| Safari / WebKit | CSS backdrop blur with tint, highlight, and a high-density specular overlay |
-| Firefox | CSS backdrop blur with tint and highlight |
-
-Safari and Firefox do not currently apply SVG reference filters to a real
-backdrop, so their fallback intentionally does not claim to provide refraction.
-The component never screenshots, clones, rasterizes, or mutates the page content
-behind the glass.
-
-The Chromium graph uses independently encoded X and Y lens maps and an
-edge-dependent displacement order to avoid known GPU pipeline artifacts. Keep
-that graph intact when customizing the engine. The implementation notes and
-regression requirements are documented in
-[docs/glass-refraction.md](docs/glass-refraction.md).
-
-## Performance guidance
-
-- Prefer the semantic presets before overriding engine-level values.
-- Disable `pointerHighlight` on surfaces that do not need it.
-- Transform a stable-size wrapper for drag and squish effects instead of
-  continuously changing the component's layout dimensions.
-- Avoid stacking many overlapping, continuously animated backdrop surfaces;
-  each front surface samples the already-filtered output behind it.
-- Keep high-contrast content crossing all four edges in Chromium visual checks.
-  Automated pixel tests cannot reproduce every GPU rendering regression.
-
-The engine caps displacement-map area for large surfaces and suspends live
-backdrop work outside a viewport margin. These optimizations do not alter the
-material presets or the axis-isolated filter structure.
+See the [composition guide](docs/liquid-glass-compositions.md) for
+integration examples and dependencies.
 
 ## Local development
 
@@ -235,31 +229,23 @@ pnpm install
 pnpm dev
 ```
 
-The Vite playground runs at `http://localhost:5173` by default.
-
-Run the full verification set before publishing registry changes:
+The Vite playground runs at `http://localhost:5173` by default. Edit the
+installable source in `registry/liquid-glass/` and the item definitions in
+`registry.json`. Regenerate the files in `public/r/` before building the site.
 
 ```bash
+pnpm registry:build
 pnpm test
 pnpm typecheck
 pnpm build
-pnpm registry:build
 ```
 
-Repository layout:
-
-```text
-registry/liquid-glass/   Installable primitive and compositions
-src/                     Vite playground and material customizer
-docs/                    Refraction and composition implementation notes
-public/r/                Generated shadcn Registry artifacts
-registry.json            Registry item definitions
-```
-
-`registry/liquid-glass/` must remain portable copied source. Do not add a
-private npm runtime, a Next.js route dependency, or project-specific import
-aliases inside that directory.
+See [the rendering notes](docs/glass-refraction.md) for visual checks
+covering all four edges, pointer interaction and recovery after context loss.
 
 ## License
 
-Parallax Glass is available under the [MIT License](LICENSE).
+Parallax Glass is available under the [MIT License](LICENSE). The WebGL
+optics adapt [Liquid Glass Studio](https://github.com/iyinchao/liquid-glass-studio)
+by Charles Yin. Keep its [MIT notice](registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt)
+with the shader source.

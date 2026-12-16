@@ -1,0 +1,130 @@
+/* Figma glass, light 267:176 and dark 270:179. Set the defaults on each
+   shell so nested controls can choose their own material and appearance. */
+:where(.glass-surface[data-glass-backdrop], .glass-shell) {
+  /* Nested CSS controls keep their own blur when the parent is WebGL-lit. */
+  --glass-tuning-blur: initial;
+  --glass-kit-source-saturation: 2;
+  --glass-kit-saturation: var(--glass-kit-source-saturation);
+  --glass-kit-light-degrees: 0;
+  --glass-kit-shade-softness: 2px;
+  --glass-kit-glow-strength: 0.7;
+  --glass-kit-top-edge: rgb(208 208 208 / 0.65);
+  --glass-kit-bottom-edge: rgb(208 208 208 / 0.65);
+  box-shadow: var(--glass-kit-shadow);
+
+  --glass-kit-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.9),
+    -1.25px 0 0 -0.75px rgb(0 0 0 / 0.9),
+    1.25px 0 0 -0.75px rgb(0 0 0 / 0.9),
+    0 1px 2px -0.5px rgb(0 0 0 / 0.22),
+    0 2px 4px -1px rgb(0 0 0 / 0.19),
+    0 5px 10px -2px rgb(0 0 0 / 0.16),
+    0 8px 20px -3px rgb(0 0 0 / 0.13);
+  --glass-kit-base-alpha: 0;
+  --glass-kit-luminosity-rgb: 38 38 38;
+  --glass-kit-luminosity-alpha: 0.67;
+  --glass-kit-shade: rgb(208 208 208 / 0.52);
+  --glass-kit-glow: rgb(144 144 144 / 0.55);
+  --glass-kit-glow-opposite-strength: 0.55;
+  --glass-kit-glow-offset: 6px;
+  --glass-kit-glow-blur: 18px;
+  --glass-kit-glow-spread: -2px;
+}
+
+:where(.glass-surface[data-glass-backdrop], .glass-shell):where([data-glass-mode="light"]) {
+  --glass-kit-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.085),
+    -1.25px 0 0 -0.75px rgb(0 0 0 / 0.195),
+    1.25px 0 0 -0.75px rgb(0 0 0 / 0.195),
+    0 1px 2px -0.5px rgb(0 0 0 / 0.055),
+    0 2px 4px -1px rgb(0 0 0 / 0.045),
+    0 5px 10px -2px rgb(0 0 0 / 0.04),
+    0 8px 20px -3px rgb(0 0 0 / 0.035);
+  --glass-kit-base-alpha: 0.62;
+  --glass-kit-luminosity-rgb: 248 248 248;
+  --glass-kit-luminosity-alpha: 0.2;
+  --glass-kit-shade: rgb(208 208 208 / 0.13);
+  --glass-kit-glow: rgb(64 64 64 / 0.39);
+  --glass-kit-glow-opposite-strength: 0.46;
+  --glass-kit-glow-offset: 11.5px;
+  --glass-kit-glow-blur: 16px;
+  --glass-kit-glow-spread: 0px;
+}
+
+/* After the first successful draw WebGL owns the material for active shells.
+   A stage can opt into a final blur without affecting nested controls. */
+:is(.glass-surface, .glass-shell)[data-glass-optics="lit"] {
+  --glass-tuning-blur: var(--glass-studio-blur, 0px);
+  --glass-kit-saturation: 1;
+  --glass-kit-shadow: none;
+  box-shadow: none;
+}
+[data-glass-optics="lit"] > .glass-kit-paint,
+[data-glass-optics="lit"] > * > .glass-pointer-highlight,
+[data-glass-optics="lit"] > * > .glass-surface__lens > .glass-kit-paint {
+  display: none;
+}
+
+.glass-kit-paint,
+.glass-kit-paint > span,
+.glass-kit-paint > svg,
+.glass-kit-lighting > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* Inline SVG masks retain the exact edge transmission through layout animation.
+   Updating paths avoids replacing/decoding a CSS mask image every frame. */
+.glass-kit-base,
+.glass-kit-luminosity {
+  display: block;
+  overflow: hidden;
+}
+.glass-kit-base {
+  fill: rgb(255 255 255 / var(--glass-kit-base-alpha));
+}
+.glass-kit-luminosity {
+  fill: rgb(var(--glass-kit-luminosity-rgb) / var(--glass-kit-luminosity-alpha));
+  mix-blend-mode: luminosity;
+}
+.glass-kit-shade {
+  fill: var(--glass-kit-shade);
+  mix-blend-mode: color-burn;
+  overflow: hidden;
+}
+.glass-kit-shade .glass-kit-inner-light {
+  /* Feather only the dark paint bands, clipped to the glass silhouette. */
+  filter: blur(var(--glass-kit-shade-softness));
+}
+/* These three layers each blend directly with the sampled backdrop. */
+.glass-kit-glow-top,
+.glass-kit-glow-bottom,
+.glass-kit-edges {
+  mix-blend-mode: color-dodge;
+}
+.glass-kit-glow-top,
+.glass-kit-glow-bottom {
+  /* The inset shadow follows the rounded silhouette. A mask attenuates
+     only the strength of the light along the contour. */
+  --glass-kit-glow-direction: var(--glass-kit-light-angle, 180deg);
+  --glass-kit-glow-shadow-x: calc(var(--glass-kit-glow-offset) * var(--glass-kit-light-x, 0));
+  --glass-kit-glow-shadow-y: calc(var(--glass-kit-glow-offset) * var(--glass-kit-light-y, 1));
+  opacity: var(--glass-kit-glow-strength);
+  box-shadow: inset var(--glass-kit-glow-shadow-x) var(--glass-kit-glow-shadow-y)
+    var(--glass-kit-glow-blur) var(--glass-kit-glow-spread) var(--glass-kit-glow);
+  --glass-kit-glow-mask: linear-gradient(var(--glass-kit-glow-direction),
+    #000 0%, rgb(0 0 0 / 0.96) 15%, rgb(0 0 0 / 0.82) 30%,
+    rgb(0 0 0 / 0.6) 45%, rgb(0 0 0 / 0.32) 60%,
+    rgb(0 0 0 / 0.08) 75%, transparent 90%);
+  -webkit-mask-image: var(--glass-kit-glow-mask);
+  mask-image: var(--glass-kit-glow-mask);
+}
+.glass-kit-glow-bottom {
+  --glass-kit-glow-direction: calc(var(--glass-kit-light-angle, 180deg) + 180deg);
+  --glass-kit-glow-shadow-x: calc(-1 * var(--glass-kit-glow-offset) * var(--glass-kit-light-x, 0));
+  --glass-kit-glow-shadow-y: calc(-1 * var(--glass-kit-glow-offset) * var(--glass-kit-light-y, 1));
+  opacity: calc(var(--glass-kit-glow-strength) * var(--glass-kit-glow-opposite-strength));
+}
+.glass-kit-inner-light,
+.glass-kit-edge-light { display: block; overflow: hidden; }
+.glass-kit-edge-light--top { fill: var(--glass-kit-top-edge); }
+.glass-kit-edge-light--bottom { fill: var(--glass-kit-bottom-edge); }

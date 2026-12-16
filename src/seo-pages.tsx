@@ -86,7 +86,7 @@ function RelatedLinks({ current }: { current: SeoPath }) {
   const links = [
     ["/liquid-glass-react", "Use Liquid Glass in React"],
     ["/liquid-glass-shadcn", "Install from the shadcn Registry"],
-    ["/guides/how-liquid-glass-works", "Understand the refraction pipeline"],
+    ["/guides/how-liquid-glass-works", "Explore the glass material"],
     ["/browser-support", "Check browser support"],
   ] as const;
   return (
@@ -110,78 +110,92 @@ export function LiquidGlassReactPage() {
     <ContentPage
       path="/liquid-glass-react"
       eyebrow="React component"
-      intro="A source-owned React primitive that bends the live page behind it in Chromium, keeps children sharp, and provides deliberate CSS fallbacks in Safari and Firefox."
+      intro="Wrap a control in LiquidGlass for a frosted surface that catches light as you press it. Add LiquidGlassStage when you want the glass to bend a specific background."
     >
-      <section className="content-section content-prose">
-        <h2>A real backdrop lens, not a screenshot</h2>
-        <p>
-          Parallax Glass renders tint, blur, specular edges, chromatic separation,
-          and pointer-responsive light around your existing React content. The
-          component never captures the page, clones the DOM, or replaces live
-          content with a rasterized layer. Text and controls behind the surface
-          remain part of the real document.
-        </p>
-        <p>
-          The implementation is copied into your project, so you can inspect the
-          optical math, tune material presets, and ship without a private runtime
-          package. React 19 is used by this demo, while the installed primitive is
-          ordinary TypeScript and CSS source.
-        </p>
-      </section>
-
       <section className="content-section">
-        <h2>Basic React usage</h2>
+        <h2>Start with a single control</h2>
         <CodeSample>{`import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
 
 export function GlassButton() {
   return (
     <LiquidGlass
-      width={240}
-      height={72}
+      width={156}
+      height={48}
       borderRadius={24}
       material="control"
+      materialMode="dark"
     >
-      <button type="button">Open project</button>
+      <button type="button" style={{ color: "white" }}>Open project</button>
     </LiquidGlass>
   )
 }`}</CodeSample>
         <p className="content-note">
-          Children render above the optical surface. Use <code>stateLayer</code>
-          for selection chrome and <code>overlayLayer</code> for an interactive
-          layer that must sit above the content.
+          The outer shell blurs and saturates the background. Your button stays
+          sharp and handles its own focus, keyboard events and clicks. Choose a
+          foreground color that contrasts with the material in both themes.
         </p>
       </section>
 
       <section className="content-section">
-        <h2>Responsive surfaces and material presets</h2>
+        <h2>Refract a background</h2>
+        <CodeSample>{`import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
+import { LiquidGlassStage } from "@/components/liquid-glass/liquid-glass-stage"
+
+export function GlassPreview() {
+  return (
+    <LiquidGlassStage
+      style={{ display: "grid", placeItems: "center", height: 260 }}
+      backdrop={
+        <div style={{
+          height: "100%",
+          background: "repeating-linear-gradient(45deg, #3554a3 0 24px, #e5dafa 24px 48px)",
+        }} />
+      }
+      settings={{ refDispersion: 4 }}
+    >
+      <LiquidGlass material="panel" borderRadius={32}>
+        <span style={{ color: "white" }}>Parallax Glass</span>
+      </LiquidGlass>
+    </LiquidGlassStage>
+  )
+}`}</CodeSample>
+        <p className="content-note">
+          The stage sizes its backdrop to the space you give it. On browsers
+          with the required HTML-in-Canvas and WebGL 2 APIs, look for a bend
+          where the stripes cross the rounded edge. The CSS version softens
+          the stripes and keeps their direction.
+        </p>
+      </section>
+
+      <section className="content-section">
+        <h2>Adjust the surface</h2>
         <div className="content-card-grid">
           <article>
-            <h3>Responsive sizing</h3>
+            <h3>Size and shape</h3>
             <p>
-              Width and height accept pixels or CSS size strings. A ResizeObserver
-              measures the actual layout box and rebuilds an aspect-correct optical
-              map only when the surface size changes.
+              Set width and height in pixels or CSS units. The rim follows the
+              measured shape, from a 48 px circle to a full-width panel.
             </p>
           </article>
           <article>
-            <h3>Physical materials</h3>
+            <h3>Material</h3>
             <p>
-              Choose ultraThin, thin, regular, thick, or ultraThick to increase
-              optical weight, blur, and separation from the background.
+              Start with control, navigation or panel. Override fill, tint
+              and CSS blur on one surface without changing its neighbors.
             </p>
           </article>
           <article>
-            <h3>Semantic recipes</h3>
+            <h3>Lighting</h3>
             <p>
-              Navigation, control, panel, and selectionPressed provide stable
-              starting points for common interface roles.
+              A soft highlight follows the pointer and brightens on press.
+              Set <code>{"pointerHighlight={false}"}</code> for decorative glass.
             </p>
           </article>
           <article>
-            <h3>Pointer lighting</h3>
+            <h3>Stage settings</h3>
             <p>
-              Tune highlight radius and strength per surface, or disable pointer
-              lighting on non-interactive elements to avoid unnecessary filter work.
+              Lenses in a stage share the same settings. Adjust thickness,
+              dispersion and reflections once to update the whole group.
             </p>
           </article>
         </div>
@@ -197,56 +211,54 @@ export function LiquidGlassShadcnPage() {
     <ContentPage
       path="/liquid-glass-shadcn"
       eyebrow="shadcn Registry"
-      intro="Install the optical primitive or an optional composition with the shadcn CLI. The command copies editable React, CSS, material, and refraction source into your application."
+      intro="The shadcn CLI copies the React components, CSS, material presets and shaders into your project. Pick the glass surface on its own or install a complete control."
     >
       <section className="content-section">
-        <h2>Install the core Liquid Glass primitive</h2>
+        <h2>Install the surface and stage</h2>
         <CodeSample>{installCommand}</CodeSample>
         <p className="content-note">
-          With npm, replace the command prefix with <code>npx shadcn@latest add</code>.
-          The registry endpoint resolves declared dependencies and writes the source
-          to your configured shadcn component directory.
-        </p>
-      </section>
-
-      <section className="content-section content-prose">
-        <h2>You own the installed source</h2>
-        <p>
-          This project is a source distribution rather than a private component
-          runtime. After installation, your application owns the component files,
-          material registry, browser capability checks, and refraction engine. You
-          can review every SVG primitive and adapt the public component locally.
-        </p>
-        <p>
-          The core item has no Motion dependency. Animated compositions declare
-          Motion only when they need spring, drag, or morph behavior.
+          Run this in a shadcn project. With npm, start the command with{" "}
+          <code>npx shadcn@latest add</code>. The core item includes both{" "}
+          <code>LiquidGlass</code> and <code>LiquidGlassStage</code> under{" "}
+          <code>components/liquid-glass/</code>.
         </p>
       </section>
 
       <section className="content-section">
-        <h2>Registry components</h2>
+        <h2>Choose a registry item</h2>
         <div className="content-table-wrap">
           <table className="content-table">
             <thead><tr><th>Item</th><th>Use</th><th>Motion</th></tr></thead>
             <tbody>
-              <tr><td><code>liquid-glass</code></td><td>Core optical surface</td><td>No</td></tr>
-              <tr><td><code>liquid-glass-icon-pill</code></td><td>Circular icon actions</td><td>No</td></tr>
-              <tr><td><code>liquid-glass-magnetic-pointer</code></td><td>Pointer attraction and press deformation</td><td>No</td></tr>
-              <tr><td><code>liquid-glass-navigation</code></td><td>Draggable segmented navigation</td><td>Yes</td></tr>
-              <tr><td><code>liquid-glass-capsule</code></td><td>Free drag, squish, and spring return</td><td>Yes</td></tr>
-              <tr><td><code>liquid-glass-menu</code></td><td>Morphing compound menu</td><td>Yes</td></tr>
+              <tr><td><code>liquid-glass</code></td><td>WebGL stage and CSS glass surface</td><td>No</td></tr>
+              <tr><td><code>liquid-glass-icon-pill</code></td><td>Circular glass for an icon action</td><td>No</td></tr>
+              <tr><td><code>liquid-glass-magnetic-pointer</code></td><td>Pull controls toward the native cursor</td><td>No</td></tr>
+              <tr><td><code>liquid-glass-navigation</code></td><td>Drag a selection that stretches and snaps into place</td><td>Yes</td></tr>
+              <tr><td><code>liquid-glass-capsule</code></td><td>Move and squeeze a free-floating surface</td><td>Yes</td></tr>
+              <tr><td><code>liquid-glass-menu</code></td><td>Expand a trigger into a rounded menu</td><td>Yes</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
       <section className="content-section">
-        <h2>Install an optional composition</h2>
+        <h2>Install a complete control</h2>
         <CodeSample>{`pnpm dlx shadcn@latest add \\
   https://parallax-glass.vercel.app/r/liquid-glass-navigation.json`}</CodeSample>
         <p className="content-note">
-          Each registry item declares its local files and dependencies. Install only
-          the pieces your interface needs.
+          The navigation item includes the glass files it needs and declares
+          the Motion dependency for dragging and spring animations. Connect its{" "}
+          <code>value</code> and <code>onValueChange</code> to your own state.
+        </p>
+      </section>
+
+      <section className="content-section content-prose">
+        <h2>Updating an earlier install</h2>
+        <p>
+          Review local changes before replacing shared files. For refraction,
+          put the controls inside <code>LiquidGlassStage</code> and pass it
+          the scene as <code>backdrop</code>. Use the customizer to generate
+          the stage settings and the material for each control.
         </p>
       </section>
 
@@ -260,72 +272,101 @@ export function HowLiquidGlassWorksPage() {
     <ContentPage
       path="/guides/how-liquid-glass-works"
       eyebrow="Technical guide"
-      intro="The web effect combines a CPU-generated optical field with axis-isolated SVG displacement, chromatic channel passes, blur, tint, specular light, and edge-aware composition."
+      intro="Watch a stripe cross a glass button. CSS softens the stripe across the face. A WebGL stage can also bend it at the rim and pick up light from just outside the button."
     >
       <section className="content-section content-prose">
-        <h2>From a rounded surface to an optical field</h2>
+        <h2>How the shell catches light</h2>
         <p>
-          The component measures its real layout box and evaluates a rounded-box
-          lens field. Depth, curvature, splay, and edge parameters control the
-          direction and strength of the field. The calculation happens once per
-          stable size, then produces cached PNG textures for the SVG filter graph.
+          The CSS backdrop filter sits on the outer shell so it can sample
+          what is behind a moving control. Blur softens detail and saturation
+          restores color. Light and dark fills set the contrast for the label.
         </p>
         <p>
-          Splay interpolates between the local silhouette normal and a ray from the
-          panel center. That center-radial field creates mirrored directional halves
-          on every edge instead of a single global distortion direction.
+          Thin SVG paths trace the rounded edge. They brighten toward the
+          light and taper along the sides. The same paths mask the fill so
+          more background color comes through at the highlights. Two inset
+          shadows add a broader glow inside the rim.
         </p>
       </section>
 
       <section className="content-section">
-        <h2>Independent X and Y displacement maps</h2>
+        <h2>How the WebGL stage works</h2>
         <ol className="content-steps">
-          <li>Compute the combined optical field once.</li>
-          <li>Encode an opaque X texture with R/X and B/specular data.</li>
-          <li>Encode a separate opaque Y texture with G/Y data.</li>
-          <li>Load the textures through distinct SVG <code>feImage</code> nodes.</li>
-          <li>Force unused channels to exactly 0.5 before displacement.</li>
+          <li>Render the supplied backdrop once, with the React controls above it.</li>
+          <li>Check for native HTML-in-Canvas drawing and WebGL 2 element uploads.</li>
+          <li>Use the backdrop as a drawable and upload its pixels to a shared texture.</li>
+          <li>Measure the visible glass controls and pass their positions, sizes, radii and theme colors to the shader.</li>
+          <li>Compute refraction for all active lenses in one WebGL draw and switch their lighting to the shader.</li>
         </ol>
         <p className="content-note">
-          PNG channel 128 is 128/255, not exactly 0.5. A small active-channel bias
-          correction prevents a neutral flat field from producing residual color
-          displacement when chromatic scales differ.
+          A stage can light up to eight visible glass surfaces. Additional
+          controls keep their CSS material. Labels and controls remain in
+          the foreground DOM. The shader only samples the supplied backdrop.
         </p>
-      </section>
-
-      <section className="content-section content-prose">
-        <h2>Edge-dependent pass order</h2>
-        <p>
-          One universal axis order loses tangential detail when the second pass
-          resamples the first near a flat part of the lens. Top and bottom edges
-          therefore use Y then X, while the sides use X then Y. An alpha mask based
-          on edge orientation combines the completed branches arithmetically and
-          blends their rounded corners without a dark seam.
-        </p>
-        <CodeSample>{`top / bottom: Y → X
-left / right: X → Y
-
-red, green, and blue each retain both ordered branches`}</CodeSample>
       </section>
 
       <section className="content-section">
-        <h2>Refraction is only one layer</h2>
+        <h2>What happens at the rim</h2>
         <div className="content-card-grid">
-          <article><h3>Displacement</h3><p>Bends the sampled live backdrop around the generated lens field.</p></article>
-          <article><h3>Chroma</h3><p>Uses slightly different channel scales to create controlled color separation.</p></article>
-          <article><h3>Material</h3><p>Blur, fill, tint, glow, and edge highlight establish optical weight and contrast.</p></article>
-          <article><h3>Specular light</h3><p>A baked rim channel and optional pointer mask add directional surface light.</p></article>
+          <article>
+            <h3>Refraction</h3>
+            <p>
+              The shader measures distance to the rounded edge and uses
+              Snell’s law to offset the sample. The bend is strongest at the
+              outer lip and falls to zero across the bevel. When panes
+              overlap, each bend changes where the ray meets the next pane.
+            </p>
+          </article>
+          <article>
+            <h3>Dispersion</h3>
+            <p>
+              Red and blue sample slightly different positions on either side
+              of green. Setting dispersion to zero removes those extra samples.
+            </p>
+          </article>
+          <article>
+            <h3>Reflections</h3>
+            <p>
+              Bright details outside the glass reflect in a narrow band. The
+              shader compares their light with the transmitted color so a
+              uniform backdrop adds no reflection.
+            </p>
+          </article>
+          <article>
+            <h3>Edge smoothing</h3>
+            <p>
+              Eight samples per pixel near the rim help a thin stripe stay
+              visible as the lens moves. The flat face takes one sample.
+            </p>
+          </article>
         </div>
       </section>
 
       <section className="content-section content-prose">
-        <h2>Why the fallback does not pretend to refract</h2>
+        <h2>Light follows the pointer</h2>
         <p>
-          Safari and Firefox cannot currently apply this SVG reference graph to a
-          real arbitrary backdrop. Capturing or cloning the page would break live
-          document behavior and introduce correctness, privacy, and maintenance
-          problems. Those browsers intentionally receive CSS blur, tint, and
-          highlight instead.
+          A press brightens the surface around the contact point. WebGL
+          applies this light after the lens and reflections, keeping the
+          highlight round even where the backdrop bends sharply. The CSS
+          material uses a radial gradient for the same interaction.
+        </p>
+        <p>
+          The WebGL lens adapts the optical equations from{" "}
+          <a href="https://github.com/iyinchao/liquid-glass-studio">
+            Charles Yin’s Liquid Glass Studio
+          </a>{" "}
+          under the MIT license.
+        </p>
+      </section>
+
+      <section className="content-section content-prose">
+        <h2>What changes when a lens moves?</h2>
+        <p>
+          The shader calculates the bend directly from each rounded outline
+          and samples the shared backdrop at the resulting position. For a
+          blur radius above one backing pixel, the stage prepares a Gaussian
+          blur in separate passes. Dragging the lens over an unchanged scene
+          reuses the cached blur.
         </p>
       </section>
 
@@ -339,55 +380,67 @@ export function BrowserSupportPage() {
     <ContentPage
       path="/browser-support"
       eyebrow="Compatibility"
-      intro="Parallax Glass uses capability-gated rendering: Chromium gets live SVG backdrop displacement, while Safari and Firefox receive a clear CSS material fallback without page capture or duplicated content."
+      intro="LiquidGlass starts with CSS. A stage enables WebGL refraction when the browser can draw the supplied backdrop and upload it directly to a texture."
     >
       <section className="content-section">
-        <h2>Rendering paths by browser engine</h2>
+        <h2>Which renderer is active?</h2>
         <div className="content-table-wrap">
           <table className="content-table">
-            <thead><tr><th>Engine</th><th>Backdrop</th><th>Visual layers</th></tr></thead>
+            <thead><tr><th>Setup</th><th>Browser support</th><th>Result</th></tr></thead>
             <tbody>
-              <tr><td>Chromium</td><td>Live SVG displacement</td><td>Refraction, chroma, blur, tint, specular edge, pointer light</td></tr>
-              <tr><td>Safari / WebKit</td><td>CSS backdrop blur</td><td>Blur, tint, highlight, dense specular overlay</td></tr>
-              <tr><td>Firefox</td><td>CSS backdrop blur</td><td>Blur, tint, highlight</td></tr>
+              <tr><td>Standalone surface</td><td>CSS backdrop filters for blur</td><td>Blur, saturation, tint, directional edges and pointer light</td></tr>
+              <tr><td>Automatic stage</td><td>Native HTML-in-Canvas and WebGL 2 element uploads</td><td>Refraction, dispersion, reflections and shader lighting over the supplied backdrop</td></tr>
+              <tr><td>Stage fallback</td><td>Safari, Firefox or a missing drawable API</td><td>CSS material with the original backdrop</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
       <section className="content-section content-prose">
-        <h2>Why Safari and Firefox use a fallback</h2>
+        <h2>Check the running stage</h2>
         <p>
-          WebKit accepts SVG reference-filter syntax in a backdrop declaration but
-          does not apply primitives such as <code>feDisplacementMap</code> to the
-          real backdrop. Firefox has the same practical boundary for this effect.
-          CSS blur is therefore presented honestly as blur rather than refraction.
+          WebGL 2 alone is insufficient. The stage checks for native drawing
+          features including <code>moveBefore</code>, <code>requestPaint</code>,{" "}
+          <code>updateElementGeometry</code> and <code>texElementSubImage2D</code>.
+          Inspect <code>data-glass-renderer</code> on the stage or add a
+          callback to a stage in a client component.
         </p>
+        <CodeSample>{`<LiquidGlassStage
+  backdrop={scene}
+  onRendererChange={(mode) => console.log(mode)}
+>
+  <LiquidGlass material="control">Preview</LiquidGlass>
+</LiquidGlassStage>`}</CodeSample>
         <p>
-          Parallax Glass never applies a filter to the page content behind the
-          primitive and never uses canvas capture, screenshots, foreignObject, or a
-          duplicated DOM layer as a workaround.
+          The callback reports <code>css</code> or <code>webgl</code>. To
+          compare the CSS material in the same browser, set{" "}
+          <code>renderer="css"</code> on the stage. If the WebGL context is
+          lost, the stage returns to CSS.
         </p>
-      </section>
-
-      <section className="content-section">
-        <h2>Progressive enhancement</h2>
-        <div className="content-card-grid">
-          <article><h3>Sharp children</h3><p>Content inside the component remains above the optical surface on every rendering path.</p></article>
-          <article><h3>Stable layout</h3><p>The component keeps the same dimensions, radius, tint, and interaction model across browsers.</p></article>
-          <article><h3>Reduced work</h3><p>Off-screen surfaces detach expensive backdrop filters, and stable lens maps are cached.</p></article>
-          <article><h3>Reduced motion</h3><p>Compositions can honor user motion preferences without removing the underlying material.</p></article>
-        </div>
       </section>
 
       <section className="content-section content-prose">
-        <h2>Testing a Liquid Glass surface</h2>
+        <h2>What stays in the document?</h2>
         <p>
-          Validate Chromium refraction with high-contrast content crossing all four
-          edges. Check top, bottom, left, and right displacement independently,
-          because a correct CPU map cannot expose every GPU filter-pipeline issue.
-          Then confirm that Safari and Firefox retain readable contrast and do not
-          claim or simulate live refraction.
+          The stage draws the single backdrop passed to it. Controls, labels
+          and their event handlers stay above it. The component never takes
+          a screenshot of the surrounding page, clones the document or applies
+          a filter to the page content behind the glass.
+        </p>
+        <p>
+          Safari and Firefox use CSS blur, tint and highlights. In that mode
+          straight lines keep their direction. Check light and dark material
+          contrast against the backgrounds people will actually see.
+        </p>
+      </section>
+
+      <section className="content-section content-prose">
+        <h2>Test the edges and interaction</h2>
+        <p>
+          Drag the glass across narrow, high-contrast stripes. Check each of
+          the four sides and the transitions around the corners. Then resize
+          the window, focus the controls with the keyboard and press them to
+          check that the highlights stay aligned.
         </p>
       </section>
 
@@ -400,50 +453,49 @@ export function HomeSeoContent() {
   return (
     <section className="home-seo" aria-labelledby="liquid-glass-web-heading">
       <div className="home-seo__intro">
-        <p className="content-eyebrow">Open-source React primitive</p>
-        <h2 id="liquid-glass-web-heading">Liquid Glass built for the live web</h2>
+        <p className="content-eyebrow">Open-source React components</p>
+        <h2 id="liquid-glass-web-heading">One material for buttons, menus and panels</h2>
         <p>
-          Parallax Glass is a source-owned Liquid Glass component for React. It
-          combines live backdrop refraction in Chromium with customizable material
-          recipes and deliberate CSS fallbacks for Safari and Firefox. Install it
-          through the shadcn Registry, inspect every line, and adapt it to your UI.
+          Start with a frosted surface in light or dark mode. Add a stage
+          to bend the background around a button, catch nearby colors in
+          its rim and brighten the point where you press.
         </p>
       </div>
       <div className="content-card-grid">
         <article>
-          <h3>Live DOM backdrop</h3>
-          <p>The Chromium path refracts the real rendered page without screenshots, canvas capture, or cloned content.</p>
-          <a href="/guides/how-liquid-glass-works">How the SVG pipeline works →</a>
+          <h3>From blur to refraction</h3>
+          <p>See how CSS lights a rounded edge and how WebGL bends a stripe as it passes under the glass.</p>
+          <a href="/guides/how-liquid-glass-works">Explore the material →</a>
         </article>
         <article>
           <h3>React and shadcn</h3>
-          <p>Use a typed React API or let the shadcn CLI copy the complete editable implementation into your project.</p>
-          <a href="/liquid-glass-react">Explore the React component →</a>
+          <p>Install the surface and stage together or choose a ready-made control. The CLI copies the source into your project.</p>
+          <a href="/liquid-glass-shadcn">Browse all six registry items →</a>
         </article>
         <article>
           <h3>Material customizer</h3>
-          <p>Tune refraction scale, blur, chroma, tint, lighting, radius, and advanced engine controls visually.</p>
-          <a href="/customize">Generate Liquid Glass JSX →</a>
+          <p>Drag a lens over the background, adjust the material and lighting, then copy the JSX.</p>
+          <a href="/customize">Customize a surface →</a>
         </article>
         <article>
-          <h3>Honest browser support</h3>
-          <p>Keep the same component structure while each browser receives the strongest correct rendering path it supports.</p>
-          <a href="/browser-support">Compare browser rendering →</a>
+          <h3>Browser support</h3>
+          <p>Check which APIs the stage needs and preview the CSS fallback with the same controls.</p>
+          <a href="/browser-support">Compare renderers →</a>
         </article>
       </div>
       <div className="home-seo__faq">
-        <h2>Liquid Glass for web developers</h2>
+        <h2>Using Liquid Glass in React</h2>
         <details>
-          <summary>Is this a CSS glassmorphism effect?</summary>
-          <p>It includes blur and tint, but Chromium also bends the live backdrop through independent SVG displacement maps. Safari and Firefox use the CSS material fallback.</p>
+          <summary>Do I need WebGL for a glass button?</summary>
+          <p>No. <a href="/liquid-glass-react">LiquidGlass</a> uses CSS blur, tint and highlights on its own. A stage adds refraction on supported browsers.</p>
         </details>
         <details>
-          <summary>Does it work with React and shadcn/ui?</summary>
-          <p>Yes. The public primitive is a React component, and every registry item can be installed as source with the shadcn CLI.</p>
+          <summary>What can the glass refract?</summary>
+          <p>A stage samples the backdrop you pass to it, such as a photo or a gradient. The shader computes refraction for all active lenses in one draw. Your text and controls stay sharp above the scene.</p>
         </details>
         <details>
-          <summary>Does it capture or duplicate the page?</summary>
-          <p>No. The component does not screenshot, rasterize, clone, or replace the page content behind the glass.</p>
+          <summary>Can I keep my existing buttons and links?</summary>
+          <p>Yes. Place them inside LiquidGlass. Their text stays sharp and they keep their focus behavior and event handlers.</p>
         </details>
       </div>
     </section>

@@ -1,0 +1,236 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderGlass } from "./render-glass";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+// Drive native paint events separately from layout changes. Blur radius 1
+// keeps filtering inline so every draw here is a complete refraction draw.
+function setup({ scrolling = false, nested = false, decorative = false, sectioned = false } = {}) {
+  const gl = {
+    NO_ERROR: 0, getError: vi.fn(() => 0), getParameter: () => 4096,
+    createProgram: () => ({}), createShader: () => ({}), createTexture: () => ({}),
+    shaderSource: vi.fn(), compileShader: vi.fn(), attachShader: vi.fn(), deleteShader: vi.fn(),
+    linkProgram: vi.fn(), getProgramParameter: () => true, useProgram: vi.fn(),
+    getUniformLocation: (_program: unknown, name: string) => name,
+    createFramebuffer: () => ({}), deleteFramebuffer: vi.fn(), bindFramebuffer: vi.fn(),
+    framebufferTexture2D: vi.fn(), FRAMEBUFFER_COMPLETE: 1, checkFramebufferStatus: () => 1,
+    uniform1i: vi.fn(), uniform1f: vi.fn(), uniform2f: vi.fn(), uniform4f: vi.fn(),
+    uniform4fv: vi.fn(), uniform2fv: vi.fn(), uniform1fv: vi.fn(), uniformMatrix3fv: vi.fn(),
+    texParameteri: vi.fn(), bindTexture: vi.fn(), pixelStorei: vi.fn(), activeTexture: vi.fn(),
+    viewport: vi.fn(), texImage2D: vi.fn(), texSubImage2D: vi.fn(), texElementSubImage2D: vi.fn(), drawArrays: vi.fn(),
+    deleteTexture: vi.fn(), deleteProgram: vi.fn(),
+  };
+  const moveBefore = (node: { parentNode: unknown }, parent: unknown) => { node.parentNode = parent; };
+  const container = {
+    top: 0, clientWidth: 900, clientHeight: 480, getBoundingClientRect() { return { top: this.top }; },
+    style: { height: "", removeProperty: vi.fn() },
+    insertBefore: vi.fn(), contains: () => false,
+    moveBefore: (node: { parentNode: unknown }) => moveBefore(node, container),
+  };
+  const sections = [480, 375.25, 744.75].map(height => ({
+    setAttribute: vi.fn(), removeAttribute: vi.fn(), getBoundingClientRect: () => ({ height }),
+  }));
+  const source = {
+    querySelector: () => sectioned ? { children: sections } : null,
+    parentElement: container, parentNode: container, offsetHeight: 1600, inert: decorative,
+    setAttribute: vi.fn(), removeAttribute: vi.fn(),
+  };
+  const raster = { clearRect: vi.fn(), drawElementImage: vi.fn() };
+  function makeCanvas() {
+    return Object.assign(new EventTarget(), {
+      isConnected: true, width: 0, height: 0, clientWidth: 900, clientHeight: 480,
+      content: "", style: {},
+      setAttribute(name: string, value: string) { if (name === "content") this.content = value; },
+      moveBefore(node: { parentNode: unknown }) { moveBefore(node, this); },
+      getContext: (type: string) => type === "2d" ? raster : gl,
+      remove: vi.fn(), requestPaint: vi.fn(), updateElementGeometry: vi.fn(),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 480 }),
+    });
+  }
+  const canvas = makeCanvas();
+  const drawableCanvas = nested ? makeCanvas() : canvas;
+  const shells = [20, 300].map(left => ({
+    left, offsetHeight: 40, dataset: {} as Record<string, string>,
+    style: {
+      opacity: "1", borderTopLeftRadius: "20px",
+      getPropertyValue: () => "", setProperty: vi.fn(), removeProperty: vi.fn(),
+    },
+    classList: { contains: () => false }, checkVisibility: () => true,
+    hasAttribute: () => false, closest: (): unknown => host,
+    removeAttribute() { delete this.dataset.glassOptics; },
+    getBoundingClientRect() { return { left: this.left, top: 50, width: 120, height: 40 }; },
+  }));
+  const outer = { append: vi.fn() };
+  const host = Object.assign(new EventTarget(), {
+    parentElement: { closest: () => nested ? outer : null },
+    querySelectorAll: () => shells,
+  });
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { devicePixelRatio: 1, setTimeout: () => 0 }));
+  vi.stubGlobal("document", { createElement: vi.fn().mockReturnValueOnce(canvas).mockReturnValue(drawableCanvas) });
+  vi.stubGlobal("DOMMatrix", class {
+    translate(x: number, y: number) { return { x, y }; }
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  vi.stubGlobal("getComputedStyle", (node: HTMLElement) => node.style);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
+  const report = vi.fn();
+  const runtime = renderGlass(host as unknown as HTMLElement, source as unknown as HTMLElement,
+    { blurRadius: 1 }, report, scrolling)!;
+  function paint(changedElements: unknown[] = []) {
+    drawableCanvas.dispatchEvent(Object.assign(new Event("paint"), { changedElements }));
+  }
+  return { gl, canvas, source, container, host, shells, runtime, report, paint, outer, drawableCanvas, raster, sections };
+}
+
+describe("stage paint lifecycle", () => {
+  it("scrolls the original backdrop and its hit targets together beneath a fixed lens", () => {
+    const { gl, canvas, container, source, paint, report, shells } = setup({ scrolling: true });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(container.style.height).toBe("1600px");
+    shells[0].dataset.glassReflectionWidth = "2";
+    paint([source]);
+    const widths = gl.uniform1fv.mock.calls.find(([name]) => name === "uReflectionWidths[0]")![1];
+    expect([...widths.slice(0, 2)]).toEqual([2, -1]);
+    for (const y of [10, 110, 525.5, 50, 0]) {
+      container.top = -y;
+      window.dispatchEvent(new Event("scroll"));
+      expect(canvas.updateElementGeometry).toHaveBeenLastCalledWith(source, { canvasTransform: { x: 0, y: -y } });
+      paint();
+      const [, top, height] = gl.uniform4f.mock.calls.filter(([name]) => name === "uSource").at(-1)!;
+      expect(top).toBeLessThanOrEqual(0);
+      expect(top + height).toBeGreaterThanOrEqual(480);
+      expect(Number.isInteger(top)).toBe(true);
+      if (y === 10) expect(gl.texElementSubImage2D.mock.calls.at(-1)?.at(-1)).toMatchObject({ sy: 480, sheight: 240 });
+      if (y === 110) {
+        expect(top).toBe(-110);
+        expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(2);
+      }
+    }
+    expect(gl.drawArrays).toHaveBeenCalledTimes(6);
+    expect(gl.uniform1i.mock.calls.filter(([name]) => name === "uCount")).toHaveLength(1);
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    expect(report).toHaveBeenLastCalledWith("css");
+    expect(container.style.removeProperty).toHaveBeenCalledWith("height");
+    expect(source.parentNode).toBe(container);
+    expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+  });
+
+  it("moves cached sections and hit targets together, refreshing just the changed section", () => {
+    const { gl, canvas, source, container, sections, paint, runtime } = setup({ scrolling: true, sectioned: true });
+    paint([source]);
+    expect(gl.texElementSubImage2D.mock.calls.map(call => call.at(-1).height)).toEqual([480, 375, 745]);
+    gl.texElementSubImage2D.mockClear();
+    container.top = -570.5;
+    window.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    expect(canvas.updateElementGeometry).toHaveBeenCalledWith(sections[1], { canvasTransform: { x: 0, y: -90.5 } });
+    expect(gl.uniform4f).toHaveBeenCalledWith("uSource", -571, 1600, 0, 1600);
+    paint([source, sections[1]]);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.texElementSubImage2D.mock.calls[0].slice(3)).toEqual([480, sections[1],
+      expect.objectContaining({ sy: 0, height: 375 })]);
+    paint([source]);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(4);
+    runtime.dispose();
+    for (const node of sections) expect(node.removeAttribute).toHaveBeenCalledWith("drawable");
+  });
+
+  it("reuses page uploads across the smaller default navigation blur windows", () => {
+    const { gl, source, container, paint, runtime } = setup({ scrolling: true, sectioned: true });
+    runtime.update({ blurRadius: 12 });
+    paint([source]);
+    // The page spans 1600 rows. Only the 720 padded rows are filtered at half resolution.
+    expect(gl.texImage2D.mock.calls.map(args => args[4])).toEqual([1600, 360, 360]);
+    gl.texElementSubImage2D.mockClear();
+    gl.drawArrays.mockClear();
+    function scrollTo(y: number) {
+      container.top = -y;
+      window.dispatchEvent(new Event("scroll"));
+      paint();
+    }
+    scrollTo(100);
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.uniform4f).toHaveBeenCalledWith("uSource", -100, 720, 0, 720);
+    scrollTo(500);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uWindow", 470, 720);
+    expect(gl.uniform4f).toHaveBeenCalledWith("uSource", -30, 720, 470, 720);
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    runtime.dispose();
+  });
+
+  it("keeps the decorative source outside the viewport drawable and reuses it during a drag", () => {
+    const { gl, canvas, source, container, host, shells, runtime, paint, outer, drawableCanvas, raster } =
+      setup({ nested: true, decorative: true });
+    expect(canvas.content).toBe("");
+    expect(drawableCanvas.content).toBe("drawable");
+    expect(outer.append).toHaveBeenCalledWith(drawableCanvas);
+    expect(source.parentNode).toBe(drawableCanvas);
+    paint([source]);
+    shells[0].left += 24;
+    host.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    expect(raster.drawElementImage).toHaveBeenCalledExactlyOnceWith(source, 0, 0, 900, 480);
+    expect(gl.texSubImage2D).toHaveBeenCalledTimes(1);
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    runtime.dispose();
+    expect(source.parentNode).toBe(container);
+    expect(drawableCanvas.remove).toHaveBeenCalledOnce();
+  });
+
+  it("leaves interactive child backdrops in place inside a viewport", () => {
+    const { source, container, runtime, outer } = setup({ nested: true });
+    expect(runtime).toBeUndefined();
+    expect(source.parentNode).toBe(container);
+    expect(outer.append).not.toHaveBeenCalled();
+  });
+
+  it("uses one draw for two moving lenses and uploads only a changed backdrop", () => {
+    const { gl, host, source, shells, runtime, report, paint } = setup();
+    expect(report).not.toHaveBeenCalled();
+    paint([source]);
+    expect(report).toHaveBeenCalledWith("webgl");
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 2);
+    expect(shells.every(shell => shell.dataset.glassOptics === "lit")).toBe(true);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(1);
+    for (const shell of shells) shell.left += 24;
+    host.dispatchEvent(new Event("scroll"));
+    paint();
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(1);
+    runtime.update({ blurRadius: 1, refDispersion: 0 });
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(3);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(1);
+    paint([source]);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
+  it.each(["context loss", "failed upload"])("restores the original node after %s", reason => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { gl, canvas, source, container, shells, runtime, report, paint } = setup();
+    expect(source.parentNode).toBe(canvas);
+    if (reason === "failed upload") gl.getError.mockReturnValueOnce(1);
+    paint([source]);
+    if (reason === "context loss") canvas.dispatchEvent(new Event("webglcontextlost"));
+    expect(report).toHaveBeenLastCalledWith("css");
+    expect(source.parentNode).toBe(container);
+    expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+    expect(canvas.remove).toHaveBeenCalledOnce();
+    runtime.dispose();
+    paint([source]);
+    expect(gl.deleteTexture).toHaveBeenCalledOnce();
+    expect(gl.deleteProgram).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(reason === "failed upload" ? 0 : 1);
+  });
+});

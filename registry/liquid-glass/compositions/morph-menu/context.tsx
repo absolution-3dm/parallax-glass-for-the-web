@@ -18,12 +18,6 @@ export type MorphAnimationConfig = {
   contentDelay: number;
 };
 
-export type MorphSize = {
-  width: number;
-  height: number;
-  borderRadius: number;
-};
-
 export type MorphMenuContextValue = {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -35,10 +29,6 @@ export type MorphMenuContextValue = {
   shellRef: RefObject<HTMLDivElement | null>;
   contentRef: RefObject<HTMLDivElement | null>;
   isOpenAnimationCompleteRef: RefObject<boolean>;
-  /** Live shell size for glass — updated every morph frame. */
-  subscribeMorphSize: (listener: (size: MorphSize) => void) => () => void;
-  reportMorphSize: (size: MorphSize) => void;
-  getMorphSize: () => MorphSize | null;
   /** True while width/height spring is running. */
   morphing: boolean;
   setMorphing: (morphing: boolean) => void;
@@ -89,8 +79,6 @@ export function MorphMenuProvider({
   const shellRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const isOpenAnimationCompleteRef = useRef(false);
-  const listenersRef = useRef(new Set<(size: MorphSize) => void>());
-  const lastSizeRef = useRef<MorphSize | null>(null);
   const [morphing, setMorphing] = useState(false);
 
   const requestOpen = useCallback(
@@ -111,23 +99,6 @@ export function MorphMenuProvider({
     [animationConfigProp],
   );
 
-  const reportMorphSize = useCallback((size: MorphSize) => {
-    lastSizeRef.current = size;
-    for (const listener of listenersRef.current) {
-      listener(size);
-    }
-  }, []);
-
-  const subscribeMorphSize = useCallback((listener: (size: MorphSize) => void) => {
-    listenersRef.current.add(listener);
-    if (lastSizeRef.current) listener(lastSizeRef.current);
-    return () => {
-      listenersRef.current.delete(listener);
-    };
-  }, []);
-
-  const getMorphSize = useCallback(() => lastSizeRef.current, []);
-
   const value = useMemo<MorphMenuContextValue>(
     () => ({
       open,
@@ -140,9 +111,6 @@ export function MorphMenuProvider({
       shellRef,
       contentRef,
       isOpenAnimationCompleteRef,
-      subscribeMorphSize,
-      reportMorphSize,
-      getMorphSize,
       morphing,
       setMorphing,
     }),
@@ -154,9 +122,6 @@ export function MorphMenuProvider({
       visualDuration,
       bounce,
       animationConfig,
-      subscribeMorphSize,
-      reportMorphSize,
-      getMorphSize,
       morphing,
     ],
   );

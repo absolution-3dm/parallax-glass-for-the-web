@@ -118,42 +118,42 @@ const registryPackages = [
   {
     name: "liquid-glass",
     title: "Parallax Glass",
-    description: "Optical primitive with Chromium refraction and CSS fallbacks.",
+    description: "A React surface with WebGL 2 refraction inside a stage and CSS glass elsewhere.",
     file: "liquid-glass.json",
     background: `${CAROUSEL_BG}/04-refraction.png`,
   },
   {
     name: "liquid-glass-icon-pill",
     title: "Icon Pill",
-    description: "Circular icon-action glass for toolbars and controls.",
+    description: "Circular controls with a lit rim and a crisp icon.",
     file: "liquid-glass-icon-pill.json",
     background: `${CAROUSEL_BG}/03-edge.png`,
   },
   {
     name: "liquid-glass-magnetic-pointer",
     title: "Magnetic Pointer",
-    description: "Targets ease toward the mock cursor when nearby.",
+    description: "Nearby controls follow the pointer and spring back on release.",
     file: "liquid-glass-magnetic-pointer.json",
     background: `${CAROUSEL_BG}/01-pointer.png`,
   },
   {
     name: "liquid-glass-navigation",
     title: "Navigation",
-    description: "Draggable segmented nav with rubber bounds and spring snap.",
+    description: "Press and drag the selection to see highlights and reflections move along its rim.",
     file: "liquid-glass-navigation.json",
     background: `${CAROUSEL_BG}/07-sphere.png`,
   },
   {
     name: "liquid-glass-capsule",
     title: "Capsule",
-    description: "Free drag, press squish, and spring return.",
+    description: "Drag the capsule to see it compress and recover its shape.",
     file: "liquid-glass-capsule.json",
     background: `${CAROUSEL_BG}/06-blur.png`,
   },
   {
     name: "liquid-glass-menu",
     title: "Morph Menu",
-    description: "Compound morph menu with dynamic shell refraction.",
+    description: "A button that expands into a menu with continuous edge lighting.",
     file: "liquid-glass-menu.json",
     background: `${CAROUSEL_BG}/05-shape.png`,
   },
@@ -484,8 +484,7 @@ export function ComponentsShowcase() {
       <div className="section-heading">
         <h2>Components</h2>
         <p>
-          Source-owned compositions ready to install, adapt, and ship with the
-          primitive.
+          Choose a component to try it against a live background.
         </p>
       </div>
 
@@ -523,6 +522,7 @@ export function ComponentsShowcase() {
           data-ios-pointer-suppress={preview.mockPointer ? "" : undefined}
         >
           {preview.children}
+          <p className="showcase-card__description">{activePackage.description}</p>
         </ShowcaseCarouselCard>
       </div>
     </section>
@@ -553,8 +553,8 @@ export function InstallationShowcase() {
       <div className="section-heading">
         <h2>Installation</h2>
         <p>
-          Install via the shadcn Registry. The CLI copies the source into your
-          app — dependencies included.
+          Pick a component and a package manager. The shadcn CLI adds the
+          source files and installs the dependencies in your project.
         </p>
       </div>
 

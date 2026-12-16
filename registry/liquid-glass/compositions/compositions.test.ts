@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { GlassSegmentedControl } from "./glass-segmented-control";
+import { GlassShellBackdrop } from "./glass-shell-backdrop";
+import { LiquidGlassCapsule, type LiquidGlassCapsuleProps } from "./liquid-glass-capsule";
 
 const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
   items: Array<{
@@ -52,29 +57,43 @@ describe("LiquidGlass composition registry", () => {
     }
   });
 
-  it("keeps separate axis textures and sequential displacement in the morph shell", () => {
-    const source = readFileSync(
-      "registry/liquid-glass/compositions/glass-shell-backdrop.tsx",
-      "utf8",
-    );
-    expect(source).toContain("lens.xMapUrl");
-    expect(source).toContain("lens.yMapUrl");
-    expect((source.match(/<feDisplacementMap/g) ?? []).length).toBeGreaterThanOrEqual(8);
+  it("shares the CSS paint with menus and samples only on the moving shell", () => {
+    const html = renderToStaticMarkup(createElement(GlassShellBackdrop));
+    expect(html).toContain("glass-kit-paint");
+    expect(html).toContain("glass-pointer-highlight");
+    expect(html).not.toMatch(/feDisplacementMap|<canvas|backdrop-filter/);
+    const css = readFileSync("registry/liquid-glass/compositions/liquid-glass-compositions.css", "utf8");
+    expect(css).toMatch(/\.glass-shell\s*\{[^}]*backdrop-filter:\s*blur\(/);
   });
 
-  it("presents Safari morph specular via double-buffered canvases", () => {
-    const source = readFileSync(
-      "registry/liquid-glass/compositions/glass-shell-backdrop.tsx",
-      "utf8",
-    );
-    expect(source).toContain("cssBlurMorph");
-    expect(source).toContain("presentCssBlurSpecular");
-    expect(source).toContain("writeSpecularOverlay");
-    expect(source).toContain("specCanvasARef");
-    expect(source).toContain("specCanvasBRef");
-    expect(source).toContain(
-      "if (!useSvgRef.current && morphingRef.current) {\n        scheduleBake(w, h, rad)",
-    );
+  it("lets the stage track the capsule and keeps the label outside its lens", () => {
+    expectTypeOf<LiquidGlassCapsuleProps>().not.toHaveProperty("engine");
+    const html = renderToStaticMarkup(createElement(LiquidGlassCapsule, {
+      material: { preset: "control", blur: 5 },
+      children: "Drag me",
+    }));
+    expect(html.match(/data-glass-backdrop="true"/g)).toHaveLength(1);
+    expect(html).toContain("--glass-blur:5px");
+    expect(html).toContain('class="glass-kit-paint"');
+    expect(html).toContain('class="liquid-glass-capsule__content">Drag me');
+    expect(html).not.toMatch(/data-glass-css|<filter|<canvas|feDisplacementMap/);
+  });
+
+  it("uses a shared backdrop and independent fill masks for the pressed selection", () => {
+    const html = renderToStaticMarkup(createElement(GlassSegmentedControl, {
+      items: [{ label: "One", value: "one" }, { label: "Two", value: "two" }],
+      value: "one",
+      onValueChange: () => {},
+      materialMode: "light",
+    }));
+    expect(html.match(/data-glass-backdrop="true"/g)).toHaveLength(1);
+    expect(html.match(/data-glass-backdrop="false"/g)).toHaveLength(1);
+    expect(html.match(/data-glass-mode="light"/g)).toHaveLength(2);
+    expect(html).toContain("glass-state-chip--pressed");
+    expect(html).toContain("glass-segmented-drag-surface");
+    const masks = [...html.matchAll(/<mask id="([^"]+)"/g)].map(match => match[1]);
+    expect(new Set(masks).size).toBe(4);
+    for (const id of masks) expect(html).toContain(`mask="url(#${id})"`);
   });
 
   it("keeps segmented items free of hover fill", () => {

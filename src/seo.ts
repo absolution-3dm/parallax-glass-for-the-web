@@ -7,44 +7,44 @@ export const OG_IMAGE = "/images/Carousel%20Background/02-chroma.png";
 export const seoRoutes = [
   {
     path: "/",
-    title: "Liquid Glass for React & Web | Parallax Glass",
+    title: "Liquid Glass for React with CSS & WebGL | Parallax Glass",
     description:
-      "Build Apple-inspired Liquid Glass interfaces for React and the web with live backdrop refraction, customizable materials, shadcn source install, and browser fallbacks.",
+      "Build Liquid Glass controls in React with WebGL 2 refraction, reflections, pointer highlights and a CSS fallback. Install editable source with shadcn.",
     heading: "Liquid Glass for the Web",
   },
   {
     path: "/liquid-glass-react",
     title: "Liquid Glass React Component | Parallax Glass",
     description:
-      "Add source-owned Liquid Glass to React with live DOM backdrop refraction, responsive sizing, material presets, pointer lighting, and honest browser fallbacks.",
+      "Use LiquidGlass for React buttons and panels. Add a LiquidGlassStage to refract a supplied backdrop while keeping labels and controls in the DOM.",
     heading: "Liquid Glass React Component",
   },
   {
     path: "/liquid-glass-shadcn",
     title: "Liquid Glass shadcn Component | Parallax Glass",
     description:
-      "Install Liquid Glass through the shadcn Registry. Copy the React source, materials, refraction engine, and optional compositions directly into your project.",
+      "Install LiquidGlass and its WebGL stage with the shadcn CLI. Choose optional icon buttons, magnetic pointer behavior, draggable navigation, capsules and menus.",
     heading: "Liquid Glass for shadcn/ui",
   },
   {
     path: "/customize",
     title: "Liquid Glass Generator & Customizer | Parallax Glass",
     description:
-      "Customize a Liquid Glass React surface visually. Tune refraction, blur, tint, chroma, lighting, radius, and engine controls, then copy the generated JSX.",
+      "Preview a Liquid Glass surface, adjust its CSS material and WebGL lens settings, and copy the generated React JSX into your project.",
     heading: "Liquid Glass Customizer",
   },
   {
     path: "/guides/how-liquid-glass-works",
     title: "How Liquid Glass Works on the Web | Parallax Glass",
     description:
-      "Learn how web Liquid Glass uses optical fields, axis-isolated SVG displacement maps, chromatic refraction, specular light, and browser-specific fallbacks.",
+      "Learn how one WebGL draw computes refraction for a group of glass controls, from the bend at a rounded edge to color separation and reflected light.",
     heading: "How Liquid Glass Works on the Web",
   },
   {
     path: "/browser-support",
     title: "Liquid Glass Browser Support | Parallax Glass",
     description:
-      "Compare Liquid Glass rendering in Chromium, Safari, WebKit, and Firefox, including live SVG backdrop refraction and CSS blur, tint, and highlight fallbacks.",
+      "Check the HTML-in-Canvas and WebGL 2 features needed for Liquid Glass refraction, read the active renderer and compare the CSS fallback.",
     heading: "Liquid Glass Browser Support",
   },
 ] as const;
@@ -95,7 +95,7 @@ export function structuredDataFor(path: SeoPath) {
           url: `${SITE_ORIGIN}/`,
           codeRepository: GITHUB_REPOSITORY,
           license: `${GITHUB_REPOSITORY}/blob/main/LICENSE`,
-          programmingLanguage: ["TypeScript", "CSS"],
+          programmingLanguage: ["TypeScript", "CSS", "GLSL"],
           runtimePlatform: "Web Browser",
           isAccessibleForFree: true,
         },

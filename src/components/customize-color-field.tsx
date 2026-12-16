@@ -51,7 +51,7 @@ export function CustomizeColorField({
 
       <ColorPicker
         value={value}
-        onValueChange={onChange}
+        onValueChange={(_, hex) => onChange(hex)}
         disabled={disabled}
         defaultFormat="hex"
         modal

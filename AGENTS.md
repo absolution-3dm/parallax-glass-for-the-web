@@ -1,46 +1,36 @@
 # Parallax Glass regression guard
 
-This repository is the source distribution for a shadcn Registry primitive.
-Consumers install and own the copied source; do not introduce a private npm
-runtime package, a Next.js route dependency, or an `@/` import into
-`registry/liquid-glass/`.
+This repository distributes editable source through the shadcn Registry.
+Keep `registry/liquid-glass/` free of private runtime packages, Next.js route
+dependencies and `@/` imports. Only the animated compositions require Motion.
 
-## Chromium refraction pipeline
+## WebGL refraction
 
-The axis-isolated SVG graph in
-`registry/liquid-glass/liquid-glass.tsx` is intentional and user-validated:
+Read [the rendering notes](docs/glass-refraction.md) before changing optics.
+`LiquidGlassStage` draws the supplied backdrop through HTML-in-Canvas and
+WebGL 2. Keep the original backdrop mounted once and controls in the foreground.
 
-- Compute the optical field once, then encode independent opaque X and Y PNGs
-  with `generateAxisLensMaps`.
-- The X texture carries R/X and B/specular with neutral G. The Y texture carries
-  G/Y with neutral R and B.
-- Load X and Y through distinct `feImage` primitives. Never derive both axes
-  from one combined image and never reuse one URL for both.
-- Before displacement, force the unused channel to exactly `0.5` with
-  `feComponentTransfer`; PNG channel 128 is not exactly 0.5. Also bias-correct
-  the active channel (`slope=1`, `intercept=0.5−128/255`) so flat-field mid
-  pixels produce zero displacement under chromatic scale differentials.
-- Keep X and Y in sequential `feDisplacementMap` primitives.
-- Keep both edge-dependent orders: top/bottom uses Y→X, sides uses X→Y. Each
-  chromatic channel has four displacement passes, and the edge-order alpha mask
-  combines the finished branches arithmetically.
+- Calculate the full two-dimensional ray in the fragment shader. All active
+  lenses, including the pressed selection, share one refraction draw per stage.
+- Keep Gaussian blur preparation separate and reuse the filtered texture when
+  only geometry or lighting changes. The inline blur radii are 0 and 1.
+- Keep the lens array size in sync with the measured bounds. Extra surfaces
+  retain their CSS material. Disable CSS paint only after a successful draw.
+- Preserve the Liquid Glass Studio license alongside the shader source.
+- Keep the stage defaults in `studio/studio-settings.ts` and the control presets
+  in `materials/materials.json`. Navigation, control and panel use 3px CSS blur.
 
-The current material snapshot uses `navigation.scale = 1.465` and
-`navigation.blur = 1.5`. Earlier documentation and a stale assertion said
-`scale = 3`; commit `f5e7ba1` intentionally retuned the live material.
-Do not change current presets or engine JSON as a workaround for a filter-graph
-regression.
+## Fallback and content
 
-## Safari and Firefox boundary
+Safari, Firefox, standalone controls and browsers without native drawable
+support use CSS blur, tint and highlights. Preserve the original backdrop and
+its event handlers on initialization failure, context loss and teardown.
 
-Safari/WebKit and Firefox remain on the CSS blur/tint/highlight fallback until
-they can apply SVG reference filters to a real backdrop. Never:
+- Never filter unrelated page content, capture or clone the page, or replace
+  live content with an image copy.
+- Inline vector paths paint edges and masks only. Keep displacement out of
+  the CSS fallback.
 
-- apply `filter: url(...)` to page-content DOM behind the primitive;
-- capture or clone the page with canvas, `html2canvas`, screenshots,
-  `foreignObject`, or duplicated DOM;
-- replace live page content with a duplicated image layer.
-
-See `docs/glass-refraction.md` before changing refraction code. Automated tests
-protect the encoded data and graph structure, but the Chromium GPU bug still
-requires a visual check with high-contrast content crossing all four edges.
+Check high-contrast stripes across all four edges in both themes, verify
+CSS fallback and test dragging after a resize. Regenerate `public/r/` with
+`pnpm registry:build` whenever the installable source or manifest changes.

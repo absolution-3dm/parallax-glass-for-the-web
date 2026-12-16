@@ -10,9 +10,6 @@ export const heroCtaMaterial = {
   preset: "control" as const,
   fill: "#0b2f6b",
   tint: 0.82,
-  blur: 1.25,
-  specular: 3,
-  chroma: 0.08,
 };
 
 /** Hero Customize CTA — neutral glass, no tint color. */
@@ -20,7 +17,4 @@ export const heroCustomizeMaterial = {
   preset: "control" as const,
   fill: "#080808",
   tint: 0.28,
-  blur: 1.25,
-  specular: 3,
-  chroma: 0.08,
 };

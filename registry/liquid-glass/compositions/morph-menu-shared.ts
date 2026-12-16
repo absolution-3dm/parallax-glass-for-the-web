@@ -1,6 +1,4 @@
-// Glass shell chrome — radius is driven by MorphMenu motion values, not Tailwind
-// rounded-* toggles (switching rounded-full the instant `open` flips false was
-// fighting the spring and made close refraction look like it vanished).
+// Keep the rounded silhouette on the animated container throughout the spring.
 export const morphGlassShellClassName =
   "glass-shell glass-shell-closed site-header-glass-shadow bg-transparent text-white";
 
