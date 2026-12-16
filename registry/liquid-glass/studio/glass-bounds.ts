@@ -100,7 +100,9 @@ export function createGlassBounds() {
       // Computed tokens include local theme and custom material overrides.
       const rgb = style.getPropertyValue("--glass-kit-luminosity-rgb").trim().split(/\s+/);
       const alpha = Number(style.getPropertyValue("--glass-kit-luminosity-alpha"));
-      baseChanged = writeColor(bases, i, 255, 255, 255, Number(style.getPropertyValue("--glass-kit-base-alpha")));
+      const base = style.getPropertyValue("--glass-kit-base-rgb").trim() || "255 255 255";
+      const [r, g, b] = base.split(/\s+/).map(Number);
+      baseChanged = writeColor(bases, i, r, g, b, Number(style.getPropertyValue("--glass-kit-base-alpha")));
       fillChanged = writeColor(fills, i, +rgb[0] || 0, +rgb[1] || 0, +rgb[2] || 0, alpha);
     } else {
       baseChanged = writeColor(bases, i, 0, 0, 0, 0);

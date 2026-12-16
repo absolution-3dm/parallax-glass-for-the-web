@@ -36,6 +36,21 @@ function measurePills(...shells: ReturnType<typeof pill>[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("refraction geometry", () => {
+  it("keeps the colored base local to its lens and tracks tint changes", () => {
+    const cta = pill(12, 160);
+    cta.vars.set("--glass-kit-base-rgb", "0 113 227");
+    cta.vars.set("--glass-kit-base-alpha", "0.82");
+    const { bounds, measure } = measurePills(cta, pill(184, 160));
+    measure();
+    expect(bounds.bases.slice(0, 8)).toEqual(
+      new Float32Array([0, 113 / 255, 227 / 255, 0.82, 1, 1, 1, 0]),
+    );
+    expect(measure()).toBe(false);
+    cta.vars.delete("--glass-kit-base-rgb");
+    expect(measure()).toBe(true);
+    expect(bounds.bases[0]).toBe(1);
+  });
+
   it("limits a reflection width override to its own shell and restores inheritance on removal", () => {
     const buttons = [pill(12, 160), pill(184, 160)];
     for (const button of buttons) button.dataset.glassReflectionWidth = "2";

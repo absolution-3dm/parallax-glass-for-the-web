@@ -10,14 +10,13 @@ import { Appear, AppearItem, PageShell } from "./playground/page-motion";
 import { SiteNavigation } from "./playground/site-navigation";
 import { HomeSeoContent, SiteFooter } from "./seo-pages";
 
-// Keep the light crossing the five overlapping panes in focus.
+// Soften the backdrop while keeping the pane edges sharp.
 const heroSettings = {
-  blurRadius: 1,
+  blurRadius: 8,
   refThickness: 24,
   refDistance: 0.032,
   refDispersion: 9.5,
   reflectionWidth: 8,
-  glareAngle: -23,
   refFresnelFactor: 14,
 };
 

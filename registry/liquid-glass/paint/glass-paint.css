@@ -19,6 +19,7 @@
     0 2px 4px -1px rgb(0 0 0 / 0.19),
     0 5px 10px -2px rgb(0 0 0 / 0.16),
     0 8px 20px -3px rgb(0 0 0 / 0.13);
+  --glass-kit-base-rgb: 255 255 255;
   --glass-kit-base-alpha: 0;
   --glass-kit-luminosity-rgb: 38 38 38;
   --glass-kit-luminosity-alpha: 0.67;
@@ -80,7 +81,7 @@
   overflow: hidden;
 }
 .glass-kit-base {
-  fill: rgb(255 255 255 / var(--glass-kit-base-alpha));
+  fill: rgb(var(--glass-kit-base-rgb) / var(--glass-kit-base-alpha));
 }
 .glass-kit-luminosity {
   fill: rgb(var(--glass-kit-luminosity-rgb) / var(--glass-kit-luminosity-alpha));

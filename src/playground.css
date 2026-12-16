@@ -559,18 +559,20 @@ h1 {
 }
 
 .hero-cta__glass {
+  --glass-kit-glow-strength: 0.32;
   min-width: 0;
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.12) inset,
+    0 1px 0 rgb(255 255 255 / 0.05) inset,
     0 10px 24px rgb(0 0 0 / 0.22),
     0 28px 48px rgb(0 0 0 / 0.28);
 }
 
-/* The glass fill changes luminosity. Give the primary action a blue wash. */
+/* Tint the base before the glass rim, reflections and pointer light. */
 .hero-cta__glass--blue {
-  background-color: rgb(21 87 185 / 0.4);
+  --glass-kit-base-rgb: var(--glass-kit-luminosity-rgb);
+  --glass-kit-base-alpha: 0.82;
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.12) inset,
+    0 1px 0 rgb(255 255 255 / 0.05) inset,
     0 10px 24px rgb(11 47 107 / 0.42),
     0 28px 48px rgb(6 22 52 / 0.34);
 }
@@ -580,7 +582,7 @@ h1 {
 }
 
 .hero-cta__glass--blue .hero-cta {
-  color: #e4eeff;
+  color: #fff;
 }
 
 .component-section {
