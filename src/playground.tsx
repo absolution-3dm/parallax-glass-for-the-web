@@ -6,11 +6,11 @@ import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
 import { HeroActions } from "./playground/hero-actions";
 import { useGlassFallback } from "./playground/glass-support";
 import { HeroFloatStage } from "./playground/hero-float-stage";
-import { ComponentsShowcase, InstallationShowcase } from "./playground/installation-showcase";
+import { ComponentsShowcase } from "./playground/installation-showcase";
 import { MaterialAttributesGrid } from "./playground/material-attributes-grid";
 import { Appear, AppearItem, PageShell } from "./playground/page-motion";
 import { SiteNavigation } from "./playground/site-navigation";
-import { HomeSeoContent, SiteFooter } from "./seo-pages";
+import { HomeGuides, SiteFooter } from "./seo-pages";
 
 // A deeper bevel bends the scene and rear panes. Keep the expensive
 // eight-sample reflection band narrow.
@@ -84,8 +84,8 @@ function HomeContent() {
             <Appear className="hero-copy">
               <AppearItem as="h1">Liquid Glass for the Web</AppearItem>
               <AppearItem as="p" className="hero-lede">
-                Open-source React controls with WebGL 2 refraction, reflections,
-                and light that follows your pointer. CSS glass takes over on unsupported browsers.
+                Build glass buttons, menus and navigation with open-source React
+                components. Tune the refraction and lighting, then copy the JSX.
               </AppearItem>
               <HeroActions />
             </Appear>
@@ -99,10 +99,9 @@ function HomeContent() {
       </section>
 
       <div className="home-region"><MaterialAttributesGrid /></div>
-      <div className="home-region"><ComponentsShowcase /></div>
-      <div className="home-region"><InstallationShowcase /></div>
+      <ComponentsShowcase />
       <div className="home-region">
-        <HomeSeoContent />
+        <HomeGuides />
         <SiteFooter />
       </div>
     </main>

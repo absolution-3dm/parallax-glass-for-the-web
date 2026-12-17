@@ -169,9 +169,9 @@ export function CustomizeShowcase() {
   return (
     <div className="customizer-layout">
       <header className="customizer-seo-copy">
-        <p>Interactive React tool</p>
+        <p>React component generator</p>
         <h1>Liquid Glass Customizer</h1>
-        <span>Drag the lens across the scene. Compare light and dark glass, adjust the reflections, then copy the JSX.</span>
+        <span>Drag the lens to test your settings. Choose View JSX to copy the React code or Export JSON to save the settings.</span>
       </header>
       <CustomizerDraggableGlass {...preview} activeRenderer={activeRenderer} onRendererChange={setActiveRenderer} />
       <aside className="customizer-controls" aria-label="Glass settings">

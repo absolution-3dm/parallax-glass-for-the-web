@@ -7,6 +7,9 @@ import { Appear, AppearItem } from "./page-motion";
 import { SiteMobileNav } from "./site-mobile-nav";
 
 function visibleSection() {
+  if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1) {
+    return topNavigationItems[topNavigationItems.length - 1].value;
+  }
   const line = Math.max(90, window.innerHeight * 0.3);
   let value = topNavigationItems[0].value;
   for (const item of topNavigationItems) {

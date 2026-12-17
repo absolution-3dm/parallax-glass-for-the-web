@@ -9,7 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import { cancelFrame, frame, useMotionValue, useSpring } from "motion/react";
-import { MousePointer2 } from "lucide-react";
+import {
+  ArrowDown, ArrowUpRight, Bookmark, ChevronDown, ChevronRight,
+  CircleDot, Columns3, GripHorizontal, Heart, Layers, Menu, Moon, MousePointer2,
+  Star, Sun,
+} from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Cancel01Icon,
@@ -41,7 +45,12 @@ const segmentItems = [
   { value: "optics", label: "Optics" },
 ];
 
-const menuItems = ["Overview", "Components", "Installation", "Documentation"];
+const menuItems = [
+  ["Overview", "#menu"],
+  ["Customize", "#customize"],
+  ["Components", "#components"],
+  ["Installation", "#installation"],
+] as const;
 
 const iconTargets = [
   { icon: Home01Icon, label: "Home" },
@@ -117,62 +126,70 @@ function applyAttractionEnvelope(
 const registryPackages = [
   {
     name: "liquid-glass",
-    title: "Parallax Glass",
-    description: "A React surface with WebGL 2 refraction inside a stage and CSS glass elsewhere.",
-    file: "liquid-glass.json",
+    title: "Glass Surface",
+    icon: Layers,
+    description: "A wrapper for buttons and panels",
+    hint: "Compare light and dark glass.",
     background: `${CAROUSEL_BG}/04-refraction.png`,
   },
   {
     name: "liquid-glass-icon-pill",
     title: "Icon Pill",
-    description: "Circular controls with a lit rim and a crisp icon.",
-    file: "liquid-glass-icon-pill.json",
+    icon: CircleDot,
+    description: "Circular glass for icon buttons",
+    hint: "Tap an icon to select it.",
     background: `${CAROUSEL_BG}/03-edge.png`,
   },
   {
     name: "liquid-glass-magnetic-pointer",
     title: "Magnetic Pointer",
-    description: "Nearby controls follow the pointer and spring back on release.",
-    file: "liquid-glass-magnetic-pointer.json",
+    icon: MousePointer2,
+    description: "Controls that follow the cursor",
+    hint: "Move across the icons to pull them toward the pointer.",
     background: `${CAROUSEL_BG}/01-pointer.png`,
   },
   {
     name: "liquid-glass-navigation",
     title: "Navigation",
-    description: "Press and drag the selection to see highlights and reflections move along its rim.",
-    file: "liquid-glass-navigation.json",
+    icon: Columns3,
+    description: "Tabs with a sliding selection",
+    hint: "Drag the selection or tap a tab.",
     background: `${CAROUSEL_BG}/07-sphere.png`,
   },
   {
     name: "liquid-glass-capsule",
     title: "Capsule",
-    description: "Drag the capsule to see it compress and recover its shape.",
-    file: "liquid-glass-capsule.json",
+    icon: GripHorizontal,
+    description: "A draggable, flexible lens",
+    hint: "Drag the capsule and release it to see it spring back into shape.",
     background: `${CAROUSEL_BG}/06-blur.png`,
   },
   {
     name: "liquid-glass-menu",
     title: "Morph Menu",
-    description: "A button that expands into a menu with continuous edge lighting.",
-    file: "liquid-glass-menu.json",
+    icon: Menu,
+    description: "A button that opens into a menu",
+    hint: "Choose a section to jump to it.",
     background: `${CAROUSEL_BG}/05-shape.png`,
   },
 ] as const;
 
-type RegistryPackageName = (typeof registryPackages)[number]["name"];
+type RegistryPackage = (typeof registryPackages)[number];
 
 function InstallationMorphMenu() {
   const [open, setOpen] = useState(true);
   const { clearHoveredItem, hoveredItem, syncHoveredItem } = useMorphMenuHover();
 
+  function changeOpen(next: boolean) {
+    clearHoveredItem();
+    setOpen(next);
+  }
+
   return (
     <div className="showcase-card__menu-preview">
       <MorphMenu.Root
         open={open}
-        onOpenChange={(next) => {
-          clearHoveredItem();
-          setOpen(next);
-        }}
+        onOpenChange={changeOpen}
         direction="bottom"
         anchor="start"
         visualDuration={0.28}
@@ -207,14 +224,18 @@ function InstallationMorphMenu() {
           >
             <div className="navigation-menu__items">
               <MorphMenuHoverFill hoveredItem={hoveredItem} />
-              {menuItems.map((item) => (
-                <MorphMenu.Item
-                  key={item}
-                  className="navigation-menu__item"
-                  onPointerEnter={syncHoveredItem}
-                >
-                  <span>{item}</span>
-                </MorphMenu.Item>
+              {menuItems.map(([label, href]) => (
+                <div key={href} role="none" onPointerEnter={syncHoveredItem}>
+                  <a
+                    role="menuitem"
+                    href={href}
+                    tabIndex={open ? 0 : -1}
+                    className="navigation-menu__item"
+                    onClick={() => changeOpen(false)}
+                  >
+                    {label}
+                  </a>
+                </div>
               ))}
             </div>
           </MorphMenu.Content>
@@ -306,7 +327,6 @@ function InstallationPointerPreview() {
   }, [cursorX, cursorY]);
 
   const followPointer = (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.pointerType !== "mouse") return;
     const stage = stageRef.current;
     if (!stage) return;
     const bounds = stage.getBoundingClientRect();
@@ -325,6 +345,7 @@ function InstallationPointerPreview() {
       className="installation-preview__magnetic"
       onPointerEnter={followPointer}
       onPointerMove={followPointer}
+      onPointerCancel={resetPreview}
       onPointerLeave={resetPreview}
     >
       <div className="installation-preview__icons">
@@ -361,42 +382,90 @@ function InstallationPointerPreview() {
   );
 }
 
-function renderPreview(name: RegistryPackageName): {
+function SurfacePreview() {
+  const [light, setLight] = useState(false);
+  const Icon = light ? Moon : Sun;
+
+  return (
+    <LiquidGlass
+      width={224}
+      height={80}
+      borderRadius={40}
+      material="panel"
+      materialMode={light ? "light" : "dark"}
+      className="glass-pill-surface"
+    >
+      <button
+        type="button"
+        className="surface-toggle"
+        onClick={() => setLight(current => !current)}
+      >
+        <Icon size={21} aria-hidden />
+        {light ? "Switch to dark" : "Switch to light"}
+      </button>
+    </LiquidGlass>
+  );
+}
+
+const iconButtons = [
+  { icon: Heart, label: "Like" },
+  { icon: Bookmark, label: "Bookmark" },
+  { icon: Star, label: "Favorite" },
+];
+
+function IconPillPreview() {
+  const [selected, setSelected] = useState(["Like"]);
+
+  return (
+    <div className="installation-preview__icons">
+      {iconButtons.map(({ icon: Icon, label }) => (
+        <GlassIconPill key={label} size={56}>
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={selected.includes(label)}
+            className="showcase-card__icon-button"
+            onClick={() => setSelected(current => current.includes(label)
+              ? current.filter(item => item !== label)
+              : [...current, label])}
+          >
+            <Icon size={22} aria-hidden />
+          </button>
+        </GlassIconPill>
+      ))}
+    </div>
+  );
+}
+
+function CapsulePreview() {
+  const bounds = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={bounds} className="installation-preview__capsule">
+      <LiquidGlassCapsule
+        width={168}
+        height={120}
+        borderRadius={60}
+        material="navigation"
+        dragConstraints={bounds}
+      >
+        <span className="installation-preview__label">Drag</span>
+      </LiquidGlassCapsule>
+    </div>
+  );
+}
+
+function renderPreview(name: RegistryPackage["name"]): {
   stageClassName?: string;
   children: ReactNode;
   mockPointer?: boolean;
 } {
   switch (name) {
     case "liquid-glass":
-      return {
-        children: (
-          <LiquidGlass width={280} height={88} borderRadius={28} material="panel">
-            <div className="installation-preview__label">Parallax Glass</div>
-          </LiquidGlass>
-        ),
-      };
+      return { children: <SurfacePreview /> };
     case "liquid-glass-icon-pill":
-      return {
-        stageClassName: "showcase-card__icons",
-        children: (
-          <div className="installation-preview__icons">
-            {iconTargets.map(({ icon, label }) => (
-              <GlassIconPill key={label} size={48} material="navigation">
-                <HugeiconsIcon
-                  icon={icon}
-                  size={20}
-                  color="currentColor"
-                  strokeWidth={1.75}
-                  aria-hidden
-                />
-              </GlassIconPill>
-            ))}
-          </div>
-        ),
-      };
+      return { children: <IconPillPreview /> };
     case "liquid-glass-magnetic-pointer":
       return {
-        stageClassName: "installation-preview__magnetic-stage",
         mockPointer: true,
         children: <InstallationPointerPreview />,
       };
@@ -406,20 +475,7 @@ function renderPreview(name: RegistryPackageName): {
       };
     case "liquid-glass-capsule":
       return {
-        stageClassName: "installation-preview__capsule-stage",
-        children: (
-          <div className="installation-preview__capsule">
-            <LiquidGlassCapsule
-              width={168}
-              height={120}
-              borderRadius={60}
-              material="navigation"
-              initial={{ x: 24, y: 24 }}
-            >
-              <div className="installation-preview__label">Drag</div>
-            </LiquidGlassCapsule>
-          </div>
-        ),
+        children: <CapsulePreview />,
       };
     case "liquid-glass-menu":
       return {
@@ -449,8 +505,7 @@ function InstallationNavigationPreview() {
 }
 
 export function ComponentsShowcase() {
-  const [selectedPackage, setSelectedPackage] =
-    useState<RegistryPackageName>("liquid-glass");
+  const [activePackage, setActivePackage] = useState<RegistryPackage>(registryPackages[0]);
 
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -466,135 +521,122 @@ export function ComponentsShowcase() {
     return () => observer.disconnect();
   }, []);
 
-  const activePackage =
-    registryPackages.find((item) => item.name === selectedPackage) ??
-    registryPackages[0];
   const preview = renderPreview(activePackage.name);
 
   return (
-    <section ref={sectionRef} className="component-section" id="components">
-      <div className="section-heading">
-        <h2>Components</h2>
-        <p>
-          Choose a component to try it against a live background.
-        </p>
-      </div>
+    <>
+      <div className="home-region">
+        <section ref={sectionRef} className="component-section" id="components">
+          <div className="section-heading">
+            <h2>React components</h2>
+            <p>Try each component here, then install the one you want with shadcn.</p>
+          </div>
 
-      <div className="installation-split">
-        <div
-          className="installation-nav"
-          role="listbox"
-          aria-label="Components"
-        >
-          {registryPackages.map((item) => {
-            const selected = item.name === selectedPackage;
-            return (
-              <button
-                key={item.name}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                className={`installation-nav__item${selected ? " is-selected" : ""}`}
-                onClick={() => setSelectedPackage(item.name)}
-              >
-                <span className="installation-nav__title">{item.title}</span>
-                <code className="installation-nav__id">{item.name}</code>
-              </button>
-            );
-          })}
-        </div>
+          <div className="installation-split">
+            <div className="component-picker" role="radiogroup" aria-label="Component preview">
+              {registryPackages.map(item => (
+                <label key={item.name} className="component-choice">
+                  <input
+                    type="radio"
+                    name="component"
+                    value={item.name}
+                    checked={item === activePackage}
+                    onChange={() => setActivePackage(item)}
+                    aria-label={item.title}
+                  />
+                  <item.icon className="component-choice__icon" size={20} aria-hidden />
+                  <span>
+                    {item.title}
+                    <span className="component-choice__description">{item.description}</span>
+                  </span>
+                  <ChevronRight className="component-choice__arrow" size={16} aria-hidden />
+                </label>
+              ))}
+            </div>
 
-        <ShowcaseCard
-          title={activePackage.title}
-          background={activePackage.background}
-          stageKey={activePackage.name}
-          stageClassName={preview.stageClassName}
-          className={`installation-preview${preview.mockPointer ? " showcase-card--pointer-demo" : ""}`}
-          data-ios-pointer-suppress={preview.mockPointer ? "" : undefined}
-        >
-          {preview.children}
-          <p className="showcase-card__description">{activePackage.description}</p>
-        </ShowcaseCard>
+            <ShowcaseCard
+              title={activePackage.title}
+              background={activePackage.background}
+              stageKey={activePackage.name}
+              stageClassName={preview.stageClassName}
+              className={`installation-preview${preview.mockPointer ? " showcase-card--pointer-demo" : ""}`}
+              data-ios-pointer-suppress={preview.mockPointer ? "" : undefined}
+            >
+              {preview.children}
+              <p className="showcase-card__description" aria-live="polite">{activePackage.hint}</p>
+              <a className="preview-install" href="#installation">
+                Install <ArrowDown size={15} aria-hidden />
+              </a>
+            </ShowcaseCard>
+          </div>
+        </section>
       </div>
-    </section>
+      <div className="home-region">
+        <InstallationShowcase activePackage={activePackage} onSelect={setActivePackage} />
+      </div>
+    </>
   );
 }
 
-export function InstallationShowcase() {
+function InstallationShowcase({ activePackage, onSelect }: {
+  activePackage: RegistryPackage;
+  onSelect: (item: RegistryPackage) => void;
+}) {
   const [origin, setOrigin] = useState(SITE_ORIGIN);
   const [packageManager, setPackageManager] = useState<"pnpm" | "npm">("pnpm");
-  const [selectedPackage, setSelectedPackage] =
-    useState<RegistryPackageName>("liquid-glass");
 
   useLayoutEffect(() => {
     setOrigin(window.location.origin);
   }, []);
 
-  const activePackage =
-    registryPackages.find((item) => item.name === selectedPackage) ??
-    registryPackages[0];
-
-  const installCommand =
-    packageManager === "pnpm"
-      ? `pnpm dlx shadcn@latest add ${origin}/r/${activePackage.file}`
-      : `npx shadcn@latest add ${origin}/r/${activePackage.file}`;
+  const runner = packageManager === "pnpm" ? "pnpm dlx" : "npx";
+  const installCommand = `${runner} shadcn@latest add ${origin}/r/${activePackage.name}.json`;
 
   return (
     <section className="component-section installation-section" id="installation">
       <div className="section-heading">
         <h2>Installation</h2>
         <p>
-          Pick a component and a package manager. The shadcn CLI adds the
-          source files and installs the dependencies in your project.
+          Run this command in your project root. The shadcn CLI adds the
+          editable React source and installs the required dependencies.
         </p>
+        <a href="/liquid-glass-shadcn">
+          Installation guide <ArrowUpRight size={16} aria-hidden />
+        </a>
       </div>
-
-      <div className="installation-stack">
-        <div
-          className="installation-nav installation-nav--install"
-          role="listbox"
-          aria-label="Install package"
-        >
-          {registryPackages.map((item) => {
-            const selected = item.name === selectedPackage;
-            return (
-              <button
-                key={item.name}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                className={`installation-nav__item${selected ? " is-selected" : ""}`}
-                onClick={() => setSelectedPackage(item.name)}
+      <CodeBlock
+        label={`install command for ${activePackage.title}`}
+        code={installCommand}
+        language="bash"
+        headerControl={
+          <>
+            <label className="package-select">
+              <select
+                value={activePackage.name}
+                aria-label="Component to install"
+                onChange={event => onSelect(registryPackages[event.currentTarget.selectedIndex])}
               >
-                <span className="installation-nav__title">{item.title}</span>
-                <code className="installation-nav__id">{item.name}</code>
-              </button>
-            );
-          })}
-        </div>
-
-        <CodeBlock
-          label={`Install · ${activePackage.title}`}
-          code={installCommand}
-          language="bash"
-          headerControl={
-            <div className="package-manager-switch" role="tablist" aria-label="Package manager">
-              {(["pnpm", "npm"] as const).map((manager) => (
+                {registryPackages.map(item => (
+                  <option key={item.name} value={item.name}>{item.title}</option>
+                ))}
+              </select>
+              <ChevronDown size={16} aria-hidden />
+            </label>
+            <div className="package-manager-switch" role="group" aria-label="Package manager">
+              {(["pnpm", "npm"] as const).map(manager => (
                 <button
                   key={manager}
                   type="button"
-                  role="tab"
-                  aria-selected={packageManager === manager}
-                  className={packageManager === manager ? "is-active" : ""}
+                  aria-pressed={packageManager === manager}
                   onClick={() => setPackageManager(manager)}
                 >
                   {manager}
                 </button>
               ))}
             </div>
-          }
-        />
-      </div>
+          </>
+        }
+      />
     </section>
   );
 }

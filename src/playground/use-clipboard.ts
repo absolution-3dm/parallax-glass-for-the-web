@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 export function useClipboard(text: string | (() => string)) {
-  const [copied, setCopied] = useState(false);
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const copied = copiedText !== null && (typeof text === "function" || copiedText === text);
   const timerRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
@@ -14,15 +15,16 @@ export function useClipboard(text: string | (() => string)) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
-      setCopied(true);
+      const value = typeof text === "function" ? text() : text;
+      await navigator.clipboard.writeText(value);
+      setCopiedText(value);
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
-      timerRef.current = window.setTimeout(() => setCopied(false), 1600);
+      timerRef.current = window.setTimeout(() => setCopiedText(null), 1600);
       return true;
     } catch {
-      setCopied(false);
+      setCopiedText(null);
       return false;
     }
   };

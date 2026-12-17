@@ -35,12 +35,20 @@ for (const route of routes) {
 
   if (title.length !== 1) throw new Error(`${route}: expected one title`);
   if (description.length !== 1) throw new Error(`${route}: expected one description`);
-  for (const social of ['property="og:description"', 'name="twitter:description"']) {
-    if (!html.includes(`<meta ${social} content="${description[0][1]}"`)) {
-      throw new Error(`${route}: ${social} differs from the page description`);
+  if (canonical.length !== 1 || canonical[0][1] !== origin + route) {
+    throw new Error(`${route}: expected a single canonical URL matching the route`);
+  }
+  for (const [social, expected] of [
+    ['property="og:title"', title[0][1]],
+    ['name="twitter:title"', title[0][1]],
+    ['property="og:description"', description[0][1]],
+    ['name="twitter:description"', description[0][1]],
+    ['property="og:url"', canonical[0][1]],
+  ]) {
+    if (!html.includes(`<meta ${social} content="${expected}"`)) {
+      throw new Error(`${route}: ${social} differs from page metadata`);
     }
   }
-  if (canonical.length !== 1) throw new Error(`${route}: expected one canonical`);
   if (headings.length !== 1) throw new Error(`${route}: expected one h1, found ${headings.length}`);
   if (!html.includes('name="robots" content="index,follow"')) {
     throw new Error(`${route}: missing index,follow robots meta`);

@@ -1,3 +1,4 @@
+import { ArrowUpRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
 import { GITHUB_REPOSITORY, getSeoRoute, type SeoPath } from "./seo";
@@ -25,7 +26,7 @@ function SiteHeader() {
 export function SiteFooter() {
   return (
     <footer className="content-site-footer">
-      <span>Parallax Glass · Liquid Glass for React and the web</span>
+      <a className="site-brand" href="/">Parallax Glass</a>
       <nav aria-label="Project">
         <a href={GITHUB_REPOSITORY}>GitHub</a>
         <a href={`${GITHUB_REPOSITORY}/blob/main/README.md`}>Documentation</a>
@@ -82,18 +83,19 @@ function CodeSample({ children }: { children: string }) {
   );
 }
 
+const guides = [
+  ["/liquid-glass-react", "Using Liquid Glass in React"],
+  ["/liquid-glass-shadcn", "Installing with shadcn/ui"],
+  ["/guides/how-liquid-glass-works", "How refraction works"],
+  ["/browser-support", "Browser support and CSS fallback"],
+] as const;
+
 function RelatedLinks({ current }: { current: SeoPath }) {
-  const links = [
-    ["/liquid-glass-react", "Use Liquid Glass in React"],
-    ["/liquid-glass-shadcn", "Install from the shadcn Registry"],
-    ["/guides/how-liquid-glass-works", "Explore the glass material"],
-    ["/browser-support", "Check browser support"],
-  ] as const;
   return (
     <section className="content-section">
       <h2>Continue exploring</h2>
       <div className="content-link-grid">
-        {links
+        {guides
           .filter(([path]) => path !== current)
           .map(([path, label]) => (
             <a key={path} href={path}>
@@ -110,7 +112,7 @@ export function LiquidGlassReactPage() {
     <ContentPage
       path="/liquid-glass-react"
       eyebrow="React component"
-      intro="Wrap a control in LiquidGlass for a frosted surface that catches light as you press it. Add LiquidGlassStage when you want the glass to bend a specific background."
+      intro="Wrap an existing React button in LiquidGlass to add blur and a highlight that follows your pointer. Add LiquidGlassStage to bend the background around its edges."
     >
       <section className="content-section">
         <h2>Start with a single control</h2>
@@ -211,7 +213,7 @@ export function LiquidGlassShadcnPage() {
     <ContentPage
       path="/liquid-glass-shadcn"
       eyebrow="shadcn Registry"
-      intro="The shadcn CLI copies the React components, CSS, material presets and shaders into your project. Pick the glass surface on its own or install a complete control."
+      intro="Choose a glass surface, an interactive control or a magnetic pointer. The shadcn CLI adds the source files and dependencies for your selection so you can edit them in your React project."
     >
       <section className="content-section">
         <h2>Install the surface and stage</h2>
@@ -272,7 +274,7 @@ export function HowLiquidGlassWorksPage() {
     <ContentPage
       path="/guides/how-liquid-glass-works"
       eyebrow="Technical guide"
-      intro="Watch a stripe cross a glass button. CSS softens the stripe across the face. A WebGL stage can also bend it at the rim and pick up light from just outside the button."
+      intro="Imagine a white stripe behind a glass button. CSS blur softens the stripe. WebGL refraction bends it along the rim, where you can also see colors reflected from just outside the button."
     >
       <section className="content-section content-prose">
         <h2>How the shell catches light</h2>
@@ -380,7 +382,7 @@ export function BrowserSupportPage() {
     <ContentPage
       path="/browser-support"
       eyebrow="Compatibility"
-      intro="LiquidGlass starts with CSS. A stage enables WebGL refraction when the browser can draw the supplied backdrop and upload it directly to a texture."
+      intro="For refraction, use Chromium 157+ with WebGL 2 and HTML-in-Canvas enabled. Safari and Firefox display CSS glass with blur, tint and pointer highlights."
     >
       <section className="content-section">
         <h2>Which renderer is active?</h2>
@@ -399,7 +401,7 @@ export function BrowserSupportPage() {
       <section className="content-section content-prose">
         <h2>Check the running stage</h2>
         <p>
-          WebGL 2 alone is insufficient. The stage checks for native drawing
+          The stage checks for WebGL 2 and native drawing
           features including <code>moveBefore</code>, <code>requestPaint</code>,{" "}
           <code>updateElementGeometry</code> and <code>texElementSubImage2D</code>.
           Inspect <code>data-glass-renderer</code> on the stage or add a
@@ -412,10 +414,12 @@ export function BrowserSupportPage() {
   <LiquidGlass material="control">Preview</LiquidGlass>
 </LiquidGlassStage>`}</CodeSample>
         <p>
-          The callback reports <code>css</code> or <code>webgl</code>. To
+          The callback starts with <code>css</code> and reports <code>webgl</code>
+          {" "}after the first successful draw. To
           compare the CSS material in the same browser, set{" "}
           <code>renderer="css"</code> on the stage. If the WebGL context is
-          lost, the stage returns to CSS.
+          lost, the stage returns to CSS. Use <code>onRendererFallback</code> to
+          detect when automatic refraction is unavailable.
         </p>
       </section>
 
@@ -449,55 +453,73 @@ export function BrowserSupportPage() {
   );
 }
 
-export function HomeSeoContent() {
+const questions = [
+  {
+    question: "Do I need WebGL to use Liquid Glass?",
+    answer: (
+      <>
+        A standalone <code>LiquidGlass</code> surface uses CSS for blur, tint and
+        highlights. For refraction and reflections, wrap it in <code>LiquidGlassStage</code>
+        {" "}and supply a backdrop. The stage uses WebGL 2 on browsers with HTML-in-Canvas.
+      </>
+    ),
+  },
+  {
+    question: "What can the glass refract?",
+    answer: (
+      <>
+        Pass an image, a CSS gradient or a React element to the stage’s <code>backdrop</code>
+        {" "}prop. All lenses in that stage share the same scene. Your text and controls
+        stay sharp in the foreground.
+      </>
+    ),
+  },
+  {
+    question: "Can I keep my existing buttons and links?",
+    answer: (
+      <>
+        Yes. Wrap your button or link in <code>LiquidGlass</code>. It keeps its
+        keyboard focus, click handlers and accessible name. Use the{" "}
+        <a href="/customize">customizer</a> to match the glass to its corner radius.
+      </>
+    ),
+  },
+  {
+    question: "Which components need Motion?",
+    answer: (
+      <>
+        Navigation, Capsule and Morph Menu use Motion for dragging and transitions.
+        The glass surface, Icon Pill and Magnetic Pointer work with React alone.
+        The shadcn CLI installs the dependencies for your selection.
+      </>
+    ),
+  },
+];
+
+export function HomeGuides() {
   return (
-    <section className="home-seo" aria-labelledby="liquid-glass-web-heading">
-      <div className="home-seo__intro">
-        <p className="content-eyebrow">Open-source React components</p>
-        <h2 id="liquid-glass-web-heading">One material for buttons, menus and panels</h2>
-        <p>
-          Start with a frosted surface in light or dark mode. Add a stage
-          to bend the background around a button, catch nearby colors in
-          its rim and brighten the point where you press.
-        </p>
-      </div>
-      <div className="content-card-grid">
-        <article>
-          <h3>From blur to refraction</h3>
-          <p>See how CSS lights a rounded edge and how WebGL bends a stripe as it passes under the glass.</p>
-          <a href="/guides/how-liquid-glass-works">Explore the material →</a>
-        </article>
-        <article>
-          <h3>React and shadcn</h3>
-          <p>Install the surface and stage together or choose a ready-made control. The CLI copies the source into your project.</p>
-          <a href="/liquid-glass-shadcn">Browse all six registry items →</a>
-        </article>
-        <article>
-          <h3>Material customizer</h3>
-          <p>Drag a lens over the background, adjust the material and lighting, then copy the JSX.</p>
-          <a href="/customize">Customize a surface →</a>
-        </article>
-        <article>
-          <h3>Browser support</h3>
-          <p>Check which APIs the stage needs and preview the CSS fallback with the same controls.</p>
-          <a href="/browser-support">Compare renderers →</a>
-        </article>
-      </div>
-      <div className="home-seo__faq">
-        <h2>Using Liquid Glass in React</h2>
-        <details>
-          <summary>Do I need WebGL for a glass button?</summary>
-          <p>No. <a href="/liquid-glass-react">LiquidGlass</a> uses CSS blur, tint and highlights on its own. A stage adds refraction on supported browsers.</p>
-        </details>
-        <details>
-          <summary>What can the glass refract?</summary>
-          <p>A stage samples the backdrop you pass to it, such as a photo or a gradient. The shader computes refraction for all active lenses in one draw. Your text and controls stay sharp above the scene.</p>
-        </details>
-        <details>
-          <summary>Can I keep my existing buttons and links?</summary>
-          <p>Yes. Place them inside LiquidGlass. Their text stays sharp and they keep their focus behavior and event handlers.</p>
-        </details>
-      </div>
-    </section>
+    <div className="home-guides">
+      <nav aria-labelledby="guides-heading">
+        <h2 id="guides-heading">Guides</h2>
+        {guides.map(([path, label]) => (
+          <a key={path} href={path}>
+            {label}
+            <ArrowUpRight size={16} aria-hidden />
+          </a>
+        ))}
+      </nav>
+      <section className="home-faq" aria-labelledby="faq-heading">
+        <h2 id="faq-heading">Frequently asked questions</h2>
+        {questions.map(({ question, answer }) => (
+          <details key={question}>
+            <summary>
+              {question}
+              <Plus size={18} aria-hidden />
+            </summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </section>
+    </div>
   );
 }

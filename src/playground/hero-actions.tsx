@@ -20,7 +20,7 @@ export function HeroActions() {
         reflectionWidth={2}
         className="hero-cta__glass hero-cta__glass--blue"
       >
-        <a className="hero-cta" href="#installation">Get component</a>
+        <a className="hero-cta" href="#installation">Install</a>
       </LiquidGlass>
       <LiquidGlass
         width="100%"

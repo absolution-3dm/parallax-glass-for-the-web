@@ -2,49 +2,50 @@ export const SITE_ORIGIN = "https://parallax-glass.vercel.app";
 export const SITE_NAME = "Parallax Glass";
 export const GITHUB_REPOSITORY =
   "https://github.com/absolution-3dm/parallax-glass-for-the-web";
-export const OG_IMAGE = "/images/Carousel%20Background/02-chroma.png";
+export const OG_IMAGE = "/images/parallax-glass-react.jpg";
+const imageAlt = "Parallax Glass — Liquid Glass for the Web. Five translucent panels illustrate the open-source React components.";
 
 export const seoRoutes = [
   {
     path: "/",
-    title: "Liquid Glass for React with CSS & WebGL | Parallax Glass",
+    title: "Liquid Glass Components for React | Parallax Glass",
     description:
-      "Build Liquid Glass controls in React with WebGL 2 refraction, reflections, pointer highlights and a CSS fallback. Install editable source with shadcn.",
+      "Try open-source Liquid Glass buttons, menus and navigation for React. Customize the glass, copy the JSX and install editable components with shadcn.",
     heading: "Liquid Glass for the Web",
   },
   {
     path: "/liquid-glass-react",
-    title: "Liquid Glass React Component | Parallax Glass",
+    title: "How to Use Liquid Glass in React | Parallax Glass",
     description:
-      "Use LiquidGlass for React buttons and panels. Add a LiquidGlassStage to refract a supplied backdrop while keeping labels and controls in the DOM.",
+      "Build a frosted React button with LiquidGlass. Use LiquidGlassStage to refract the background with WebGL while keeping labels sharp and controls interactive.",
     heading: "Liquid Glass React Component",
   },
   {
     path: "/liquid-glass-shadcn",
-    title: "Liquid Glass shadcn Component | Parallax Glass",
+    title: "Install Liquid Glass with shadcn/ui | Parallax Glass",
     description:
-      "Install LiquidGlass and its WebGL stage with the shadcn CLI. Choose optional icon buttons, magnetic pointer behavior, draggable navigation, capsules and menus.",
+      "Add Liquid Glass to your React project with the shadcn CLI. Compare six registry items, copy install commands and see which components need Motion.",
     heading: "Liquid Glass for shadcn/ui",
   },
   {
     path: "/customize",
-    title: "Liquid Glass Generator & Customizer | Parallax Glass",
+    title: "Liquid Glass Generator for React | Parallax Glass",
     description:
-      "Preview a Liquid Glass surface, adjust its CSS material and WebGL lens settings, and copy the generated React JSX into your project.",
+      "Drag a glass lens over an image and adjust blur, tint, refraction and lighting. Copy the generated React JSX or export your settings as JSON.",
     heading: "Liquid Glass Customizer",
   },
   {
     path: "/guides/how-liquid-glass-works",
-    title: "How Liquid Glass Works on the Web | Parallax Glass",
+    title: "How Liquid Glass Works in CSS and WebGL | Parallax Glass",
     description:
-      "Learn how one WebGL draw computes refraction for a group of glass controls, from the bend at a rounded edge to color separation and reflected light.",
+      "Follow a ray through a rounded glass edge. Learn how CSS creates a frosted surface and how a WebGL shader bends the background and separates colors.",
     heading: "How Liquid Glass Works on the Web",
   },
   {
     path: "/browser-support",
-    title: "Liquid Glass Browser Support | Parallax Glass",
+    title: "Liquid Glass Browser Support and CSS Fallback | Parallax Glass",
     description:
-      "Check the HTML-in-Canvas and WebGL 2 features needed for Liquid Glass refraction, read the active renderer and compare the CSS fallback.",
+      "Check which browsers support Liquid Glass refraction with WebGL 2 and HTML-in-Canvas. Learn how to detect the CSS fallback used in Safari and Firefox.",
     heading: "Liquid Glass Browser Support",
   },
 ] as const;
@@ -68,12 +69,8 @@ export function canonicalUrl(path: SeoPath) {
   return path === "/" ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${path}`;
 }
 
-function breadcrumbName(path: SeoPath) {
-  if (path === "/") return "Liquid Glass for the Web";
-  return getSeoRoute(path).heading;
-}
-
 export function structuredDataFor(path: SeoPath) {
+  const route = getSeoRoute(path);
   if (path === "/") {
     return {
       "@context": "https://schema.org",
@@ -83,15 +80,15 @@ export function structuredDataFor(path: SeoPath) {
           "@id": `${SITE_ORIGIN}/#website`,
           url: `${SITE_ORIGIN}/`,
           name: SITE_NAME,
-          alternateName: "Liquid Glass for Web",
-          description: getSeoRoute("/").description,
+          alternateName: route.heading,
+          description: route.description,
         },
         {
           "@type": "SoftwareSourceCode",
           "@id": `${SITE_ORIGIN}/#source`,
           name: SITE_NAME,
           alternateName: "Liquid Glass for React and the Web",
-          description: getSeoRoute("/").description,
+          description: route.description,
           url: `${SITE_ORIGIN}/`,
           codeRepository: GITHUB_REPOSITORY,
           license: `${GITHUB_REPOSITORY}/blob/main/LICENSE`,
@@ -116,7 +113,7 @@ export function structuredDataFor(path: SeoPath) {
       {
         "@type": "ListItem",
         position: 2,
-        name: breadcrumbName(path),
+        name: route.heading,
         item: canonicalUrl(path),
       },
     ],
@@ -131,27 +128,39 @@ function escapeHtml(value: string) {
     .replace(/"/g, "&quot;");
 }
 
+export function metaTagsFor(route: SeoRoute) {
+  const image = `${SITE_ORIGIN}${OG_IMAGE}`;
+  return [
+    ["name", "description", route.description],
+    ["name", "robots", "index,follow"],
+    ["property", "og:type", "website"],
+    ["property", "og:site_name", SITE_NAME],
+    ["property", "og:title", route.title],
+    ["property", "og:description", route.description],
+    ["property", "og:url", canonicalUrl(route.path)],
+    ["property", "og:image", image],
+    ["property", "og:image:type", "image/jpeg"],
+    ["property", "og:image:width", "1200"],
+    ["property", "og:image:height", "630"],
+    ["property", "og:image:alt", imageAlt],
+    ["name", "twitter:card", "summary_large_image"],
+    ["name", "twitter:title", route.title],
+    ["name", "twitter:description", route.description],
+    ["name", "twitter:image", image],
+    ["name", "twitter:image:alt", imageAlt],
+  ] as const;
+}
+
 export function renderSeoHead(pathname: string) {
   const route = getSeoRoute(pathname);
-  const canonical = canonicalUrl(route.path);
-  const image = `${SITE_ORIGIN}${OG_IMAGE}`;
   const jsonLd = JSON.stringify(structuredDataFor(route.path)).replace(/</g, "\\u003c");
 
   return [
     `<title>${escapeHtml(route.title)}</title>`,
-    `<meta name="description" content="${escapeHtml(route.description)}" />`,
-    '<meta name="robots" content="index,follow" />',
-    `<link rel="canonical" href="${canonical}" />`,
-    '<meta property="og:type" content="website" />',
-    `<meta property="og:site_name" content="${SITE_NAME}" />`,
-    `<meta property="og:title" content="${escapeHtml(route.title)}" />`,
-    `<meta property="og:description" content="${escapeHtml(route.description)}" />`,
-    `<meta property="og:url" content="${canonical}" />`,
-    `<meta property="og:image" content="${image}" />`,
-    '<meta name="twitter:card" content="summary_large_image" />',
-    `<meta name="twitter:title" content="${escapeHtml(route.title)}" />`,
-    `<meta name="twitter:description" content="${escapeHtml(route.description)}" />`,
-    `<meta name="twitter:image" content="${image}" />`,
+    `<link rel="canonical" href="${canonicalUrl(route.path)}" />`,
+    ...metaTagsFor(route).map(([attribute, key, content]) =>
+      `<meta ${attribute}="${key}" content="${escapeHtml(content)}" />`,
+    ),
     `<script type="application/ld+json" data-parallax-glass-seo="structured-data">${jsonLd}</script>`,
   ].join("\n    ");
 }

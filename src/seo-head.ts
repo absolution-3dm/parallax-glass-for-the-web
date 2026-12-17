@@ -2,9 +2,7 @@ import { useEffect } from "react";
 import {
   canonicalUrl,
   getSeoRoute,
-  OG_IMAGE,
-  SITE_NAME,
-  SITE_ORIGIN,
+  metaTagsFor,
   structuredDataFor,
 } from "./seo";
 
@@ -23,29 +21,9 @@ export function useSeoHead(pathname: string) {
   useEffect(() => {
     const route = getSeoRoute(pathname);
     const canonical = canonicalUrl(route.path);
-    const image = `${SITE_ORIGIN}${OG_IMAGE}`;
     document.title = route.title;
 
-    setMeta('meta[name="description"]', {
-      name: "description",
-      content: route.description,
-    });
-    setMeta('meta[name="robots"]', { name: "robots", content: "index,follow" });
-
-    const socialMeta = [
-      ["property", "og:type", "website"],
-      ["property", "og:site_name", SITE_NAME],
-      ["property", "og:title", route.title],
-      ["property", "og:description", route.description],
-      ["property", "og:url", canonical],
-      ["property", "og:image", image],
-      ["name", "twitter:card", "summary_large_image"],
-      ["name", "twitter:title", route.title],
-      ["name", "twitter:description", route.description],
-      ["name", "twitter:image", image],
-    ] as const;
-
-    for (const [attribute, key, content] of socialMeta) {
+    for (const [attribute, key, content] of metaTagsFor(route)) {
       setMeta(`meta[${attribute}="${key}"]`, { [attribute]: key, content });
     }
 

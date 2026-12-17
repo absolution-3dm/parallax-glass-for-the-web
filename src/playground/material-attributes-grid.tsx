@@ -8,11 +8,11 @@ import { ShowcaseCard } from "./showcase-card";
 
 // Rendered from the original lens settings in scripts/material-previews.
 const previews = [
-  ["dispersion", "Dispersion"],
-  ["reflections", "Edge reflections"],
-  ["refraction", "Refraction"],
-  ["splay", "Splay"],
-  ["blur", "Blur & tint"],
+  ["dispersion", "Dispersion", "A white curve splits into red, green and blue at the lens edge."],
+  ["reflections", "Edge reflections", "Blue and amber light reflects along opposite sides of a glass pill."],
+  ["refraction", "Refraction", "Black and white stripes bend as they pass beneath the glass."],
+  ["splay", "Splay", "Vertical lines fan out toward the corners of a rounded panel."],
+  ["blur", "Blur & tint", "A blue tint softens a bright line behind the glass."],
 ] as const;
 
 export function MaterialAttributesGrid() {
@@ -33,8 +33,8 @@ export function MaterialAttributesGrid() {
           </h2>
         </Link>
         <p>
-          Hover or press the first lens to move the light. Open the customizer
-          to tune WebGL refraction and compare the CSS fallback.
+          Adjust blur, tint and reflections in the customizer. Drag the lens to
+          compare WebGL 2 refraction with the CSS fallback.
         </p>
       </div>
 
@@ -54,7 +54,7 @@ export function MaterialAttributesGrid() {
             <span className="installation-preview__label">Hover or press</span>
           </LiquidGlass>
         </ShowcaseCard>
-        {previews.map(([name, title]) => (
+        {previews.map(([name, title, description]) => (
           <article key={name} className="showcase-card material-preview">
             <picture>
               <source
@@ -63,7 +63,8 @@ export function MaterialAttributesGrid() {
               />
               <img
                 src={`/images/materials/${name}.webp`}
-                alt=""
+                alt={description}
+                loading="lazy"
                 decoding="async"
                 fetchPriority="low"
                 draggable={false}

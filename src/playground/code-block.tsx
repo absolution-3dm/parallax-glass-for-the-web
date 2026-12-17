@@ -23,9 +23,9 @@ export function CodeBlock({
     <div className="code-block">
       <div className="code-block__header">
         <div className="code-block__meta">
-          <span className="code-block__label">{label}</span>
+          {language !== "bash" && <span className="code-block__label">{label}</span>}
           {headerControl}
-          <span className="code-block__language">{language}</span>
+          {language !== "bash" && <span className="code-block__language">{language}</span>}
         </div>
         <button
           type="button"

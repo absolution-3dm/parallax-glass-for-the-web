@@ -377,12 +377,9 @@ a {
   gap: 2px;
 }
 
-.navigation-menu__items > [role="menuitem"] {
+.navigation-menu__item {
   position: relative;
   z-index: 2;
-}
-
-.navigation-menu__item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -426,8 +423,8 @@ main[data-glass-regions] {
   background: var(--canvas);
 }
 
-.home-region:last-child {
-  padding-bottom: 120px;
+.home-region .content-site-footer {
+  width: 100%;
 }
 
 /* Bleed under the fixed navigation. Allow short landscape screens to scroll. */
@@ -665,7 +662,7 @@ h1 {
 
 .component-section {
   scroll-margin-top: calc(88px + var(--banner-height));
-  padding: 88px 0;
+  padding: 72px 0;
   border-top: 1px solid var(--line);
 }
 
@@ -733,7 +730,7 @@ h2 {
 
 .section-heading p {
   margin: 0;
-  color: var(--muted);
+  color: #a6abb5;
   font-size: 0.95rem;
   line-height: 1.55;
   letter-spacing: -0.01em;
@@ -925,18 +922,39 @@ html.customize-page-active #root {
 
 .showcase-card__description {
   position: absolute;
-  bottom: 20px;
+  bottom: 22px;
   left: 22px;
   right: 22px;
   margin: 0;
-  color: rgb(255 255 255 / 0.82);
+  color: #e7e9f0;
   font-size: 0.875rem;
-  line-height: 1.4;
+  line-height: 1.45;
+  text-shadow: 0 1px 6px #000;
   pointer-events: none;
 }
 
-.showcase-card--pointer-demo,
-.showcase-card--pointer-demo * {
+.preview-install {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.38);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.preview-install:hover {
+  background: rgb(0 0 0 / 0.7);
+}
+
+.showcase-card--pointer-demo .installation-preview__magnetic,
+.showcase-card--pointer-demo .installation-preview__magnetic * {
   cursor: none !important;
 }
 
@@ -990,25 +1008,29 @@ html.customize-page-active #root {
     0 12px 32px rgb(0 0 0 / 0.35);
 }
 
-.showcase-card__icons {
-  display: flex;
-  flex-wrap: wrap;
-  align-content: center;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-
+.surface-toggle,
 .showcase-card__icon-button {
-  padding: 0;
-  border: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
   background: transparent;
-  border-radius: 50%;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  cursor: pointer;
 }
 
-.showcase-card__icon {
-  display: block;
-  color: white;
+[data-glass-mode="light"] .surface-toggle {
+  color: #12141a;
+}
+
+.showcase-card__icon-button[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 .glass-segmented-surface nav {
@@ -1162,22 +1184,37 @@ html.customize-page-active #root {
   background: rgb(0 0 0 / 0.55);
 }
 
-.installation-stack {
+.installation-split,
+.home-guides {
   display: grid;
-  gap: 14px;
-}
-
-.installation-split {
-  display: grid;
-  grid-template-columns: minmax(200px, 0.72fr) minmax(0, 1.5fr);
-  gap: 14px;
-  align-items: stretch;
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
+  gap: clamp(24px, 4vw, 56px);
 }
 
 .installation-preview {
   width: 100%;
   height: 100%;
   min-height: 420px;
+}
+
+.installation-preview .showcase-card__copy {
+  width: fit-content;
+  pointer-events: none;
+}
+
+.installation-preview .showcase-card__stage {
+  padding: 12px;
+}
+
+.installation-preview .showcase-card__scene {
+  filter: none;
+}
+
+.installation-preview .showcase-card__veil {
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 0.68), transparent 34%, transparent 62%, rgb(0 0 0 / 0.84)),
+    linear-gradient(120deg, #e3ae8c, #e8f1ff 44%, #85baff 75%, #45649f);
+  mix-blend-mode: multiply;
 }
 
 .installation-preview__label {
@@ -1198,18 +1235,12 @@ html.customize-page-active #root {
   gap: 18px;
 }
 
-.installation-preview__magnetic-stage {
-  inset: 56px 22px 22px;
-  display: block;
-}
-
-.installation-preview__magnetic {
-  position: relative;
+.installation-preview__magnetic,
+.installation-preview__capsule {
+  position: absolute;
+  inset: 64px 16px;
   display: grid;
   place-items: center;
-  width: 100%;
-  height: 100%;
-  min-height: 180px;
 }
 
 .installation-preview__magnetic-target {
@@ -1218,77 +1249,152 @@ html.customize-page-active #root {
   will-change: transform;
 }
 
-.installation-preview__capsule-stage {
-  inset: 56px 22px 22px;
-  display: block;
+.component-picker {
+  display: grid;
+  gap: 4px;
 }
 
-.installation-preview__capsule {
+.component-choice {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  color: #e3e5e9;
+  font-size: 0.96rem;
+  font-weight: 510;
+  line-height: 1.4;
+  letter-spacing: -0.018em;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.component-choice input {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  border-radius: 18px;
-}
-
-.installation-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-panel);
-  background: var(--surface-1);
-}
-
-.installation-nav--install {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  padding: 8px;
-}
-
-.installation-nav__item {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  color: inherit;
-  background: transparent;
-  text-align: left;
+  opacity: 0;
   cursor: pointer;
 }
 
-.installation-nav__item:hover {
-  background: rgb(255 255 255 / 0.04);
+.component-choice:hover {
+  background: var(--fr-hover-fill);
 }
 
-.installation-nav__item.is-selected {
-  background: rgb(255 255 255 / 0.07);
+.component-choice:has(:checked) {
+  color: white;
+  border-color: rgb(152 197 255 / 0.22);
+  background: linear-gradient(110deg, #172435, #10151e);
 }
 
-.installation-nav__title {
-  color: #f7f8f8;
+.component-choice:has(:focus-visible) {
+  outline: 2px solid #99c9ff;
+  outline-offset: 1px;
+}
+
+.component-choice__description {
+  display: block;
+  margin-top: 4px;
+  color: #9ea4af;
   font-size: 0.8125rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 400;
+  letter-spacing: -0.008em;
 }
 
-.installation-nav__item:not(.is-selected) .installation-nav__title {
+.component-choice__icon {
+  flex: none;
+  color: #a7abb5;
+}
+
+.component-choice__arrow {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.component-choice:has(:checked) svg {
+  color: #9cccff;
+  opacity: 1;
+}
+
+.installation-section .section-heading {
+  grid-template-columns: minmax(0, 540px) auto;
+  max-width: none;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.installation-section h2 {
+  grid-column: 1 / -1;
+}
+
+.installation-section a,
+.home-guides nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  color: #a3cfff;
+  font-size: 0.92rem;
+}
+
+.installation-section a:hover,
+.home-guides a:hover {
+  color: white;
+}
+
+.package-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: white;
+}
+
+.package-select select {
+  appearance: none;
+  padding: 6px 28px 6px 8px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  font-size: 0.875rem;
+  font-weight: 510;
+  cursor: pointer;
+}
+
+.package-select select:hover {
+  background: var(--surface-3);
+}
+
+.package-select svg {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+
+.installation-section .code-block__meta {
+  gap: 16px;
+}
+
+.installation-section .code-block pre {
+  padding: 22px;
+  font-size: 0.875rem;
+}
+
+.installation-section .code-block code {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.installation-section .code-block__copy {
+  height: 34px;
   color: var(--muted-strong);
 }
 
-.installation-nav__id {
-  overflow: hidden;
-  color: rgb(138 143 152 / 0.72);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.625rem;
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.installation-section .code-block__copy span {
+  font-size: 0.8125rem;
 }
 
 .code-block {
@@ -1336,23 +1442,21 @@ html.customize-page-active #root {
 }
 
 .package-manager-switch button {
-  min-width: 44px;
-  height: 24px;
-  padding: 0 8px;
+  min-width: 54px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 6px;
-  color: var(--muted);
+  color: #aaaeb7;
   background: transparent;
   cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  text-transform: lowercase;
+  font: 500 0.75rem var(--font-mono);
   transition: color 120ms ease, background 120ms ease;
 }
 
 .package-manager-switch button:hover,
-.package-manager-switch button.is-active {
-  color: #f7f8f8;
-  background: rgb(255 255 255 / 0.08);
+.package-manager-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
 }
 
 .code-block__language {
@@ -1538,6 +1642,7 @@ main.content-page {
 
 .content-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
 
@@ -1546,14 +1651,12 @@ main.content-page {
   border-bottom: 1px solid var(--line);
 }
 
-.content-section h2,
-.home-seo h2 {
+.content-section h2 {
   max-width: 24ch;
   margin-bottom: 24px;
 }
 
-.content-section h3,
-.home-seo h3 {
+.content-section h3 {
   margin-bottom: 10px;
   font-size: 1rem;
   font-weight: 550;
@@ -1563,7 +1666,6 @@ main.content-page {
 .content-prose p,
 .content-note,
 .content-card-grid p,
-.home-seo p,
 .content-steps {
   color: var(--muted-strong);
   font-size: 0.96rem;
@@ -1572,6 +1674,7 @@ main.content-page {
 
 .content-prose p {
   max-width: 70ch;
+  overflow-wrap: anywhere;
   margin-bottom: 18px;
 }
 
@@ -1698,51 +1801,69 @@ main.content-page {
   border-top: 1px solid var(--line);
 }
 
-.home-seo {
-  display: grid;
-  gap: 42px;
-  padding: 88px 0;
+.home-guides {
+  padding: 72px 0 88px;
   border-top: 1px solid var(--line);
 }
 
-.home-seo__intro {
-  max-width: 700px;
+.home-guides h2 {
+  margin-bottom: 22px;
+  font-size: clamp(1.5rem, 2.6vw, 1.875rem);
 }
 
-.home-seo__intro > p:last-child {
-  max-width: 66ch;
-  margin-bottom: 0;
+.home-guides nav a {
+  display: flex;
+  min-height: 42px;
+  color: var(--muted-strong);
 }
 
-.home-seo__faq {
-  display: grid;
-  gap: 0;
-  max-width: 760px;
+.home-guides nav svg {
+  color: var(--muted);
 }
 
-.home-seo__faq h2 {
-  margin-bottom: 24px;
+.home-faq details + details {
+  border-top: 1px solid var(--line-strong);
 }
 
-.home-seo__faq details {
+.home-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   padding: 18px 0;
-  border-top: 1px solid var(--line);
-}
-
-.home-seo__faq details:last-child {
-  border-bottom: 1px solid var(--line);
-}
-
-.home-seo__faq summary {
-  color: #f7f8f8;
-  font-size: 0.94rem;
-  font-weight: 520;
+  font-weight: 510;
+  letter-spacing: -0.015em;
   cursor: pointer;
 }
 
-.home-seo__faq p {
-  max-width: 68ch;
-  margin: 14px 0 0;
+.home-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.home-faq summary svg {
+  flex: none;
+  color: var(--muted-strong);
+}
+
+.home-faq details[open] svg {
+  transform: rotate(45deg);
+}
+
+.home-faq p {
+  max-width: 66ch;
+  margin: 0 20px 20px 0;
+  color: #adb3bf;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+}
+
+.home-faq a,
+.home-faq code {
+  color: #bfdcff;
+}
+
+.home-faq code {
+  font-size: 0.875em;
 }
 
 .customizer-layout {
@@ -1848,16 +1969,37 @@ main.content-page {
     --customize-back-inset: 16px;
   }
 
-  .installation-split {
-    grid-template-columns: 1fr;
+  .installation-split,
+  .home-guides {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .installation-nav--install {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .component-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .component-choice {
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 4px;
+    border-color: var(--line-strong);
+    font-size: 0.875rem;
+    border-radius: 12px;
+  }
+
+  .component-choice__description,
+  .component-choice__arrow {
+    display: none;
   }
 
   .installation-preview {
     min-height: 360px;
+  }
+
+  .home-guides {
+    gap: 48px;
+    padding: 56px 0;
   }
 
   .content-site-header {
@@ -2015,7 +2157,48 @@ main.content-page {
   }
 
   .component-section {
-    padding: 72px 0;
+    padding: 52px 0;
+  }
+
+  .section-heading {
+    margin-bottom: 24px;
+  }
+
+  .component-choice {
+    flex-direction: column;
+    text-align: center;
+    font-size: 0.75rem;
+    text-wrap: balance;
+  }
+
+  .installation-split {
+    gap: 14px;
+  }
+
+  .installation-section .section-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .installation-section .code-block__header {
+    position: relative;
+    padding: 10px;
+  }
+
+  .installation-section .code-block__meta {
+    flex-direction: column;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .installation-section .code-block__copy {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+
+  .installation-section .code-block pre {
+    padding: 16px;
+    font-size: 0.8125rem;
   }
 
   .material-grid {
