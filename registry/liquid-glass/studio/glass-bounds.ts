@@ -1,3 +1,5 @@
+import { glassOffsetY } from "../surface";
+
 // Matches the shader arrays. Surfaces beyond this budget keep their CSS paint.
 const MAX_SHELLS = 8;
 
@@ -62,9 +64,10 @@ export function createGlassBounds() {
   const selection = new Float32Array(4);
   const selectionFill = new Float32Array(2);
   const active: HTMLElement[] = [];
+  const origins = new Float64Array(MAX_SHELLS);
   const bounds = {
     rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active,
-    count: 0, firstChanged: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, measure,
+    count: 0, firstChanged: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, offsetOnly: false, measure,
   };
   let lastLeft = NaN, lastTop = NaN;
 
@@ -111,9 +114,40 @@ export function createGlassBounds() {
     return changed || baseChanged || fillChanged;
   }
 
+  // Reuse layout and material data for decorative motion. Store the original
+  // top at DOM precision so the wave never accumulates rounding error.
+  function translate(height: number) {
+    let first = bounds.count, topEnd = 0, bottomStart = height;
+    for (let i = 0; i < bounds.count; i++) {
+      const y = glassOffsetY(active[i]);
+      const index = 4 * i + 1;
+      const top = y === undefined ? rects[index] : Math.fround(origins[i] + y);
+      const bottom = top + rects[index + 2];
+      // Repack the array if a shell leaves the stage.
+      if (bottom <= 0 || top >= height) return;
+      if (top !== rects[index]) first = Math.min(first, i);
+      if (top < height / 2) topEnd = Math.max(topEnd, bottom);
+      else bottomStart = Math.min(bottomStart, top);
+    }
+    if (first === bounds.count) return false;
+    for (let i = first; i < bounds.count; i++) {
+      const y = glassOffsetY(active[i]);
+      if (y !== undefined) rects[i * 4 + 1] = origins[i] + y;
+    }
+    bounds.firstChanged = first;
+    bounds.topEnd = topEnd;
+    bounds.bottomStart = bottomStart;
+    bounds.offsetOnly = true;
+    return true;
+  }
+
   function measure(shells: HTMLElement[], viewport: DOMRectReadOnly, controlsChanged = true) {
+    bounds.offsetOnly = false;
     // Preserve the stage-local transform as the viewport moves.
-    if (!controlsChanged && viewport.left === lastLeft && viewport.top === lastTop) return false;
+    if (!controlsChanged && viewport.left === lastLeft && viewport.top === lastTop) {
+      const moved = translate(viewport.height);
+      if (moved !== undefined) return moved;
+    }
     lastLeft = viewport.left;
     lastTop = viewport.top;
     let count = 0, topEnd = 0, bottomStart = viewport.height;
@@ -126,7 +160,7 @@ export function createGlassBounds() {
       const rect = shell.getBoundingClientRect();
       const style = getComputedStyle(shell);
       // Decorative faces can animate in the shader without moving a DOM layer.
-      const offsetY = Number(style.getPropertyValue("--glass-render-offset-y"));
+      const offsetY = glassOffsetY(shell) ?? Number(style.getPropertyValue("--glass-render-offset-y"));
       const dy = Number.isFinite(offsetY) ? offsetY : 0;
       const left = rect.left - viewport.left, top = rect.top - viewport.top + dy;
       const { width, height } = rect;
@@ -150,6 +184,7 @@ export function createGlassBounds() {
       const corner = parseFloat(style.borderTopLeftRadius) * scale;
       const radius = Math.min(halfWidth, halfHeight, Number.isFinite(corner) ? corner : Infinity);
       const i = count * 4;
+      origins[count] = rect.top - viewport.top;
       if (active[count] !== shell) {
         active[count] = shell;
         changed = true;

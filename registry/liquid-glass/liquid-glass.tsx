@@ -6,7 +6,7 @@ import {
   type GlassMaterialInput,
   type GlassMaterialMode,
 } from "./materials/materials";
-import { GlassPaint } from "./paint/glass-paint";
+import { CssGlassPaint, useCssGlass } from "./paint/glass-paint";
 import { bindGlassPointer, glassBackdropFilter, glassSurfaceCssVars } from "./surface";
 import "./liquid-glass.css";
 
@@ -66,13 +66,14 @@ export function LiquidGlass({
 }: LiquidGlassProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const resolved = resolveGlassMaterial(material, materialMode);
-  const filter = backdrop ? glassBackdropFilter(resolved.blur, materialProgress) : "none";
+  const css = useCssGlass(surfaceRef);
+  const filter = css && backdrop ? glassBackdropFilter(resolved.blur, materialProgress) : "none";
   const preview = pointerHighlightPreview;
   const interactive = pointerHighlight !== false && !preview;
   useEffect(() => {
     const surface = surfaceRef.current;
-    if (surface && interactive) return bindGlassPointer(surface);
-  }, [interactive]);
+    if (css && surface && interactive) return bindGlassPointer(surface);
+  }, [css, interactive]);
 
   return (
     <div
@@ -92,9 +93,9 @@ export function LiquidGlass({
       }}
     >
       <div className="glass-surface__material">
-        <div className="glass-surface__lens" aria-hidden><GlassPaint /></div>
+        {css && <div className="glass-surface__lens" aria-hidden><CssGlassPaint /></div>}
         {stateLayer ? <div className="glass-surface__state">{stateLayer}</div> : null}
-        {pointerHighlight !== false && (
+        {css && pointerHighlight !== false && (
           <div className="glass-pointer-highlight" aria-hidden style={preview ? {
             "--glass-pointer-x": `${preview.x * 100}%`,
             "--glass-pointer-y": `${preview.y * 100}%`,

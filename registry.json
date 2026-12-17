@@ -110,6 +110,11 @@
           "target": "components/liquid-glass/studio/studio-blur.ts"
         },
         {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
           "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
           "type": "registry:file",
           "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
@@ -221,6 +226,11 @@
           "path": "registry/liquid-glass/studio/studio-blur.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
         },
         {
           "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
@@ -367,6 +377,11 @@
           "target": "components/liquid-glass/studio/studio-blur.ts"
         },
         {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
           "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
           "type": "registry:file",
           "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
@@ -491,6 +506,11 @@
           "path": "registry/liquid-glass/studio/studio-blur.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
         },
         {
           "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
@@ -627,6 +647,11 @@
           "path": "registry/liquid-glass/studio/studio-blur.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
         },
         {
           "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",

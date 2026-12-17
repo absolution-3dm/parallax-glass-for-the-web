@@ -1,6 +1,53 @@
 import type { GlassMaterialParams } from "./materials/materials";
 
-/** The WebGL path neutralizes saturation here and applies it before tint. */
+// Ownership belongs to a shell, not its stage. A ninth lens, a nested CSS
+// control or a surface outside the stage may still need its own CSS paint.
+const paintListeners = new WeakMap<HTMLElement, () => void>();
+
+export function watchGlassPaint(shell: HTMLElement, notify: () => void) {
+  paintListeners.set(shell, notify);
+  return () => { paintListeners.delete(shell); };
+}
+
+export function setGlassOptics(shell: HTMLElement, mode?: "lit" | "idle") {
+  if (shell.dataset.glassOptics === mode) return;
+  if (mode) shell.dataset.glassOptics = mode;
+  else shell.removeAttribute("data-glass-optics");
+  paintListeners.get(shell)?.();
+}
+
+// Opt-in decorative surfaces give this helper control of CSS translate.
+// Update the transform directly in CSS mode. An inherited custom property
+// would invalidate the entire SVG paint tree on each WebKit animation step.
+const offsets = new WeakMap<HTMLElement, { y: number; repaint?: () => void }>();
+
+export function setGlassOffsetY(shell: HTMLElement, y: number) {
+  if (!Number.isFinite(y)) return;
+  const offset = offsets.get(shell);
+  if (offset) {
+    if (offset.y === y) return;
+    offset.y = y;
+    if (offset.repaint) return offset.repaint();
+  } else {
+    offsets.set(shell, { y });
+  }
+  shell.style.setProperty("translate", "0 " + y + "px");
+}
+
+export function bindGlassOffset(shell: HTMLElement, repaint?: () => void) {
+  const offset = offsets.get(shell);
+  if (!offset || offset.repaint === repaint) return;
+  offset.repaint = repaint;
+  if (repaint) shell.style.removeProperty("translate");
+  else shell.style.setProperty("translate", "0 " + offset.y + "px");
+}
+
+export function glassOffsetY(shell: HTMLElement) {
+  const offset = offsets.get(shell);
+  return offset?.repaint ? offset.y : undefined;
+}
+
+/** CSS fallback only. WebGL applies saturation in the material shader. */
 export function glassBackdropFilter(blur: number, progress?: string) {
   if (progress) {
     const strength = `clamp(0, ${progress}, 1)`;

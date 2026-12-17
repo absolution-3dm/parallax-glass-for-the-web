@@ -31,7 +31,7 @@ import { MorphMenu } from "../../registry/liquid-glass/compositions/morph-menu";
 import { preloadVercelImage } from "../lib/vercel-image";
 import { CodeBlock } from "./code-block";
 import { SITE_ORIGIN } from "../seo";
-import { ShowcaseCarouselCard } from "./showcase-carousel";
+import { ShowcaseCard } from "./showcase-card";
 
 const CAROUSEL_BG = "/images/Carousel Background";
 
@@ -468,10 +468,18 @@ export function ComponentsShowcase() {
   const [selectedPackage, setSelectedPackage] =
     useState<RegistryPackageName>("liquid-glass");
 
+  const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    for (const item of registryPackages) {
-      preloadVercelImage(item.background);
-    }
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === "undefined") return;
+    // Warm alternate scenes shortly before the user can switch components.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      for (const item of registryPackages.slice(1)) preloadVercelImage(item.background);
+    }, { rootMargin: "400px 0px" });
+    observer.observe(section);
+    return () => observer.disconnect();
   }, []);
 
   const activePackage =
@@ -480,7 +488,7 @@ export function ComponentsShowcase() {
   const preview = renderPreview(activePackage.name);
 
   return (
-    <section className="component-section" id="components">
+    <section ref={sectionRef} className="component-section" id="components">
       <div className="section-heading">
         <h2>Components</h2>
         <p>
@@ -512,18 +520,17 @@ export function ComponentsShowcase() {
           })}
         </div>
 
-        <ShowcaseCarouselCard
+        <ShowcaseCard
           title={activePackage.title}
           background={activePackage.background}
           stageKey={activePackage.name}
           stageClassName={preview.stageClassName}
-          loading="eager"
           className={`installation-preview${preview.mockPointer ? " showcase-card--pointer-demo" : ""}`}
           data-ios-pointer-suppress={preview.mockPointer ? "" : undefined}
         >
           {preview.children}
           <p className="showcase-card__description">{activePackage.description}</p>
-        </ShowcaseCarouselCard>
+        </ShowcaseCard>
       </div>
     </section>
   );

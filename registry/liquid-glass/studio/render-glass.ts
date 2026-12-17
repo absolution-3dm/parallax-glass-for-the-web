@@ -1,17 +1,20 @@
+import { bindGlassOffset, setGlassOptics } from "../surface";
 import { createGlassBounds } from "./glass-bounds";
 import { vertexShader, fragmentShader } from "./refraction-shaders";
 import { bindStudioUniforms, siteDefaults, type StudioSettings } from "./studio-settings";
-import { createStudioBlur } from "./studio-blur";
+import { configureTexture, createStudioBlur } from "./studio-blur";
+import { createShellBlur, shellComposite } from "./shell-blur";
 import { watchPointerLight } from "./pointer-light";
 import { blurWindow, textureBands, textureCapacity, textureWindow, type TextureWindow } from "./texture-window";
 
 // A decorative first section can draw straight into the scrolling stage's
 // context. Its foreground remains in the native page texture.
+type Region = { left: number; top: number; right: number; bottom: number };
 type Underlay = {
   gl: DrawableGL;
   signal: AbortSignal;
   repaint: () => void;
-  publish: (frame: WebGLTexture | null, dirtyTop: number) => void;
+  publish: (frame: WebGLTexture | null, region?: Region) => void;
 };
 const underlays = new WeakMap<Element, Underlay>();
 
@@ -36,7 +39,29 @@ function lensDamage(bounds: ReturnType<typeof createGlassBounds>, previous: Floa
   const y = Math.max(0, Math.floor((top + Math.min(0, dy - tail)) * sy) - 2);
   const endX = Math.min(w, Math.ceil((right + Math.max(0, dx + tail)) * sx) + 2);
   const endY = Math.min(h, Math.ceil((bottom + Math.max(0, dy + tail)) * sy) + 2);
-  return { x, y: h - endY, width: endX - x, height: endY - y, top: Math.max(0, (y - 1) / sy) };
+  // Map through texture coordinates, including one more texel for linear
+  // sampling when the parent and child use different pixel ratios.
+  const region = { left: (x - 1) / w, top: (y - 1) / h, right: (endX + 1) / w, bottom: (endY + 1) / h };
+  return { x, y: h - endY, width: endX - x, height: endY - y, region };
+}
+
+// Away from viewport lenses only the changed underlay texels can affect
+// the result. Include every lens, even if only a reflection can reach them.
+function viewportDamage(region: Region, bounds: ReturnType<typeof createGlassBounds>,
+  stage: DOMRectReadOnly, w: number, h: number, firstRow: number, layerRows: number) {
+  let left = region.left * w, right = region.right * w;
+  let top = region.top * layerRows - firstRow, bottom = region.bottom * layerRows - firstRow;
+  const rects = bounds.rects;
+  for (let i = 0; i < bounds.count * 4; i += 4) {
+    left = Math.min(left, rects[i] * w / stage.width);
+    right = Math.max(right, (rects[i] + rects[i + 2]) * w / stage.width);
+    top = Math.min(top, rects[i + 1] * h / stage.height);
+    bottom = Math.max(bottom, (rects[i + 1] + rects[i + 3]) * h / stage.height);
+  }
+  const x = Math.max(0, Math.floor(left) - 2);
+  const y = Math.max(0, h - Math.ceil(bottom) - 2);
+  return { x, y, width: Math.min(w, Math.ceil(right) + 2) - x,
+    height: Math.max(0, Math.min(h, h - Math.floor(top) + 2) - y) };
 }
 
 // The installed lib.dom predates the stable HTML-in-Canvas API.
@@ -52,19 +77,17 @@ type DrawableGL = WebGL2RenderingContext & {
   ): void;
 };
 
-function configureTexture(gl: WebGL2RenderingContext, texture: WebGLTexture, scrolling = false) {
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, scrolling ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+function checkProgram(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+  const log = gl.getAttachedShaders(program)?.map(shader => gl.getShaderInfoLog(shader)).filter(Boolean).join(" | ");
+  throw new Error(log || gl.getProgramInfoLog(program) || "WebGL program failed");
 }
 
-function makeProgram(gl: WebGL2RenderingContext) {
+function makeProgram(gl: WebGL2RenderingContext, fragment: string, deferCheck = false) {
   const program = gl.createProgram();
   if (!program) throw new Error("WebGL program unavailable");
   try {
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragmentShader]] as const) {
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragment]] as const) {
       const shader = gl.createShader(type);
       if (!shader) throw new Error("WebGL shader unavailable");
       gl.shaderSource(shader, source);
@@ -73,11 +96,53 @@ function makeProgram(gl: WebGL2RenderingContext) {
       gl.deleteShader(shader);
     }
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const log = gl.getAttachedShaders(program)?.map(shader => gl.getShaderInfoLog(shader)).filter(Boolean).join(" | ");
-      throw new Error(log || gl.getProgramInfoLog(program) || "WebGL program failed");
-    }
+    if (!deferCheck) checkProgram(gl, program);
     return program;
+  } catch (error) {
+    gl.deleteProgram(program);
+    throw error;
+  }
+}
+
+const contextOptions = { alpha: true, depth: false, stencil: false, antialias: false };
+type Preview = {
+  canvas: DrawableCanvas;
+  gl: DrawableGL;
+  program: WebGLProgram;
+  discard: () => undefined;
+};
+const waiting: (() => void)[] = [];
+function nextPreview() {
+  waiting.shift()?.();
+  if (waiting.length) requestAnimationFrame(nextPreview);
+}
+
+// A row of cards can enter the viewport at once. Start one context per
+// frame, before scrolling reaches the row. Leave the original scene alone
+// until linking is complete. LINK_STATUS alone is a synchronous GPU wait.
+export async function preparePreview(signal: AbortSignal): Promise<Preview | undefined> {
+  await new Promise<void>(resolve => {
+    if (waiting.push(resolve) === 1) requestAnimationFrame(nextPreview);
+  });
+  if (signal.aborted) return;
+  const canvas = document.createElement("canvas") as DrawableCanvas;
+  const gl = canvas.getContext("webgl2", contextOptions) as DrawableGL | null;
+  if (!gl) return;
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const program = makeProgram(gl, fragmentShader(false), true);
+  try {
+    gl.flush();
+    const deadline = performance.now() + 2000;
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      if (signal.aborted || gl.isContextLost()) break;
+      if (!parallel || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+        checkProgram(gl, program);
+        return { canvas, gl, program, discard() { gl.deleteProgram(program); } };
+      }
+      if (performance.now() >= deadline) break;
+    }
+    gl.deleteProgram(program);
   } catch (error) {
     gl.deleteProgram(program);
     throw error;
@@ -97,6 +162,13 @@ function resolveSettings(overrides?: Partial<StudioSettings>) {
   return settings;
 }
 
+// At grazing incidence the maximum slope is cot(asin(1 / n)). Include
+// the furthest dispersed colour. This bound assumes zero tangential splay.
+function rayReach(settings: StudioSettings) {
+  const slope = Math.sqrt(Math.max(0, settings.refFactor ** 2 - 1));
+  return Math.abs(settings.refDistance) * 1414.213562 * slope * (1 + 0.02 * Math.abs(settings.refDispersion));
+}
+
 /** Only the explicitly supplied background becomes a native drawable.
  * The stage, its foreground controls and the surrounding page stay in place. */
 export function renderGlass(
@@ -106,32 +178,39 @@ export function renderGlass(
   report: (mode: "css" | "webgl") => void,
   scrolling = false,
   maxPixelRatio = 2,
+  prepared?: Preview,
 ): GlassRenderer | undefined {
-  if (!drawable.parentElement) return;
+  if (!drawable.parentElement) return prepared?.discard();
   const container = drawable.parentElement as HTMLElement & Pick<DrawableCanvas, "moveBefore">;
-  const canvas = document.createElement("canvas") as DrawableCanvas;
+  const canvas = prepared?.canvas ?? document.createElement("canvas") as DrawableCanvas;
   // Chromium can crash when a drawable canvas contains a second drawable
   // canvas. Rasterize only explicitly decorative child backgrounds in a
   // sibling source. The foreground always stays in place. With a shared
   // target the source is the only canvas the child needs.
   const outer = host.parentElement?.closest<HTMLElement>("[data-glass-viewport]");
-  if (outer && (scrolling || !drawable.inert)) return;
+  if (outer && (scrolling || !drawable.inert)) return prepared?.discard();
   const target = outer && host.parentElement ? underlays.get(host.parentElement) : undefined;
+  if (prepared && (target || scrolling)) return prepared.discard();
   const surface = target ? container : canvas;
   const source = outer && !target ? document.createElement("canvas") as DrawableCanvas : canvas;
   source.setAttribute("content", "drawable");
-  if (source.content !== "drawable") return;
+  if (source.content !== "drawable") return prepared?.discard();
   const raster = outer ? source.getContext("2d") as (CanvasRenderingContext2D & {
     drawElementImage(node: HTMLElement, x: number, y: number, w: number, h: number): void;
   }) | null : null;
-  if (outer && !raster?.drawElementImage) return;
-  const context = target?.gl ?? canvas.getContext("webgl2", {
-    alpha: true, depth: false, stencil: false, antialias: false,
+  if (outer && !raster?.drawElementImage) return prepared?.discard();
+  // Only an animated underlay needs to retain the presented viewport.
+  const stack = scrolling && drawable.querySelector<HTMLElement>(":scope > [data-glass-regions]:only-child");
+  const first = stack ? stack.children[0] : null;
+  const layer = first?.hasAttribute("data-glass-underlay") ? first : null;
+  const context = target?.gl ?? prepared?.gl ?? canvas.getContext("webgl2", {
+    ...contextOptions,
+    preserveDrawingBuffer: !!layer,
   }) as DrawableGL | null;
   if (!context) return;
   const gl = context;
   const pixelLimit = Number.isFinite(maxPixelRatio) ? Math.min(2, Math.max(1, maxPixelRatio)) : 2;
-  const program = makeProgram(gl);
+  const program = prepared?.program ?? makeProgram(gl, fragmentShader(scrolling));
   const texture = gl.createTexture();
   if (!texture) {
     gl.deleteProgram(program);
@@ -140,6 +219,7 @@ export function renderGlass(
   gl.useProgram(program);
   const applyMaterial = bindStudioUniforms(gl, program);
   const blur = createStudioBlur(gl);
+  let shellBlur: ReturnType<typeof createShellBlur> | undefined;
   let filtered = texture;
   let output: WebGLTexture | null = null, framebuffer: WebGLFramebuffer | null = null;
   let settings = resolveSettings(overrides);
@@ -176,25 +256,43 @@ export function renderGlass(
   let sampled: TextureWindow | undefined;
   // Opt in only for a stable stack of opaque, full-width sections. They
   // remain in normal flow. No child drawable canvas is inserted here.
-  const stack = scrolling && drawable.querySelector<HTMLElement>(":scope > [data-glass-regions]:only-child");
   const sections = stack ? Array.from(stack.children, element => ({
     node: element as HTMLElement, top: 0, bottom: 0, dirty: true,
   })) : [];
   const sectionByNode = new Map<Element, typeof sections[number]>(sections.map(section => [section.node, section]));
-  const layer = sections[0]?.node.hasAttribute("data-glass-underlay") ? sections[0].node : null;
+  const deferred = new Set<typeof sections[number]>();
+  let warmTimer = 0;
+  function deferUpload(section: typeof sections[number]) {
+    section.dirty = false;
+    deferred.add(section);
+    clearTimeout(warmTimer);
+    warmTimer = window.setTimeout(warmSection, 100);
+  }
+  function warmSection() {
+    warmTimer = 0;
+    const section = deferred.values().next().value;
+    if (!section || signal.aborted) return;
+    deferred.delete(section);
+    section.dirty = true;
+    repaint();
+    if (deferred.size) warmTimer = window.setTimeout(warmSection, 32);
+  }
   if (layer) gl.uniform1i(uniform("uUnderlay"), 2);
   let child: WebGLTexture | null = null;
   const previousRects = target ? new Float32Array(bounds.rects.length) : null;
   let previousCount = 0;
-  let dirtyTop = Infinity;
-  function publish(frame: WebGLTexture | null, top: number) {
+  let pendingRegion: Region | undefined;
+  function publish(frame: WebGLTexture | null, region?: Region) {
     child = frame;
-    dirtyTop = Math.min(dirtyTop, top);
+    // A full repaint or multiple child frames before presentation must
+    // cover every change, including removal of the previous texture.
+    pendingRegion = !pendingRegion && region ? region : { left: 0, top: 0, right: 1, bottom: 1 };
     repaint();
   }
   let measureSections = true;
   let shells: HTMLElement[] = [];
   let lit: HTMLElement[] = [];
+  let idleChip: HTMLElement | null = null;
   let animationFrame = 0;
 
   function repaint() {
@@ -266,17 +364,24 @@ export function renderGlass(
 
   // Switch off CSS paint only after the matching lens has been drawn.
   function activate(next: HTMLElement[]) {
+    // The transparent pressed chip has no ray at rest. Keep its CSS paint
+    // asleep alongside its parent without taking a slot in the lens array.
+    const nav = next[bounds.navigationIndex];
+    const idle = nav && bounds.dragIndex < 0 && next.length < bounds.radii.length
+      ? nav.querySelector<HTMLElement>(":scope > .glass-surface__overlay .glass-segmented-drag-surface:not([data-glass-css])")
+      : null;
+    if (idleChip === idle && next.length === lit.length && next.every((shell, i) => shell === lit[i])) return;
+    if (idleChip && idleChip !== idle && !next.includes(idleChip)) setGlassOptics(idleChip);
+    if (idle) setGlassOptics(idle, "idle");
+    idleChip = idle;
     for (const shell of lit) {
-      if (next.includes(shell)) continue;
-      shell.removeAttribute("data-glass-optics");
-      shell.style.removeProperty("--glass-studio-blur");
+      if (shell === idle || next.includes(shell)) continue;
+      bindGlassOffset(shell);
+      setGlassOptics(shell);
     }
-    const value = settings.shellBlur + "px";
     for (const shell of next) {
-      if (shell.dataset.glassOptics !== "lit") shell.dataset.glassOptics = "lit";
-      if (shell.style.getPropertyValue("--glass-studio-blur") !== value) {
-        shell.style.setProperty("--glass-studio-blur", value);
-      }
+      bindGlassOffset(shell, repaint);
+      setGlassOptics(shell, "lit");
     }
     lit = next.slice();
   }
@@ -286,11 +391,12 @@ export function renderGlass(
     events.abort();
     cancelAnimationFrame(animationFrame);
     clearTimeout(firstPaintTimer);
+    clearTimeout(warmTimer);
     changes.disconnect();
     resize.disconnect();
     if (layer) underlays.delete(layer);
     if (output) {
-      target?.publish(null, 0);
+      target?.publish(null);
       gl.deleteTexture(output);
     }
     if (framebuffer) gl.deleteFramebuffer(framebuffer);
@@ -308,6 +414,7 @@ export function renderGlass(
     if (source !== canvas) source.remove();
     if (scrolling) container.style.removeProperty("height");
     blur.dispose();
+    shellBlur?.dispose();
     gl.deleteTexture(texture);
     gl.deleteProgram(program);
   }
@@ -364,7 +471,13 @@ export function renderGlass(
         sourceDirty = true;
         return;
       }
-      section.dirty = partial = true;
+      partial = true;
+      // Several independent previews can finish in consecutive frames.
+      // Coalesce their offscreen changes instead of re-uploading the entire
+      // section for every shader, image and caption that becomes ready.
+      if (layer && section.top >= offset + cssHeight && !section.dirty) {
+        deferUpload(section);
+      } else section.dirty = true;
     }
     if (!partial) sourceDirty = true;
   }
@@ -425,8 +538,28 @@ export function renderGlass(
       const shifted = bounds.measure(shells, stage, geometryDirty || resized);
       const lightChanged = pointer.sample(stage);
       geometryDirty = false;
+      // On first paint the page cache extends several screens below the
+      // hero. Fill those rows after the images and previews have settled.
+      if (sourceDirty && layer && !offset) {
+        for (const section of sections) {
+          if (section.top >= height && section.top * scale < rows) deferUpload(section);
+        }
+      }
+      // Release a pending section before its first visible row. Fall back
+      // to immediate uploads if a lens can sample beyond the lower edge.
+      if (deferred.size) {
+        const needed = Math.round(offset * scale) + h;
+        const topOnly = bounds.bottomStart === stage.height && settings.refSplay === 0 &&
+          bounds.topEnd + rayReach(settings) + (2 * settings.blurRadius + 8) / scale < stage.height;
+        for (const section of deferred) {
+          if (topOnly && Math.round(section.top * scale) >= needed) continue;
+          section.dirty = true;
+          deferred.delete(section);
+        }
+        if (!deferred.size) clearTimeout(warmTimer);
+      }
       const damaged = sections.some(section => section.dirty);
-      const layerChanged = dirtyTop !== Infinity;
+      const layerChanged = !!pendingRegion;
       if (!sourceDirty && !damaged && !layerChanged && offset === drawnOffset && !shifted && !materialChanged && !lightChanged) return;
 
       // Scrolling moves the UV origin. Only real content changes discard
@@ -434,13 +567,26 @@ export function renderGlass(
       // A fractional scroll stop must not blend two rows of text. Hit
       // testing above still follows the exact CSS scroll position.
       const firstRow = Math.round(offset * scale);
+      // On the way back up, stop prefetching at a section boundary when
+      // possible. Avoid uploading the entire hero and the grid in one frame
+      // while keeping at least a quarter viewport of scroll headroom.
+      let sectionStart = 0;
+      if (!sourceDirty && cache && firstRow < cache.top && firstRow + h > cache.top) {
+        for (const section of sections) {
+          const row = Math.round(section.top * scale);
+          if (row > firstRow - h / 4) break;
+          sectionStart = row;
+        }
+      }
       const plan = textureWindow(sourceDirty ? undefined : cache, firstRow, h, rows,
-        pageRows, wideBlur || !!sections.length);
+        pageRows, wideBlur || !!sections.length, sectionStart);
       cache = plan.window;
       let uploaded = false;
+      let firstUpload = Infinity;
       if (sections.length && (damaged || plan.bands.length)) {
         const entire = damaged ? textureBands(cache.head, rows) : [];
         for (const section of sections) {
+          if (deferred.has(section)) continue;
           const first = Math.round(section.top * scale) - cache.top;
           const end = Math.round(section.bottom * scale) - cache.top;
           for (const band of section.dirty ? entire : plan.bands) {
@@ -452,6 +598,7 @@ export function renderGlass(
               width: w, height: count,
             });
             uploaded = true;
+            firstUpload = Math.min(firstUpload, cache.top + start);
           }
           section.dirty = false;
         }
@@ -481,20 +628,31 @@ export function renderGlass(
       }
       if (materialChanged || uploaded || moved || layerChanged ||
           (scrolling && wideBlur && (shifted || (layer && offset !== drawnOffset)))) {
-        if (layerChanged) blur.invalidateFrom(dirtyTop * scale - view.top);
+        // A changed section below the bar's sampling range doesn't affect
+        // the cached blur until a later scroll or a longer ray reaches it.
+        const invalidRow = Math.min(firstUpload, pendingRegion ? pendingRegion.top * layerRows : Infinity);
+        if (invalidRow < Infinity) blur.invalidateFrom(invalidRow - view.top);
         let filterRows = view.rows;
         if (scrolling && wideBlur && bounds.bottomStart === stage.height && settings.refSplay === 0) {
           // The final bend starts inside a measured shell. At grazing incidence
           // its maximum slope is cot(asin(1 / n)). Include the furthest color
           // ray. At rest only require the rows the navigation samples now.
           // The next scroll extends coverage across the padded window.
-          const slope = Math.sqrt(Math.max(0, settings.refFactor ** 2 - 1));
-          const travel = Math.abs(settings.refDistance) * 1414.213562;
-          const reach = travel * slope * (1 + 0.02 * Math.abs(settings.refDispersion));
+          const reach = rayReach(settings);
+          // A single screen-aligned lens bends inward. On its top edge
+          // a hit at depth d travels at most reach * (1 - d/thickness)
+          // (the bend is convex in sin(theta), itself a squared falloff).
+          // On an arc, project from the corner centre along the same normal.
+          // Include the whole rectangle for flat or horizontal rays.
+          let bottom = bounds.topEnd + reach;
+          if (bounds.count === 1 && !bounds.faceSizes[0] && settings.refDistance >= 0 &&
+              Math.abs(settings.refDispersion) < 50) {
+            bottom = Math.max(bounds.topEnd, bounds.rects[1] + Math.max(settings.refThickness, reach));
+          }
           const slack = layerChanged && offset === drawnOffset ? firstRow - view.top : view.rows - h;
-          filterRows = Math.min(view.rows, slack + Math.ceil((bounds.topEnd + reach + 2) * h / stage.height));
+          filterRows = Math.min(view.rows, slack + Math.ceil((bottom + 2) * h / stage.height));
         }
-        filtered = blur.prepare(texture, w, view.rows, settings.blurRadius, uploaded || moved,
+        filtered = blur.prepare(texture, w, view.rows, settings.blurRadius, moved || (uploaded && !sections.length),
           view.head, filterRows, layerRows, view.top);
         gl.useProgram(program);
         gl.viewport(0, 0, w, h);
@@ -514,6 +672,9 @@ export function renderGlass(
       }
       if (shifted || resized) {
         gl.uniform4fv(rects, bounds.rects);
+        gl.uniform2f(gap, bounds.topEnd, bounds.bottomStart);
+      }
+      if ((shifted || resized) && !bounds.offsetOnly) {
         gl.uniform2fv(faceSizes, bounds.faceSizes);
         gl.uniformMatrix3fv(inverses, false, bounds.inverses);
         gl.uniform1fv(radii, bounds.radii);
@@ -528,13 +689,24 @@ export function renderGlass(
         gl.uniform2fv(selectionFill, bounds.selectionFill);
         gl.uniform1i(navigation, bounds.navigationIndex);
         gl.uniform1i(drag, bounds.dragIndex);
-        gl.uniform2f(gap, bounds.topEnd, bounds.bottomStart);
       }
-      const damage = previousRects && previousCount === bounds.count && bounds.count > 0 &&
-        !resized && !uploaded && !materialChanged
+      // A final blur needs adjacent pixels from the unfiltered frame. Keep
+      // the default path direct, with no extra program, texture or draw.
+      if (settings.shellBlur > 0 && bounds.count) {
+        shellBlur ??= createShellBlur(gl, makeProgram(gl, shellComposite));
+      } else if (shellBlur) {
+        shellBlur.dispose();
+        shellBlur = undefined;
+      }
+      const canClip = !shellBlur && !resized && !uploaded && !materialChanged;
+      const local = canClip && previousRects && previousCount === bounds.count && bounds.count > 0
         ? lensDamage(bounds, previousRects, settings, lightChanged ? 0 : bounds.firstChanged, stage, w, h)
         : null;
-      if (framebuffer) gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      const damage = canClip && pendingRegion && child && !shifted && !moved && !sourceDirty && offset === drawnOffset
+        ? viewportDamage(pendingRegion, bounds, stage, w, h, firstRow, layerRows)
+        : local;
+      if (shellBlur) shellBlur.begin(w, h, texture);
+      else if (framebuffer) gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
       if (damage) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(damage.x, damage.y, damage.width, damage.height);
@@ -542,16 +714,21 @@ export function renderGlass(
       // All visible lenses share this one refraction draw.
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (damage) gl.disable(gl.SCISSOR_TEST);
+      if (shellBlur) {
+        shellBlur.finish(bounds, stage, settings.shellBlur, framebuffer);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.useProgram(program);
+      }
       if (framebuffer) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       drawnOffset = offset;
-      if (resized && gl.getError() !== gl.NO_ERROR) throw new Error("Glass draw failed");
+      if ((resized || (shellBlur && materialChanged)) && gl.getError() !== gl.NO_ERROR) throw new Error("Glass draw failed");
       if (target && previousRects) {
         previousRects.set(bounds.rects);
         previousCount = bounds.count;
-        target.publish(output, damage?.top ?? 0);
+        target.publish(output, local?.region);
       }
-      if (shifted || materialChanged) activate(bounds.active);
-      dirtyTop = Infinity;
+      if ((shifted && !bounds.offsetOnly) || materialChanged) activate(bounds.active);
+      pendingRegion = undefined;
       materialChanged = sourceDirty = false;
       if (!ready) {
         ready = true;

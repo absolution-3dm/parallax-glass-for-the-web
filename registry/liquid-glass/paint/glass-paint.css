@@ -50,11 +50,11 @@
   --glass-kit-glow-spread: 0px;
 }
 
-/* After the first successful draw WebGL owns the material for active shells.
-   A stage can opt into a final blur without affecting nested controls. */
+/* Suppress CSS immediately when the first frame lands, including the
+   interval before React unmounts the fallback. Leave nested shells alone. */
 :is(.glass-surface, .glass-shell)[data-glass-optics="lit"] {
-  --glass-tuning-blur: var(--glass-studio-blur, 0px);
-  --glass-kit-saturation: 1;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   --glass-kit-shadow: none;
   box-shadow: none;
 }

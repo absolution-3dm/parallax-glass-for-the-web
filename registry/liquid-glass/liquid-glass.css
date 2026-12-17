@@ -60,6 +60,7 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: var(--glass-highlight-strength, 0);
+  mix-blend-mode: plus-lighter;
   background: radial-gradient(circle 84px at var(--glass-pointer-x, 50%) var(--glass-pointer-y, 50%), rgb(255 255 255 / 0.16), transparent 86%);
   transition: opacity 180ms ease-out;
 }

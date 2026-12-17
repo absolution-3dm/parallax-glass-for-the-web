@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderGlass } from "./render-glass";
+import { setGlassOffsetY, watchGlassPaint } from "../surface";
+import { preparePreview, renderGlass } from "./render-glass";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -64,7 +65,7 @@ function setup({
       opacity: "1", borderTopLeftRadius: "20px",
       getPropertyValue: () => "", setProperty: vi.fn(), removeProperty: vi.fn(),
     },
-    classList: { contains: () => false }, checkVisibility: () => true,
+    classList: { contains: () => false }, checkVisibility: (): boolean => true,
     hasAttribute: () => false, closest: (): unknown => host,
     removeAttribute() { delete this.dataset.glassOptics; },
     getBoundingClientRect() { return { left: this.left, top: this.top, width: 120, height: 40 }; },
@@ -109,6 +110,89 @@ function setupUnderlay() {
 }
 
 describe("stage paint lifecycle", () => {
+  it("waits for preview linking without blocking other frames or touching an aborted preview", async () => {
+    const { gl, getContext, runtime, host, source, raster, report } = setup({ nested: true, decorative: true });
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (tick: FrameRequestCallback) => frames.push(tick));
+    const advance = async () => {
+      for (const tick of frames.splice(0)) tick(0);
+      await Promise.resolve();
+    };
+    let ready = false;
+    const check = vi.fn((_program: WebGLProgram, property: number) => property === 2 ? ready : true);
+    Object.assign(gl, {
+      LINK_STATUS: 1, getProgramParameter: check, flush: vi.fn(), isContextLost: () => false,
+      getExtension: () => ({ COMPLETION_STATUS_KHR: 2 }),
+    });
+    getContext.mockClear();
+    const cancelled = new AbortController();
+    const pending = preparePreview(new AbortController().signal);
+    const skipped = preparePreview(cancelled.signal);
+    await advance();
+    expect(getContext).toHaveBeenCalledOnce();
+    cancelled.abort();
+    await advance();
+    expect(await skipped).toBeUndefined();
+    expect(getContext).toHaveBeenCalledOnce();
+    expect(check.mock.calls.map(call => call[1])).toEqual([2]);
+    ready = true;
+    await advance();
+    const prepared = await pending;
+    expect(prepared?.gl).toBe(gl);
+    expect(check.mock.calls.map(call => call[1])).toEqual([2, 2, 1]);
+    // A browser may support the parent drawable without implementing
+    // drawElementImage on the nested two-dimensional source.
+    Object.assign(raster, { drawElementImage: undefined });
+    const unsupported = renderGlass(host as unknown as HTMLElement, source as unknown as HTMLElement,
+      {}, report, false, 2, prepared);
+    expect(unsupported).toBeUndefined();
+    expect(gl.deleteProgram).toHaveBeenCalledWith(prepared!.program);
+    gl.deleteProgram.mockClear();
+
+    const interrupted = new AbortController();
+    const inFlight = preparePreview(interrupted.signal);
+    await advance();
+    interrupted.abort();
+    await advance();
+    expect(await inFlight).toBeUndefined();
+    expect(gl.deleteProgram).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it("batches offscreen changes but refreshes each section before scrolling into it", () => {
+    const { page, gl } = setupUnderlay();
+    const timer = vi.spyOn(window, "setTimeout");
+    gl.texElementSubImage2D.mockClear();
+    page.paint([page.source, page.sections[1], page.sections[2]]);
+    page.paint([page.source, page.sections[1]]);
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    page.container.top = -1;
+    window.dispatchEvent(new Event("scroll"));
+    page.paint();
+    expect(gl.texElementSubImage2D.mock.calls.map(call => call[4])).toEqual([page.sections[1]]);
+    // The other section warms in a later frame. A subsequent scroll
+    // through either section should reuse the uploaded pixels.
+    const warm = timer.mock.lastCall![0] as () => void;
+    warm();
+    page.paint();
+    page.container.top = -500;
+    window.dispatchEvent(new Event("scroll"));
+    page.paint();
+    expect(gl.texElementSubImage2D.mock.calls.map(call => call[4])).toEqual(page.sections.slice(1));
+    page.runtime.dispose();
+  });
+
+  it("flushes deferred artwork when a changed optical setting invalidates the ray bound", () => {
+    const { page, gl } = setupUnderlay();
+    gl.texElementSubImage2D.mockClear();
+    page.paint([page.source, page.sections[1]]);
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    page.runtime.update({ refSplay: 10 });
+    page.paint();
+    expect(gl.texElementSubImage2D.mock.calls.map(call => call[4])).toEqual(page.sections.slice(1));
+    page.runtime.dispose();
+  });
+
   it("caps decorative backing pixels while preserving CSS coordinates", () => {
     const { gl, canvas, drawableCanvas, paint, runtime } = setup({
       nested: true, decorative: true, maxPixelRatio: 1.5,
@@ -178,6 +262,73 @@ describe("stage paint lifecycle", () => {
     for (const node of sections) expect(node.removeAttribute).toHaveBeenCalledWith("drawable");
   });
 
+  it("defers filtering changed rows outside the navigation's sampling window", () => {
+    const { gl, source, sections, paint, runtime, container } = setup({ scrolling: true, sectioned: true });
+    runtime.update({ blurRadius: 12 });
+    paint([source]);
+    gl.drawArrays.mockClear();
+    gl.texElementSubImage2D.mockClear();
+    paint([source, sections[2]]);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    paint([source, sections[0]]);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    container.top = -800;
+    window.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(9);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
+  it("bounds inward rays from the top of a single aligned lens, with a conservative fallback", () => {
+    const { gl, source, shells, paint, runtime } = setup({ scrolling: true, sectioned: true });
+    shells[1].checkVisibility = () => false;
+    runtime.update({ blurRadius: 12 });
+    paint([source]);
+    // Y = 50, maximum travel ~119, plus scroll slack, AA and kernel padding.
+    expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 450, 214);
+    runtime.update({ blurRadius: 12, refDistance: -0.05 });
+    paint();
+    expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 450, 234);
+    runtime.update({ blurRadius: 12, refSplay: 25 });
+    paint();
+    expect(gl.scissor).toHaveBeenCalledTimes(2);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(12);
+    runtime.dispose();
+  });
+
+  it("moves lit panes without DOM reads and restores their current CSS offset on teardown", () => {
+    const { gl, shells, paint, runtime, canvas, host } = setup();
+    const pane = shells[1] as unknown as HTMLElement;
+    const rect = vi.spyOn(pane, "getBoundingClientRect");
+    setGlassOffsetY(pane, 0);
+    paint();
+    canvas.requestPaint.mockClear();
+    gl.uniform4fv.mockClear();
+    gl.uniform1fv.mockClear();
+    rect.mockClear();
+    shells[1].style.setProperty.mockClear();
+    for (const y of [1.125, -2.5, -2.5]) setGlassOffsetY(pane, y);
+    expect(canvas.requestPaint).toHaveBeenCalledOnce();
+    paint();
+    expect(rect).not.toHaveBeenCalled();
+    expect(gl.uniform4fv).toHaveBeenCalledOnce();
+    expect(gl.uniform4fv.mock.calls[0][1][5]).toBe(47.5);
+    expect(gl.uniform1fv).not.toHaveBeenCalled();
+    expect(shells[1].style.setProperty).not.toHaveBeenCalled();
+
+    shells[1].top = 80;
+    host.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(rect).toHaveBeenCalledOnce();
+    expect(gl.uniform4fv.mock.calls[0][1][5]).toBe(77.5);
+    runtime.dispose();
+    expect(shells[1].style.setProperty).toHaveBeenLastCalledWith("translate", "0 -2.5px");
+    setGlassOffsetY(pane, 3);
+    expect(shells[1].style.setProperty).toHaveBeenLastCalledWith("translate", "0 3px");
+  });
+
   it("reuses page uploads across the smaller default navigation blur windows", () => {
     const { gl, source, container, paint, runtime } = setup({ scrolling: true, sectioned: true });
     runtime.update({ blurRadius: 12 });
@@ -211,7 +362,7 @@ describe("stage paint lifecycle", () => {
     expect(page.host.append).toHaveBeenCalledWith(art.drawableCanvas);
     expect(gl.uniform2f).toHaveBeenCalledWith("uUnderlayRows", 0, 960);
     expect(art.raster.drawElementImage).toHaveBeenCalledWith(art.source, 0, 0, 1350, 720);
-    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(page.sections.length);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
     expect(gl.texSubImage2D).toHaveBeenCalledOnce();
     gl.drawArrays.mockClear();
     gl.scissor.mockClear();
@@ -228,6 +379,13 @@ describe("stage paint lifecycle", () => {
     expect(x).toBeLessThanOrEqual(20 * 1.5);
     expect(x + width).toBeGreaterThanOrEqual((300 + 80 + 120) * 1.5);
     expect(height).toBeLessThan(720);
+    // The outer stage scales up the changed texture, then includes its
+    // own navigation even though the moved panes are further down.
+    expect(gl.scissor).toHaveBeenCalledTimes(2);
+    const [vx, vy, vw, vh] = gl.scissor.mock.calls[1];
+    expect(vx + vw).toBeGreaterThanOrEqual((300 + 80 + 120) * 2);
+    expect(vy + vh).toBeGreaterThanOrEqual((480 - 50) * 2);
+    expect(vw * vh).toBeLessThan(1800 * 960);
     expect(gl.disable).toHaveBeenLastCalledWith(gl.SCISSOR_TEST);
 
     // Scrolling into previously invalidated rows restores the three blur
@@ -249,7 +407,7 @@ describe("stage paint lifecycle", () => {
     art.paint();
     page.paint();
     expect(gl.drawArrays).toHaveBeenCalledTimes(5);
-    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(page.sections.length);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(2);
     expect(gl.texSubImage2D).toHaveBeenCalledOnce();
     expect(art.raster.drawElementImage).toHaveBeenCalledOnce();
     page.runtime.dispose();
@@ -354,9 +512,50 @@ describe("stage paint lifecycle", () => {
     runtime.dispose();
   });
 
+  it("hands paint to WebGL after its first draw and restores only the released shells", () => {
+    const { gl, source, host, shells, paint, runtime } = setup();
+    const events: string[] = [];
+    const stop = shells.map((shell, index) => watchGlassPaint(shell as unknown as HTMLElement, () => {
+      events.push([index, shell.dataset.glassOptics ?? "css", gl.drawArrays.mock.calls.length].join("/"));
+    }));
+    expect(events).toEqual([]);
+    paint([source]);
+    expect(events).toEqual(["0/lit/1", "1/lit/1"]);
+    shells[0].checkVisibility = () => false;
+    host.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(events.slice(2)).toEqual(["0/css/2"]);
+    runtime.dispose();
+    expect(events.slice(3)).toEqual(["1/css/2"]);
+    stop.forEach(unsubscribe => unsubscribe());
+  });
+
+  it("softens the finished frame on the GPU only when requested and releases its targets on reset", () => {
+    const { gl, source, shells, paint, runtime } = setup();
+    paint([source]);
+    expect(gl.texImage2D).toHaveBeenCalledOnce();
+    runtime.update({ blurRadius: 1, shellBlur: 2 });
+    gl.drawArrays.mockClear();
+    paint();
+    // One refraction draw, two Gaussian passes, then one masked composite.
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uSoft", 1);
+    expect(gl.texImage2D).toHaveBeenCalledTimes(4);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(shells[0].style.setProperty).not.toHaveBeenCalled();
+    runtime.update({ blurRadius: 1, shellBlur: 0 });
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    expect(gl.deleteTexture).toHaveBeenCalledTimes(3);
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
   it.each(["context loss", "failed upload"])("restores the original node after %s", reason => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { gl, canvas, source, container, shells, runtime, report, paint } = setup();
+    const switched = vi.fn();
+    const stop = watchGlassPaint(shells[0] as unknown as HTMLElement, switched);
     expect(source.parentNode).toBe(canvas);
     if (reason === "failed upload") gl.getError.mockReturnValueOnce(1);
     paint([source]);
@@ -364,6 +563,8 @@ describe("stage paint lifecycle", () => {
     expect(report).toHaveBeenLastCalledWith("css");
     expect(source.parentNode).toBe(container);
     expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+    expect(switched).toHaveBeenCalledTimes(reason === "failed upload" ? 0 : 2);
+    stop();
     expect(canvas.remove).toHaveBeenCalledOnce();
     runtime.dispose();
     paint([source]);

@@ -2,6 +2,16 @@
 // See LIQUID-GLASS-STUDIO-LICENSE.txt. Radii are in framebuffer pixels.
 import { sampleWindow } from "./texture-window";
 
+type BlurCrop = { x: number; y: number; width: number; height: number };
+
+export function configureTexture(gl: WebGL2RenderingContext, texture: WebGLTexture, scrolling = false) {
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, scrolling ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+}
+
 const vertex = `#version 300 es
 out vec2 uv;
 void main() {
@@ -9,7 +19,22 @@ void main() {
   gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const fragment = `#version 300 es
+// A single finished shell is filtered in its own rectangle. Mirror paired
+// taps at the box edges, including repeated edge texels. The rounded mask
+// is applied later, when the result is composited over the sharp stage.
+const sampleShell = `
+uniform vec4 uCrop; // bottom-left and extent in source texels
+vec4 sampleWindow(sampler2D source, vec2 uv, vec2 unusedRows) {
+  if (uCrop.z > 0.0) {
+    vec2 mirrored = 1.0 - abs(mod(uv, 2.0) - 1.0);
+    vec2 p = clamp(mirrored * uCrop.zw, vec2(0.5), uCrop.zw - 0.5);
+    uv = (uCrop.xy + p) / vec2(textureSize(source, 0));
+  }
+  return textureLod(source, uv, 0.0);
+}`;
+
+function fragment(shell: boolean) {
+  return `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
@@ -19,7 +44,7 @@ uniform vec2 uKernel[5]; // texel offset, normalized weight
 uniform int uGrid;
 uniform vec2 uWindow;
 
-${sampleWindow}
+${shell ? sampleShell : sampleWindow}
 
 void main() {
   // A bilinear read covers a 2x2 source block. Average the entire footprint
@@ -42,6 +67,7 @@ void main() {
     color += (sampleWindow(uInput, uv + delta, uWindow) + sampleWindow(uInput, uv - delta, uWindow)) * uKernel[i].y;
   }
 }`;
+}
 
 // LINEAR sampling at a weighted position combines two adjacent Gaussian
 // coefficients in one fetch. Normalize the centre and both symmetric wings.
@@ -54,6 +80,7 @@ function kernel(radius: number) {
   const end = Math.ceil(radius);
   for (let i = 1; i <= end; i += 2) {
     const a = weight(i), b = i < end ? weight(i + 1) : 0;
+    if (a + b === 0) break;
     result[i + 1] = i + b / (a + b);
     result[i + 2] = a + b;
     sum += 2 * (a + b);
@@ -62,11 +89,11 @@ function kernel(radius: number) {
   return result;
 }
 
-function compile(gl: WebGL2RenderingContext) {
+function compile(gl: WebGL2RenderingContext, shell: boolean) {
   const program = gl.createProgram();
   if (!program) throw new Error("Blur program unavailable");
   try {
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment(shell)]] as const) {
       const shader = gl.createShader(type);
       if (!shader) throw new Error("Blur shader unavailable");
       try {
@@ -83,6 +110,7 @@ function compile(gl: WebGL2RenderingContext) {
     }
     return {
       program,
+      crop: shell ? gl.getUniformLocation(program, "uCrop") : null,
       grid: gl.getUniformLocation(program, "uGrid"),
       windowRows: gl.getUniformLocation(program, "uWindow"),
       underlay: gl.getUniformLocation(program, "uUnderlay"),
@@ -98,7 +126,7 @@ function compile(gl: WebGL2RenderingContext) {
 
 /** Blur only the GPU texture. The caller owns the viewport and program.
  * Keep the source UV orientation and filter premultiplied RGBA together. */
-export function createStudioBlur(gl: WebGL2RenderingContext) {
+export function createStudioBlur(gl: WebGL2RenderingContext, mode: "backdrop" | "shell" = "backdrop") {
   let pass: ReturnType<typeof compile> | undefined;
   let framebuffer: WebGLFramebuffer | null = null;
   const targets: WebGLTexture[] = [];
@@ -118,10 +146,10 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
   }
 
   function prepare(source: WebGLTexture, width: number, height: number, radius: number, dirty: boolean, head = 0, rows = height,
-    layerHeight = 0, top = 0) {
+    layerHeight = 0, top = 0, crop?: BlurCrop) {
     // Release both full-size intermediates when returning to the inline
     // preset. They can otherwise outlive the tuner for the entire page.
-    if (radius <= 1) {
+    if (radius <= (mode === "backdrop" ? 1 : 0)) {
       if (pass) dispose();
       return source;
     }
@@ -136,7 +164,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
       // grid. Keep its support within 8 texels (9 reads per axis).
       const scale = 2 ** Math.max(0, Math.ceil(Math.log2(radius / 8)));
       const nextW = Math.ceil(width / scale), nextH = Math.ceil(height / scale);
-      pass ??= compile(gl);
+      pass ??= compile(gl, mode === "shell");
       framebuffer ??= gl.createFramebuffer();
       if (!framebuffer) throw new Error("Blur framebuffer unavailable");
       gl.activeTexture(gl.TEXTURE0);
@@ -148,11 +176,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
           const target = targets[i] ?? gl.createTexture();
           if (!target) throw new Error("Blur texture unavailable");
           targets[i] = target;
-          gl.bindTexture(gl.TEXTURE_2D, target);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          configureTexture(gl, target);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
           gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
           if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError() !== gl.NO_ERROR) {
@@ -160,7 +184,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
           }
         }
       }
-      const { program, weights, step, grid, windowRows, underlay, underlayRows } = pass;
+      const { program, weights, step, grid, windowRows, underlay, underlayRows, crop: cropUniform } = pass;
       gl.useProgram(program);
       if (layerHeight) gl.uniform1i(underlay, 2);
       gl.viewport(0, 0, w, h);
@@ -175,8 +199,14 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
       if (radius !== lastRadius) gl.uniform2fv(weights, kernel(radius / scale));
       const draw = (input: WebGLTexture, output: WebGLTexture, x: number, y: number) => {
         // Extract the page window on the first pass. Intermediates are linear.
-        gl.uniform2f(windowRows, input === source ? head : 0, input === source ? height : h);
-        gl.uniform2f(underlayRows, top, input === source ? layerHeight : 0);
+        if (cropUniform) {
+          if (!crop) gl.uniform4f(cropUniform, 0, 0, 0, 0);
+          else if (input === source) gl.uniform4f(cropUniform, crop.x, crop.y, crop.width, crop.height);
+          else gl.uniform4f(cropUniform, 0, 0, w, h);
+        } else {
+          gl.uniform2f(windowRows, input === source ? head : 0, input === source ? height : h);
+          gl.uniform2f(underlayRows, top, input === source ? layerHeight : 0);
+        }
         gl.bindTexture(gl.TEXTURE_2D, input);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, output, 0);
         gl.uniform2f(step, x, y);
@@ -214,5 +244,11 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
     lastRows = Math.min(lastRows, Math.floor(row - lastRadius - 4 * lastHeight / h - 2));
   }
 
-  return { prepare, dispose, invalidateFrom };
+  function prepareShell(source: WebGLTexture, width: number, height: number, radius: number, crop?: BlurCrop) {
+    const w = crop ? Math.round(crop.width) : width;
+    const h = crop ? Math.round(crop.height) : height;
+    return prepare(source, w, h, radius, true, 0, h, 0, 0, crop);
+  }
+
+  return { prepare, prepareShell, dispose, invalidateFrom };
 }

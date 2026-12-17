@@ -36,6 +36,7 @@ export function preloadVercelImage(
   sizes = "(max-width: 640px) 90vw, 480px",
 ) {
   const img = new Image();
+  img.fetchPriority = "low";
   const srcSet = vercelImageSrcSet(src);
   img.sizes = sizes;
   if (srcSet) img.srcset = srcSet;

@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { createGlassBounds } from "./glass-bounds";
+import { createShellBlur } from "./shell-blur";
 import { createStudioBlur } from "./studio-blur";
 
 function harness() {
@@ -14,7 +16,8 @@ function harness() {
     bindFramebuffer: vi.fn(), framebufferTexture2D: vi.fn(), checkFramebufferStatus: vi.fn(() => 4),
     bindTexture: vi.fn(), activeTexture: vi.fn(), texParameteri: vi.fn(), texImage2D: vi.fn(),
     useProgram: vi.fn(), viewport: vi.fn(), getError: vi.fn(() => 0),
-    uniform1i: vi.fn(), uniform2f: vi.fn(), uniform2fv: vi.fn(), drawArrays: vi.fn(),
+    uniform1i: vi.fn(), uniform2f: vi.fn(), uniform4f: vi.fn(), uniform2fv: vi.fn(), drawArrays: vi.fn(),
+    uniform1fv: vi.fn(), uniform4fv: vi.fn(), uniformMatrix3fv: vi.fn(),
     deleteShader: vi.fn(), deleteProgram: vi.fn(), deleteTexture: vi.fn(), deleteFramebuffer: vi.fn(),
   };
   return { gl, source, ...createStudioBlur(gl as unknown as WebGL2RenderingContext) };
@@ -26,6 +29,47 @@ it("keeps radii zero and one inline without allocating GPU resources", () => {
   expect(gl.createProgram).not.toHaveBeenCalled();
   expect(gl.createTexture).not.toHaveBeenCalled();
   expect(gl.drawArrays).not.toHaveBeenCalled();
+});
+
+it("filters only a single aligned shell, mapping the bottom-left crop through both Gaussian passes", () => {
+  const { gl, source } = harness();
+  const shell = createShellBlur(gl as unknown as WebGL2RenderingContext, {} as WebGLProgram);
+  const bounds = createGlassBounds();
+  bounds.count = 1;
+  bounds.rects.set([60, 100, 220, 140]);
+  const stage = { width: 780, height: 500 } as DOMRectReadOnly;
+  shell.begin(1560, 1000, source);
+  shell.finish(bounds, stage, 1, null);
+  expect(gl.viewport.mock.calls).toEqual([[0, 0, 440, 280], [0, 0, 1560, 1000]]);
+  expect(gl.uniform4f.mock.calls).toEqual([
+    ["uCrop", 120, 520, 440, 280],
+    ["uCrop", 0, 0, 440, 280],
+  ]);
+  expect(gl.uniform1i).toHaveBeenCalledWith("uLocal", 1);
+
+  // Drag lighting doesn't introduce a second blur. A wide kernel still
+  // decimates only the shell and keeps the original crop for its first read.
+  bounds.count = 2;
+  bounds.dragIndex = 1;
+  gl.uniform4f.mockClear();
+  shell.finish(bounds, stage, 2, null);
+  expect(gl.uniform4f.mock.calls).toEqual([
+    ["uCrop", 120, 520, 440, 280],
+    ["uCrop", 0, 0, 220, 140],
+    ["uCrop", 0, 0, 220, 140],
+  ]);
+
+  // A second lens or tilt returns to a shared screen-space blur.
+  bounds.dragIndex = -1;
+  shell.finish(bounds, stage, 2, null);
+  expect(gl.viewport).toHaveBeenCalledWith(0, 0, 780, 500);
+  expect(gl.uniform4f).toHaveBeenLastCalledWith("uCrop", 0, 0, 0, 0);
+  expect(gl.uniform1i).toHaveBeenCalledWith("uLocal", 0);
+  bounds.count = 1;
+  bounds.faceSizes.set([100, 60]);
+  shell.finish(bounds, stage, 1, null);
+  expect(gl.uniform4f).toHaveBeenLastCalledWith("uCrop", 0, 0, 0, 0);
+  shell.dispose();
 });
 
 it("shares one cached backdrop across changes to lens geometry and lighting", () => {

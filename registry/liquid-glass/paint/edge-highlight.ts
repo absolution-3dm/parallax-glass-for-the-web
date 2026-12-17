@@ -35,14 +35,24 @@ export function edgeLightStrength(nx: number, ny: number, degrees: number = edge
   return arc * (farSide ? edgeHighlightRecipe.opposite : 1);
 }
 
-function ribbon(points: RimPoint[], thickness: number, strength = edgeLightStrength) {
+function ribbons(
+  points: RimPoint[],
+  maxWidth: number,
+  scales: number[],
+  strength: (nx: number, ny: number) => number,
+) {
   // Move the outer edge a fraction inward to avoid a bright AA silhouette.
   const outerInset = 0.15;
   const point = (p: RimPoint, distance: number) =>
     `${(p.x - p.nx * distance).toFixed(3)},${(p.y - p.ny * distance).toFixed(3)}`;
-  const outside = points.map(p => point(p, outerInset));
-  const inside = points.map(p => point(p, outerInset + thickness * strength(p.nx, p.ny)));
-  return `M${outside.join(" L")} L${inside.reverse().join(" L")} Z`;
+  // Every band on this contour shares its outer path and light direction.
+  const outside = `M${points.map(p => point(p, outerInset)).join(" L")} L`;
+  const strengths = points.map(p => strength(p.nx, p.ny));
+  return scales.map(scale => {
+    const thickness = maxWidth * scale;
+    const inside = points.map((p, i) => point(p, outerInset + thickness * strengths[i]));
+    return `${outside}${inside.reverse().join(" L")} Z`;
+  });
 }
 
 function rimContours(width: number, height: number, radius: number) {
@@ -74,9 +84,10 @@ export function buildEdgeHighlightPaths(width: number, height: number, radius: n
   // Nested bands approximate the old inward falloff without a filter pass.
   const maxWidth = Math.min(edgeHighlightRecipe.width, width / 4, height / 4);
   const bands = [1, 0.65, 0.3];
+  const strength = (nx: number, ny: number) => edgeLightStrength(nx, ny, degrees);
   return {
-    top: bands.map(scale => ribbon(top, maxWidth * scale, (nx, ny) => edgeLightStrength(nx, ny, degrees))),
-    bottom: bands.map(scale => ribbon(bottom, maxWidth * scale, (nx, ny) => edgeLightStrength(nx, ny, degrees))),
+    top: ribbons(top, maxWidth, bands, strength),
+    bottom: ribbons(bottom, maxWidth, bands, strength),
   };
 }
 
@@ -105,5 +116,5 @@ export function buildInnerShadePaths(width: number, height: number, radius: numb
   const shadeDepth = Math.min(innerLightRecipe.shadeDepth, limit);
   const shade = (nx: number, ny: number) => innerLightStrength(nx, ny, "far", degrees) / edgeHighlightRecipe.opposite;
   const bands = innerBandOpacities.map((_, index) => 1 - index / innerBandOpacities.length);
-  return bands.map(scale => ribbon(points, shadeDepth * scale, shade));
+  return ribbons(points, shadeDepth, bands, shade);
 }

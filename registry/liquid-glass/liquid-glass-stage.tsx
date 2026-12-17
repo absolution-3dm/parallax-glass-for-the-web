@@ -4,7 +4,7 @@ import {
   useLayoutEffect, useRef, type CSSProperties, type ReactNode,
 } from "react";
 import { supportsGlassStage } from "./browser-support";
-import { observeNearViewport } from "./viewport-visibility";
+import { isElementNearViewport, observeNearViewport } from "./viewport-visibility";
 import type { StudioSettings } from "./studio/studio-settings";
 import type { GlassRenderer } from "./studio/render-glass";
 
@@ -53,24 +53,41 @@ export function LiquidGlassStage({
     report("css");
     if (renderer === "css" || !supportsGlassStage()) return;
 
-    let cancelled = false;
+    const lifetime = new AbortController();
+    const nested = decorativeBackdrop && !viewport && !!stage.parentElement?.closest("[data-glass-viewport]");
+    const underlay = nested && stage.parentElement?.hasAttribute("data-glass-underlay");
+    const preview = nested && !underlay;
     let started = false;
-    const stop = observeNearViewport(stage, near => {
+    const probe = () => start(isElementNearViewport(stage, 1.5 * window.innerHeight));
+    const start = (near: boolean) => {
       if (!near || started) return;
       started = true;
+      window.removeEventListener("scroll", probe);
+      window.removeEventListener("resize", probe);
       rendererModule ??= import("./studio/render-glass");
-      void rendererModule.then(async ({ renderGlass }) => {
+      void rendererModule.then(async ({ renderGlass, preparePreview }) => {
         // A viewport and its decorative first section can become visible
         // together. Let the viewport register its WebGL context first.
-        if (decorativeBackdrop && stage.parentElement?.hasAttribute("data-glass-underlay")) await Promise.resolve();
-        if (!cancelled) runtime.current = renderGlass(stage, drawable, current.current.settings, report, viewport, maxPixelRatio);
+        if (underlay) await Promise.resolve();
+        const prepared = preview ? await preparePreview(lifetime.signal) : undefined;
+        if (lifetime.signal.aborted) return prepared?.discard();
+        if (preview && !prepared) return;
+        runtime.current = renderGlass(stage, drawable, current.current.settings, report, viewport, maxPixelRatio, prepared);
       }).catch(error => {
-        if (!cancelled) console.warn("Using CSS glass", error);
+        if (!lifetime.signal.aborted) console.warn("Using CSS glass", error);
       });
-    });
+    };
+    // The enclosing drawable clips intersections to the visible canvas,
+    // even with a root margin. Check only until this preview has started.
+    if (preview) probe();
+    if (preview && !started) {
+      window.addEventListener("scroll", probe, { passive: true, signal: lifetime.signal });
+      window.addEventListener("resize", probe, { signal: lifetime.signal });
+    }
+    const stop = started ? undefined : observeNearViewport(stage, start);
     return () => {
-      cancelled = true;
-      stop();
+      lifetime.abort();
+      stop?.();
       runtime.current?.dispose();
       runtime.current = undefined;
     };

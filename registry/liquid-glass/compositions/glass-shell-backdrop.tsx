@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { GlassPaint } from "../paint/glass-paint";
+import { CssGlassPaint, useCssGlass } from "../paint/glass-paint";
 import { bindGlassPointer, glassBackdropFilter, glassSurfaceCssVars } from "../surface";
 import { resolveGlassMaterial, type GlassMaterialInput, type GlassMaterialMode } from "../materials/materials";
 import { useMorphMenuOptional } from "./morph-menu";
@@ -21,13 +21,14 @@ export function GlassShellBackdrop({
 }: GlassShellBackdropProps) {
   const shellRef = useMorphMenuOptional()?.shellRef;
   const paint = useRef<HTMLDivElement>(null);
+  const css = useCssGlass(paint, true);
   const { blur, tint, fill } = resolveGlassMaterial(material, materialMode);
 
   useLayoutEffect(() => {
     // The parent's React ref may not be attached yet on the initial layout pass.
     const shell = shellRef?.current ?? paint.current?.parentElement;
     if (!shell) return;
-    const filter = glassBackdropFilter(blur);
+    const filter = css ? glassBackdropFilter(blur) : "none";
     const vars = {
       ...glassSurfaceCssVars({ blur, tint, fill }),
       "backdrop-filter": filter,
@@ -39,23 +40,23 @@ export function GlassShellBackdrop({
     shell.classList.add("glass-shell");
     shell.dataset.glassMode = materialMode;
     for (const [key, value] of Object.entries(vars)) shell.style.setProperty(key, value);
-    const unbind = bindGlassPointer(shell);
+    const unbind = css ? bindGlassPointer(shell) : undefined;
     return () => {
-      unbind();
+      unbind?.();
       if (!hadClass) shell.classList.remove("glass-shell");
       if (previousMode === undefined) delete shell.dataset.glassMode;
       else shell.dataset.glassMode = previousMode;
       for (const [key, value] of previous) shell.style.setProperty(key, value);
     };
-  }, [shellRef, blur, tint, fill, materialMode]);
+  }, [css, shellRef, blur, tint, fill, materialMode]);
 
   return (
     <div ref={paint} aria-hidden style={{
       position: "absolute", inset: 0, pointerEvents: "none",
       borderRadius: shellRef ? "inherit" : borderRadius ?? "inherit",
     }}>
-      <div className="glass-surface__lens"><GlassPaint /></div>
-      <div className="glass-pointer-highlight" />
+      {css && <div className="glass-surface__lens"><CssGlassPaint /></div>}
+      {css && <div className="glass-pointer-highlight" />}
     </div>
   );
 }

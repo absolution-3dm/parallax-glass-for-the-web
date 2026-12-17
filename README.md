@@ -112,8 +112,11 @@ colors to suit the chosen material.
 | Standalone `LiquidGlass` | CSS blur, saturation, theme fills, directional edges and pointer light |
 
 The stage starts with CSS and checks the native drawable APIs at runtime.
-It loads the WebGL renderer as it approaches the viewport. If the stage
-loses its WebGL context, it returns to CSS. Set `renderer="css"` on the
+It loads the WebGL renderer as it approaches the viewport. After a successful
+draw each active shell unmounts its CSS paint, SVG masks and pointer light.
+The WebGL shader applies the base color, luminosity fill, tint, reflections
+and lighting. A draggable capsule can still cast its CSS press shadow.
+If the stage loses its WebGL context, it returns to CSS. Set `renderer="css"` on the
 stage for a direct comparison. Inspect `data-glass-renderer` on the stage
 or use `onRendererChange` to read the active mode in a client component.
 
@@ -157,7 +160,8 @@ The stage merges partial settings with [the site defaults](registry/liquid-glass
 | `blurRadius`, `shellBlur` | 12, 0 | GPU blur radius in backing pixels and optional final shell blur in CSS pixels |
 | `themeFill`, `saturation` | 100%, 110% | Theme paint strength and saturation before the fill |
 
-The WebGL renderer uses `shellBlur` in place of the CSS material blur.
+Both WebGL blurs run on the GPU. A positive `shellBlur` softens the finished
+glass inside its outline. Zero skips that step and its temporary textures.
 Pass percentages as numbers, such as `reflectionStrength: 50` for 50%.
 The [customizer](https://parallax-glass.vercel.app/customize) generates
 React JSX from the preview. Choose **Site defaults** to restore the tuned

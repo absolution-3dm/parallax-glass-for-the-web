@@ -56,7 +56,10 @@ export function GlassLightingPaint() {
       rim.setAttribute("viewBox", viewBox);
       paths.forEach((d, index) => rimPaths[index].setAttribute("d", d));
     };
-    let width = paint.clientWidth, height = paint.clientHeight;
+    // ResizeObserver delivers the first fractional size before paint. Reading
+    // rounded client dimensions here would force layout between shells and
+    // build the same masks twice. Hidden WebGL paint needs no paths.
+    let width = 0, height = 0;
     const refresh = () => update(width, height);
     refreshRef.current = refresh;
     const observer = new ResizeObserver(entries => {

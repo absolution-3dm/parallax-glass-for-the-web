@@ -14,9 +14,36 @@ void main() {
 }
 `;
 
+// The optional final blur clips to the same projected faces as refraction.
+export const lensGeometry = `
+uniform vec4 uShells[8];
+uniform vec2 uFaceSizes[8]; // local half extents, zero for screen-aligned lenses
+uniform mat3 uInverses[8];
+uniform float uRadii[8];
+uniform int uCount;
+
+float boxDepth(vec2 box, float radius) {
+  return radius - length(max(box + radius, 0.0)) - min(max(box.x, box.y) + radius, 0.0);
+}
+
+// Keep the inexpensive screen-space rectangle for rejection and pointer
+// tracking. Only points near a projected face need a perspective divide.
+vec2 facePoint(int i, vec2 point, out vec2 halfSize) {
+  vec2 offset = point - uShells[i].xy;
+  halfSize = uFaceSizes[i];
+  if (halfSize.x == 0.0) {
+    halfSize = uShells[i].zw * 0.5;
+    return offset - halfSize;
+  }
+  vec3 local = uInverses[i] * vec3(offset, 1.0);
+  return local.xy / local.z;
+}
+`;
+
 // A single draw computes both axes, dispersion, reflections and lighting
 // for every active lens. The prefiltered backdrop is shared by all of them.
-export const fragmentShader = `#version 300 es
+export function fragmentShader(scrolling: boolean) {
+  return `#version 300 es
 precision highp float;
 
 uniform sampler2D uPage;
@@ -42,11 +69,7 @@ uniform float u_saturation;
 uniform float u_selectionStrength;
 uniform vec2 uViewport;
 uniform vec4 uSource; // top and height in CSS px, first physical row and logical row count
-uniform vec4 uShells[8];
-uniform vec2 uFaceSizes[8]; // local half extents, zero for screen-aligned lenses
-uniform mat3 uInverses[8];
-uniform float uRadii[8];
-uniform int uCount;
+${lensGeometry}
 uniform float uStrengths[8];
 uniform float uGlow[8];
 uniform float uReflectionWidths[8];
@@ -69,10 +92,11 @@ vec2 pageUV(vec2 p) {
 }
 
 ${studioOptics}
-${sampleWindow}
+${scrolling ? sampleWindow : ""}
 
 vec4 rawPage(vec2 uv) {
-  return sampleWindow(uPage, uv, uSource.zw);
+  // Bounded stages already use the full, edge-clamped texture.
+  return ${scrolling ? "sampleWindow(uPage, uv, uSource.zw)" : "textureLod(uPage, uv, 0.0)"};
 }
 
 vec4 samplePage(vec2 p, float blur) {
@@ -257,15 +281,9 @@ vec4 contactLight(vec4 pixel, float coverage) {
                + max(0.0, uContact.z - hover) * exp2(-d2 / (radius * radius));
   energy *= coverage;
 
-  // Compress highlights in linear light. Over near-white surfaces a
-  // softer penumbra gives the centre contrast without clipping to white.
-  vec3 base = toLinear(pixel.rgb / pixel.a);
-  float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
-  float focus = exp2(-d2 / (16.0 * 16.0));
-  float scatter = energy * (0.046 + 0.036 * focus + 0.30 * luma);
-  base *= 1.0 - 0.14 * luma * energy * (1.0 - focus);
-  vec3 result = 1.0 - (1.0 - base) * exp(-scatter);
-  return vec4(toSRGB(result) * pixel.a, pixel.a);
+  // Plus lighter in premultiplied sRGB, preserving the surface alpha.
+  vec3 lit = pixel.rgb + vec3(0.16 * energy * pixel.a);
+  return vec4(min(lit, vec3(pixel.a)), pixel.a);
 }
 
 float selectionCoverage(vec2 point, float pixel) {
@@ -274,23 +292,6 @@ float selectionCoverage(vec2 point, float pixel) {
   float radius = min(halfSize.x, halfSize.y);
   float depth = radius - length(max(p - halfSize + radius, 0.0));
   return clamp(0.5 + depth / pixel, 0.0, 1.0);
-}
-
-float boxDepth(vec2 box, float radius) {
-  return radius - length(max(box + radius, 0.0)) - min(max(box.x, box.y) + radius, 0.0);
-}
-
-// Keep the inexpensive screen-space rectangle for rejection and pointer
-// tracking. Only points near a projected face need a perspective divide.
-vec2 facePoint(int i, vec2 point, out vec2 halfSize) {
-  vec2 offset = point - uShells[i].xy;
-  halfSize = uFaceSizes[i];
-  if (halfSize.x == 0.0) {
-    halfSize = uShells[i].zw * 0.5;
-    return offset - halfSize;
-  }
-  vec3 local = uInverses[i] * vec3(offset, 1.0);
-  return local.xy / local.z;
 }
 
 struct Hit {
@@ -374,6 +375,16 @@ vec4 paintMaterial(int i, vec4 through) {
   return through;
 }
 
+vec4 paintHit(int i, Hit hit, vec4 through, float pixel) {
+  vec4 painted = paintMaterial(i, through);
+  vec4 lit = lightSurface(painted, hit.surface, through, hit.point, i);
+  if (i == uNavigation && uSelectionFill.y > 0.0) {
+    float alpha = uSelectionFill.y * u_selectionStrength * selectionCoverage(hit.point, pixel);
+    lit = mix(lit, vec4(vec3(uSelectionFill.x), 1.0), alpha);
+  }
+  return lit;
+}
+
 vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
   Hit hits[8];
   int mask = 0;
@@ -382,6 +393,25 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
   float blueScale = 1.0 - (N_B - 1.0) * u_refDispersion;
   float blur = 1.0;
   bool split = false;
+
+  // A stage with one refractive lens has no lower outlines to trace.
+  // The pressed chip contributes light separately in main(). Check the
+  // entire stage, since even a lone pixel hit can bend into a rear pane.
+  if (uCount == 1 || (uCount == 2 && uDrag == 1)) {
+    if ((candidates & 1) == 0) return background;
+    Intersection h = intersectLayer(0, point, pixel);
+    if (h.weight <= 0.0) return background;
+    q += h.ray;
+    red = u_refDispersion > 0.0 ? point + h.ray * redScale : q;
+    blue = u_refDispersion > 0.0 ? point + h.ray * blueScale : q;
+    vec4 scene = transmitted(q, red, blue, h.blur);
+    vec4 lit = paintHit(0, Hit(point, h.surface, h.weight), scene, pixel);
+    vec4 shaded = mix(background, lit, h.weight);
+    if ((uContactMask & 1) != 0 && shaded.a > 0.0) {
+      shaded = contactLight(shaded, h.weight * smoothstep(1.0, 5.0, h.surface.depth));
+    }
+    return shaded;
+  }
 
   // Follow the ray from front to back. After a bend, a deeper lens can
   // be hit (or missed) even when the original screen point says otherwise.
@@ -418,12 +448,7 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
   for (int i = 0; i < uCount; ++i) {
     if ((mask & (1 << i)) == 0) continue;
     Hit hit = hits[i];
-    vec4 painted = paintMaterial(i, through);
-    vec4 lit = lightSurface(painted, hit.surface, through, hit.point, i);
-    if (i == uNavigation && uSelectionFill.y > 0.0) {
-      float alpha = uSelectionFill.y * u_selectionStrength * selectionCoverage(hit.point, pixel);
-      lit = mix(lit, vec4(vec3(uSelectionFill.x), 1.0), alpha);
-    }
+    vec4 lit = paintHit(i, hit, through, pixel);
     coverage = max(coverage, hit.weight);
     through = mix(through, lit, hit.weight / coverage);
     if (uContactMask != 0) {
@@ -515,3 +540,4 @@ void main() {
   color = sum / float(count);
 }
 `;
+}

@@ -111,12 +111,6 @@ vec3 XYZ_TO_LAB(vec3 xyz) {
 vec3 SRGB_TO_LAB(vec3 srgb) {
   return XYZ_TO_LAB(SRGB_TO_XYZ(srgb));
 }
-vec3 LAB_TO_LCH(vec3 Lab) {
-  return vec3(Lab.x, sqrt(dot(Lab.yz, Lab.yz)), (dot(Lab.yz, Lab.yz) > 0.0 ? atan(Lab.z, Lab.y) : 0.0) * 57.2957795131);
-}
-vec3 SRGB_TO_LCH(vec3 srgb) {
-  return LAB_TO_LCH(SRGB_TO_LAB(srgb));
-}
 vec3 XYZ_TO_RGB(vec3 xyz) {
   return WHITE == D65_WHITE
     ? xyz * XYZ_TO_RGB_M
@@ -139,17 +133,13 @@ vec3 LAB_TO_XYZ(vec3 Lab) {
 vec3 LAB_TO_SRGB(vec3 lab) {
   return XYZ_TO_SRGB(LAB_TO_XYZ(lab));
 }
-vec3 LCH_TO_LAB(vec3 LCh) {
-  return vec3(LCh.x, LCh.y * cos(LCh.z * 0.01745329251), LCh.y * sin(LCh.z * 0.01745329251));
-}
-vec3 LCH_TO_SRGB(vec3 lch) {
-  return LAB_TO_SRGB(LCH_TO_LAB(lch));
-}
 
 float studioFalloff(float depth, float extent, float hardness) {
   if (extent <= 0.0) return 0.0;
-  float base = 1.0 - depth / 1500.0 * pow(500.0 / extent, 2.0) + hardness;
-  return pow(max(0.0, base), 5.0);
+  float scale = 500.0 / extent;
+  float base = max(0.0, 1.0 - depth / 1500.0 * (scale * scale) + hardness);
+  float squared = base * base;
+  return squared * squared * base;
 }
 
 // Normal uses Studio's y-up coordinates. Pass a zero normal on the flat
@@ -168,19 +158,18 @@ vec4 studioMaterial(vec4 blurredPixel, vec2 normal, float depth, vec4 u_tint) {
   );
 
   float glareGeoFactor = clamp(studioFalloff(depth, u_glareRange, u_glareHardness), 0.0, 1.0);
-  if (fresnelFactor == 0.0 && glareGeoFactor == 0.0) return outColor;
-
-  vec3 fresnelTintLCH = SRGB_TO_LCH(
-    mix(vec3(1.0), vec3(u_tint.r, u_tint.g, u_tint.b), u_tint.a * 0.5)
-  );
-  fresnelTintLCH.x += 20.0 * fresnelFactor * u_refFresnelFactor;
-  fresnelTintLCH.x = clamp(fresnelTintLCH.x, 0.0, 100.0);
-
-  outColor = mix(
-    outColor,
-    vec4(LCH_TO_SRGB(fresnelTintLCH), 1.0),
-    fresnelFactor * u_refFresnelFactor * 0.7 * length(normal)
-  );
+  float fresnel = fresnelFactor * u_refFresnelFactor;
+  if (fresnel != 0.0) {
+    // Only L changes. Untinted white is already at the L=100 ceiling.
+    vec3 tint = mix(vec3(1.0), u_tint.rgb, u_tint.a * 0.5);
+    if (fresnel < 0.0 || any(notEqual(tint, vec3(1.0)))) {
+      vec3 lab = SRGB_TO_LAB(tint);
+      lab.x = clamp(lab.x + 20.0 * fresnel, 0.0, 100.0);
+      tint = LAB_TO_SRGB(lab);
+    }
+    outColor = mix(outColor, vec4(tint, 1.0), fresnel * 0.7 * length(normal));
+  }
+  if (glareGeoFactor == 0.0) return outColor;
 
   // Studio's directional term is the squared projection onto the light.
   // Its sign before squaring selects the opposite light. This avoids
@@ -191,18 +180,14 @@ vec4 studioMaterial(vec4 blurredPixel, vec2 normal, float depth, vec4 u_tint) {
   float glareAngleFactor = facing * facing * 1.2 * side * u_glareFactor;
   glareAngleFactor = clamp(pow(glareAngleFactor, 0.1 + u_glareConvergence * 2.0), 0.0, 1.0);
 
-  vec3 glareTintLCH = SRGB_TO_LCH(
-    mix(blurredPixel.rgb, vec3(u_tint.r, u_tint.g, u_tint.b), u_tint.a * 0.5)
-  );
-  glareTintLCH.x += 150.0 * glareAngleFactor * glareGeoFactor;
-  glareTintLCH.y += 30.0 * glareAngleFactor * glareGeoFactor;
-  glareTintLCH.x = clamp(glareTintLCH.x, 0.0, 120.0);
-
-  outColor = mix(
-    outColor,
-    vec4(LCH_TO_SRGB(glareTintLCH), 1.0),
-    glareAngleFactor * glareGeoFactor * length(normal)
-  );
-  return outColor;
+  float glare = glareAngleFactor * glareGeoFactor;
+  if (glare == 0.0) return outColor;
+  // Increasing LCh chroma at fixed hue is a radial move in Lab's ab
+  // plane. Preserve the original hue of zero for an achromatic sample.
+  vec3 lab = SRGB_TO_LAB(mix(blurredPixel.rgb, u_tint.rgb, u_tint.a * 0.5));
+  vec2 direction = dot(lab.yz, lab.yz) > 0.0 ? normalize(lab.yz) : vec2(1.0, 0.0);
+  lab.x = clamp(lab.x + 150.0 * glare, 0.0, 120.0);
+  lab.yz += 30.0 * glare * direction;
+  return mix(outColor, vec4(LAB_TO_SRGB(lab), 1.0), glare * length(normal));
 }
 `;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   cancelFrame,
   frame,
@@ -13,6 +13,7 @@ import {
 } from "motion/react";
 import { observeNearViewport } from "../../registry/liquid-glass/viewport-visibility";
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
+import { setGlassOffsetY } from "../../registry/liquid-glass/surface";
 
 const heroStackMaterial = { preset: "navigation" as const, blur: 6, tint: 0.15 };
 
@@ -135,8 +136,17 @@ function HeroStackPanel({
     return rest.y + wave - Number(p) * pullDistance;
   });
 
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const shell = panel.current?.querySelector<HTMLElement>(".hero-orbit__capsule-glass");
+    if (!shell) return;
+    setGlassOffsetY(shell, y.get());
+    return y.on("change", next => setGlassOffsetY(shell, next));
+  }, [y]);
+
   return (
     <motion.div
+      ref={panel}
       className="hero-orbit__capsule"
       style={{
         width: width * rest.scale,
@@ -145,8 +155,8 @@ function HeroStackPanel({
         top: (1 - rest.scale) * height / 2,
         zIndex,
         x: rest.x,
-        // Either CSS or the shader applies the lift, never both.
-        "--glass-offset-y": y,
+        // Initial position for server rendering, before the listener binds.
+        "--glass-offset-y": rest.y + Math.sin(floatPhase) * HERO_FLOAT_AMPLITUDE_PX,
       } as MotionStyle}
     >
       <LiquidGlass
@@ -180,8 +190,12 @@ export function HeroFloatStage() {
     let visible = false;
     let scrollTimer = 0;
     let next = 0;
-    function tick({ timestamp }: { timestamp: number }) {
-      if (timestamp + 0.5 < next) return;
+    // Motion timestamps include time spent in earlier callbacks. Schedule
+    // against the display clock so that work cannot shift every other tick.
+    const displayTime = () => Number(document.timeline.currentTime ?? performance.now());
+    function tick() {
+      const timestamp = displayTime();
+      if (timestamp + 1 < next) return;
       floatClock.set(floatClock.get() + HERO_FRAME_MS / 1000);
       // Keep a stable cadence on high-refresh displays without catching up
       // missed frames after a stall.
@@ -196,7 +210,7 @@ export function HeroFloatStage() {
         pullPointerX.set(null);
         if (reduced.matches) floatClock.set(0);
       } else {
-        next = performance.now() + HERO_FRAME_MS;
+        next = displayTime() + HERO_FRAME_MS;
         frame.update(tick, true);
       }
     }

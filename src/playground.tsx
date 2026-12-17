@@ -6,7 +6,7 @@ import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
 import { HeroActions } from "./playground/hero-actions";
 import { HeroFloatStage } from "./playground/hero-float-stage";
 import { ComponentsShowcase, InstallationShowcase } from "./playground/installation-showcase";
-import { MaterialAttributesCarousel } from "./playground/material-attributes-carousel";
+import { MaterialAttributesGrid } from "./playground/material-attributes-grid";
 import { Appear, AppearItem, PageShell } from "./playground/page-motion";
 import { SiteNavigation } from "./playground/site-navigation";
 import { HomeSeoContent, SiteFooter } from "./seo-pages";
@@ -94,7 +94,7 @@ function HomeContent() {
         </LiquidGlassStage>
       </section>
 
-      <div className="home-region"><MaterialAttributesCarousel /></div>
+      <div className="home-region"><MaterialAttributesGrid /></div>
       <div className="home-region"><ComponentsShowcase /></div>
       <div className="home-region"><InstallationShowcase /></div>
       <div className="home-region">

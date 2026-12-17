@@ -45,7 +45,7 @@ export function blurWindow(source: TextureWindow, previous: TextureWindow | unde
  * scrolling either way, including at fractional device pixel ratios. */
 export function textureWindow(
   previous: TextureWindow | undefined, y: number, visible: number, capacity: number,
-  pageRows: number, fillWindow: boolean,
+  pageRows: number, fillWindow: boolean, sectionStart = 0,
 ) {
   const spare = capacity - visible;
   if (!spare) {
@@ -68,7 +68,8 @@ export function textureWindow(
   }
 
   const before = rowsBefore(previous, first, spare);
-  const top = Math.max(0, end - capacity, Math.min(pageRows - capacity, first - before));
+  const requested = Math.max(first - before, Math.min(first, sectionStart));
+  const top = Math.max(0, end - capacity, Math.min(pageRows - capacity, requested));
   const bottom = top + capacity;
   if (!previous || top >= previous.top + previous.rows || bottom <= previous.top) {
     return { window: { top, rows: capacity, head: 0 }, bands: textureBands(0, capacity) };

@@ -50,7 +50,9 @@ The [texture window](../registry/liquid-glass/studio/texture-window.ts)
 keeps overlapping rows in the same GPU texture as you scroll. Within the
 cache, a scroll changes only the sampling coordinates. At the boundary,
 the renderer uploads the newly exposed strips and wraps at the end of the
-texture. It aligns samples to backing pixels to keep text sharp.
+texture. When scrolling back up, a nearby section boundary can split
+prefetch across two frames so the hero and grid need separate uploads.
+Samples align to backing pixels to keep text sharp.
 
 For a page like the [playground](../src/playground.tsx), place
 `data-glass-regions=""` on the sole backdrop root. Its direct children
@@ -73,6 +75,12 @@ artwork to a separate source canvas beside the viewport canvas to avoid
 nesting native drawables in Chromium. The inner stage's WebGL output stays
 in place. Nested stages with interactive backdrops keep their CSS material.
 
+A nested decorative preview can start up to 1.5 viewport heights ahead.
+The renderer starts one such context per frame and polls for parallel
+shader completion when available. A viewport with an animated underlay
+can fill its offscreen cache one section at a time after the scene settles.
+Scroll or a longer sampling range releases any rows needed for that frame.
+
 For an animated first section, the playground uses `data-glass-underlay=""`
 on that section. Use this only when a single `decorativeBackdrop` stage
 fills the section edge to edge. The artwork must be opaque and the section
@@ -86,6 +94,24 @@ including on the first Gaussian pass. Moving a pane redraws its old and new
 bounds, shadows and any panes in front that could refract it. Rows above
 the change stay blurred until scrolling or a longer ray needs more rows.
 Losing the shared context restores both original backdrops and CSS paints.
+
+Only the viewport with this animated underlay retains its drawing buffer.
+For an underlay-only update, the parent maps the changed rectangle through
+the two backing resolutions and includes a margin for bilinear sampling.
+It also redraws all viewport lenses since they can see the change through
+reflections or refraction. Scrolling, resizing, changed foreground geometry
+and new page uploads still redraw the full viewport.
+
+The homepage's five decorative panes send their vertical offsets directly
+to the renderer while lit. Each update uses the original measured top and
+the new offset, leaving the DOM and all material uniforms alone. Changes to
+layout or style still trigger a full measurement. When a pane returns to
+CSS it resumes at its current offset. The CSS path sets `translate`
+directly on the shell to avoid invalidating inherited styles throughout
+the SVG paint tree. The idle wave advances one fixed step at 30 Hz and
+never catches up after a stall. A 5 px amplitude over
+5.6 seconds limits a step to 0.187 CSS px. Hover springs and drag feedback
+continue at display cadence.
 
 ## One WebGL draw for all active lenses
 
@@ -118,6 +144,11 @@ follow their own paths through the remaining lenses.
 The shader reads the backdrop at the final coordinates and applies each
 surface’s tint, reflections and highlights from back to front. This lets
 a rear rim show through a flat front face and bend at its bevel.
+
+When the entire stage contains just one refractive lens, the shader can skip
+the stack and use the same intersection, transmission and lighting directly.
+It makes this decision for the whole stage because even a pixel that initially
+hits one surface can bend into another.
 
 The navigation bar uses the normal refraction path. The shader skips the
 pressed chip when tracing rays, then adds its highlights and environmental
@@ -160,6 +191,12 @@ The shader evaluates eight subpixel positions near the rim so thin lines stay
 visible as the lens moves. It averages the finished colors, including coverage,
 refraction and light. The flat face uses one sample. The default GPU blur
 radius is 12 backing pixels. The final `shellBlur` defaults to 0 CSS px.
+Positive values run an optional [WebGL post-process](../registry/liquid-glass/studio/shell-blur.ts)
+on the finished frame. It converts the CSS-pixel sigma to a backing-pixel
+kernel, then mixes the result only inside the projected lens outlines.
+The pressed chip adds no blur outside the bar. Intersecting lenses share
+one final blur. The Gaussian and mask can differ along the rim from a
+browser's CSS filter. At zero no post-process resources are allocated.
 
 ### Lighting and press feedback
 
@@ -175,6 +212,11 @@ intensity in 80 ms and spreads over 160 ms. Release fades over 180 ms.
 Reduced motion skips expansion. The pressed chip and its parent share
 the light. Use `pointerHighlight={false}` to disable it on a surface.
 
+The shader increases glare chroma along the existing Lab a/b direction,
+equivalent to increasing LCh chroma at fixed hue. White Fresnel light is
+already at the lightness ceiling. Only custom tints or negative boosts need
+the full colour conversion there.
+
 ## CSS material and fallback
 
 The [capability check](../registry/liquid-glass/browser-support.ts) runs
@@ -182,14 +224,19 @@ after hydration. A supported stage loads the WebGL renderer as it approaches
 the viewport. Safari, Firefox and browsers missing the required drawing
 APIs keep the original backdrop and CSS paint.
 
-Only successfully drawn shells receive `data-glass-optics="lit"`. This
-turns off duplicate CSS lighting and shadows while preserving the final
-shell blur. If a shader fails, the first paint times out or the context
-is lost, the renderer restores the original backdrop and CSS material.
+Only successfully drawn shells receive `data-glass-optics="lit"`. The
+renderer immediately disables the shell's backdrop filter and CSS paint.
+React unmounts the SVG masks, edge lights, pointer overlay and their
+observers and handlers. The navigation keeps its selection geometry for
+the shader. Its transparent pressed chip can stay idle without a lens slot
+or CSS paint. The capsule's outer wrapper still uses CSS for its press shadow.
+Controls outside the lens budget and explicitly CSS controls keep their own
+paint. If a shader fails, the first paint times out or the context is lost,
+the renderer restores the original backdrop and CSS material.
 Inspect `data-glass-renderer` on the stage or use `onRendererChange` in a
 client component to distinguish `css` and `webgl`.
 
-The shell applies one CSS backdrop filter. The
+In CSS mode the shell applies one backdrop filter. The
 [presets](../registry/liquid-glass/materials/materials.json) use 3 CSS px of
 blur for navigation, controls and panels, 6 px for the five physical
 presets and 0 px for a pressed selection. Saturation starts at 2.
@@ -197,7 +244,7 @@ Setting `backdrop={false}` removes that sampler. Keep the filter directly
 on a transformed shell. A nested filter can report the expected blur
 while leaving the background sharp.
 
-The [shared paint](../registry/liquid-glass/paint/glass-paint.tsx) applies
+The [CSS paint](../registry/liquid-glass/paint/glass-paint.tsx) applies
 a base, luminosity, inner shade, two soft directional lights and a thin rim.
 Inline SVG paths paint the edge highlights and inner shade. Six matching
 ribbons mask the fills under the bright arcs, letting through more of the
@@ -223,3 +270,65 @@ colors. CSS softens the backdrop and leaves straight lines straight.
 5. Force context loss on a test stage. Verify that the canvas is removed,
    the original backdrop remains interactive, the mode returns to `css`
    and neighboring stages keep their own mode.
+
+## Measuring the homepage
+
+Use a production preview and a dedicated Chrome session with GPU acceleration
+and native drawable support. Keep the tab visible. Start the preview with
+`pnpm build && pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort`.
+In a second terminal, run the following from the project root with Playwright CLI.
+
+```sh
+playwright-cli -s=glass open http://127.0.0.1:4173/ --config=scripts/glass-chrome.json
+playwright-cli -s=glass run-code --filename=scripts/measure-glass.js
+playwright-cli -s=glass run-code --filename=scripts/measure-scroll.js
+playwright-cli -s=glass close
+```
+
+The [probe](../scripts/measure-glass.js) measures one 5.6 s wave, a simulated
+hover sweep and one second of settled reduced motion. At 1440 × 900 and
+2× DPR, expect about 168 geometry updates per wave, a maximum idle step
+below 0.19 CSS px, zero backdrop uploads at rest and zero draws during
+settled reduced motion. Each normal update draws the underlay and viewport
+once. Additional draws prepare blur when changed rows enter sampling range.
+The seven active hero shells should have zero CSS paint layers and zero
+backdrop filters. `viewportRedrawPercent` reports the average area submitted
+to the final viewport draw as a percentage of its full backing resolution.
+
+The probe counts WebGL submissions and reports Chrome main-thread time.
+For displayed frames use compositor traces. For power, run separately without
+instrumentation, alternate builds under the same load, and record the static
+baseline. Keep system power separate from CPU and GPU counters. A desktop
+Chrome WebGL measurement does not exercise the CSS path used on iOS.
+
+The [scroll probe](../scripts/measure-scroll.js) traces a mouse scroll down
+the page, a return to the top and another descent in a fresh tab. It reports
+Chrome compositor states for each leg. Compare partial and dropped frames
+separately. Idle frames require no update. For local Vite previews it
+serves the original scene files at the image optimization URLs. This
+measures rendering independently of production image delivery.
+
+## Homepage material previews
+
+Only Pointer highlight and the switchable Components demo need live glass
+below the hero. The five fixed examples use [offline artwork](../scripts/material-previews/render.tsx)
+with HTML headings on every browser. A wider crop covers the largest phone
+and two-column cards. The interactive customizer still renders the material
+and its CSS fallback live.
+
+To refresh the artwork, start the Vite development server with `pnpm dev`.
+Run these commands from the checkout using Chrome with drawable support,
+Playwright CLI and `cwebp`. Keep the viewport at DPR 2. The export checks
+for a successful WebGL draw in an isolated scene before saving each image.
+
+```sh
+mkdir -p output/playwright
+playwright-cli -s=art open http://localhost:5173/scripts/material-previews/ --config=scripts/glass-chrome.json
+playwright-cli -s=art run-code --filename=scripts/material-previews/export.js
+playwright-cli -s=art close
+for scene in dispersion reflections refraction splay blur; do
+  for suffix in '' -wide; do
+    cwebp -quiet -q 96 -sharp_yuv -m 6 "output/playwright/$scene$suffix.png" -o "public/images/materials/$scene$suffix.webp"
+  done
+done
+```

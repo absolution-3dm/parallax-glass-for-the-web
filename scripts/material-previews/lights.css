@@ -1,0 +1,44 @@
+/* The stage samples these lights directly. Keep the lens area clear of
+   the title veil so the examples retain their full contrast. */
+.optics-scene {
+  position: absolute;
+  inset: 0;
+}
+
+.optics-scene + .showcase-card__veil {
+  background: linear-gradient(180deg, rgb(1 1 2 / 0.72) 11%, transparent 34% 66%, rgb(1 1 2 / 0.5));
+}
+
+.optics-scene--dispersion {
+  background:
+    radial-gradient(ellipse 520px 400px at calc(50% - 370px) calc(50% - 242px),
+      #010102 70%, #3b3b40 83%, #fff 84%, #030305 85%,
+      #17171a 94%, #fff 94.5%, #ebebef 96%, #313134 99%, #010102 111%);
+}
+
+.optics-scene--reflections {
+  /* Place both light sources just outside the centered 128px capsule. */
+  background:
+    radial-gradient(ellipse 220px 140px at calc(50% + 164px) calc(50% - 202px),
+      #010102 38%, #15344a 68%, #8acbff 93%, #e4f8ff 97%, #5789b0 98%, #fff 99.5%, transparent 100%),
+    radial-gradient(ellipse 220px 140px at calc(50% - 164px) calc(50% + 202px),
+      #010102 38%, #532208 68%, #ffad74 93%, #fff1db 97%, #b17348 98%, #fff 99.5%, transparent 100%),
+    radial-gradient(ellipse 260px 210px at 82% 4%, #39536a 6%, transparent 100%),
+    radial-gradient(ellipse 260px 210px at 18% 96%, #7c5438 6%, transparent 100%),
+    #040405;
+}
+
+.optics-scene--splay {
+  background:
+    radial-gradient(ellipse 64% 54%, transparent 26%, #03060e),
+    repeating-linear-gradient(90deg, #101d38 calc(50% - 24px), #5282bc calc(50% - 5px),
+      #e4f6ff calc(50% - 1px), #e4f6ff calc(50% + 1px), #101d38 calc(50% + 3px));
+}
+
+.optics-scene--refraction {
+  background:
+    radial-gradient(ellipse 66% 54%, transparent 22%, #010102),
+    repeating-linear-gradient(64deg,
+      #000 calc(50% - 44px) calc(50% - 31px),
+      #242426 calc(50% - 12px), #e3e3e4 50%, #fff calc(50% + 3px), #000 calc(50% + 4px));
+}

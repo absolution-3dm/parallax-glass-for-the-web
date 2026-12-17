@@ -1,9 +1,21 @@
 "use client";
 
-import { useId } from "react";
+import { useCallback, useId, useSyncExternalStore, type RefObject } from "react";
+import { watchGlassPaint } from "../surface";
 import { edgeBandOpacities } from "./edge-highlight";
 import { GlassLightingPaint } from "./edge-highlight-paint";
 import "./glass-paint.css";
+
+// Keep SSR and the first frame usable before the stage loads. Subscribe to
+// the one shell that owns this paint, even when the shell is a menu parent.
+export function useCssGlass(ref: RefObject<HTMLElement | null>, parent = false) {
+  const shell = useCallback(() => parent ? ref.current?.parentElement : ref.current, [ref, parent]);
+  const subscribe = useCallback((notify: () => void) => {
+    const node = shell();
+    return node ? watchGlassPaint(node, notify) : () => {};
+  }, [shell]);
+  return useSyncExternalStore(subscribe, () => !shell()?.dataset.glassOptics, () => true);
+}
 
 /** Keep the mask mounted while resizing; no per-frame image URL decoding. */
 function GlassFillPaint({ className }: { className: string }) {
@@ -23,8 +35,8 @@ function GlassFillPaint({ className }: { className: string }) {
   );
 }
 
-/** Shared glass layers. Keep text and controls outside this paint stack. */
-export function GlassPaint() {
+/** CSS material only. Keep text and controls outside this paint stack. */
+export function CssGlassPaint() {
   return (
     <span className="glass-kit-paint" aria-hidden="true">
       <GlassFillPaint className="glass-kit-base" />

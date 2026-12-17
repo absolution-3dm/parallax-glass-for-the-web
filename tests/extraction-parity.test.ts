@@ -2,18 +2,34 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import registry from "../registry.json";
-import { fragmentShader } from "../registry/liquid-glass/studio/refraction-shaders";
+import { fragmentShader as buildFragmentShader } from "../registry/liquid-glass/studio/refraction-shaders";
 
 const root = resolve(import.meta.dirname, "..");
+const fragmentShader = buildFragmentShader(true);
 
 describe("LiquidGlass extraction contract", () => {
+  it("only wraps page rows and samples an underlay for a scrolling stage", () => {
+    const bounded = buildFragmentShader(false);
+    expect(bounded).toContain("return textureLod(uPage, uv, 0.0)");
+    expect(bounded).not.toContain("uUnderlay");
+    expect(fragmentShader).toContain("return sampleWindow(uPage, uv, uSource.zw)");
+  });
+
   it("refracts every lens in one stage draw using a two-dimensional ray", () => {
     const renderer = readFileSync(resolve(root, "registry/liquid-glass/studio/render-glass.ts"), "utf8");
     expect(renderer).toContain("gl.texElementSubImage2D(");
     expect(renderer.match(/gl\.drawArrays\(/g)).toHaveLength(1);
     expect(fragmentShader).toContain("float bend = studioRefraction(depth)");
     expect(fragmentShader).toContain("vec2 ray = -normal *");
-    expect(fragmentShader.match(/= transmitted\(/g)).toHaveLength(1);
+    // Each mutually exclusive path samples the finished ray exactly once.
+    const solo = fragmentShader.indexOf("if (uCount == 1 || (uCount == 2 && uDrag == 1))");
+    const stack = fragmentShader.indexOf("for (int i = uCount - 1;");
+    expect(solo).toBeGreaterThan(0);
+    expect(stack).toBeGreaterThan(solo);
+    const direct = fragmentShader.slice(solo, stack);
+    expect(direct.match(/= transmitted\(/g)).toHaveLength(1);
+    expect(direct).toContain("return shaded;");
+    expect(fragmentShader.slice(stack).match(/= transmitted\(/g)).toHaveLength(1);
     expect(fragmentShader).toContain("u_refDispersion");
   });
 
@@ -26,11 +42,12 @@ describe("LiquidGlass extraction contract", () => {
     expect(stack).toContain("intersectLayer(i, blue, pixel");
     const composite = stack.slice(stack.indexOf("vec4 through = transmitted(q,"));
     expect(composite).toContain("for (int i = 0; i < uCount; ++i)");
-    expect(composite).toContain("lightSurface(painted, hit.surface, through, hit.point,");
+    expect(composite).toContain("paintHit(i, hit, through, pixel)");
+    expect(fragmentShader).toContain("lightSurface(painted, hit.surface, through, hit.point,");
   });
 
   it("adds only highlights and reflections over the finished navigation bar on press", () => {
-    const trace = fragmentShader.slice(fragmentShader.indexOf("vec4 shadeGlass("), fragmentShader.indexOf("void main("));
+    const trace = fragmentShader.slice(fragmentShader.indexOf("vec4 paintHit("), fragmentShader.indexOf("void main("));
     expect(trace).toContain("if (i == uDrag) continue;");
     expect(trace).toContain("selectionCoverage(hit.point, pixel)");
     expect(fragmentShader).toContain("Intersection(Surface(normal, depth, uGlow[i], 0.0), vec2(0.0), 0.0, weight)");

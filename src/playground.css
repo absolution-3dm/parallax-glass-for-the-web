@@ -497,16 +497,7 @@ main[data-glass-regions] {
    invalidate the navigation backdrop twice per animation step. */
 .hero-orbit__capsule-glass:not([data-glass-optics="lit"]) {
   translate: 0 calc(var(--glass-offset-y, 0) * 1px);
-}
-
-.hero-orbit__capsule-glass[data-glass-optics="lit"] {
-  --glass-render-offset-y: var(--glass-offset-y);
-}
-
-/* This stage has no final shell blur. Keep its foreground independent
-   of the artwork once WebGL has drawn the matching surface. */
-.hero [data-glass-optics="lit"] {
-  backdrop-filter: none !important;
+  will-change: transform, translate;
 }
 
 /* Keep saturation from compounding across the stacked CSS backdrops. */
@@ -771,139 +762,14 @@ html.customize-page-active #root {
   min-height: 0;
 }
 
-.showcase-carousel {
-  position: relative;
+.material-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.showcase-carousel [data-slot="carousel-content"] {
-  --carousel-fade-soft: clamp(18px, 2.5vw, 36px);
-  --carousel-fade-full: clamp(56px, 8vw, 112px);
-  position: relative;
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
-  padding-inline: max(var(--page-gutter), calc((100vw - var(--page-width)) / 2));
-  overflow-x: auto;
-  overflow-y: hidden;
-  cursor: grab;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  mask-repeat: no-repeat;
-  -webkit-mask-repeat: no-repeat;
-}
-
-.showcase-carousel [data-slot="carousel-content"]::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.showcase-carousel [data-slot="carousel-content"]:active {
-  cursor: grabbing;
-}
-
-.showcase-carousel[data-can-scroll-next="true"]:not([data-can-scroll-previous="true"])
-  [data-slot="carousel-content"] {
-  mask-image: linear-gradient(
-    to right,
-    black 0,
-    black calc(100% - var(--carousel-fade-full)),
-    rgb(0 0 0 / 0.4) calc(100% - var(--carousel-fade-soft)),
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to right,
-    black 0,
-    black calc(100% - var(--carousel-fade-full)),
-    rgb(0 0 0 / 0.4) calc(100% - var(--carousel-fade-soft)),
-    transparent 100%
-  );
-}
-
-.showcase-carousel[data-can-scroll-previous="true"]:not([data-can-scroll-next="true"])
-  [data-slot="carousel-content"] {
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    rgb(0 0 0 / 0.4) var(--carousel-fade-soft),
-    black var(--carousel-fade-full),
-    black 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    rgb(0 0 0 / 0.4) var(--carousel-fade-soft),
-    black var(--carousel-fade-full),
-    black 100%
-  );
-}
-
-.showcase-carousel[data-can-scroll-previous="true"][data-can-scroll-next="true"]
-  [data-slot="carousel-content"] {
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    rgb(0 0 0 / 0.4) var(--carousel-fade-soft),
-    black var(--carousel-fade-full),
-    black calc(100% - var(--carousel-fade-full)),
-    rgb(0 0 0 / 0.4) calc(100% - var(--carousel-fade-soft)),
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    rgb(0 0 0 / 0.4) var(--carousel-fade-soft),
-    black var(--carousel-fade-full),
-    black calc(100% - var(--carousel-fade-full)),
-    rgb(0 0 0 / 0.4) calc(100% - var(--carousel-fade-soft)),
-    transparent 100%
-  );
-}
-
-.showcase-carousel__controls {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: -64px 0 28px;
-}
-
-.showcase-carousel__button {
-  position: static !important;
-  width: 34px !important;
-  height: 34px !important;
-  transform: none !important;
-  border-color: var(--line-strong) !important;
-  color: var(--muted-strong) !important;
-  background: var(--surface-2) !important;
-  box-shadow: none !important;
-}
-
-.showcase-carousel__button:hover:not(:disabled) {
-  color: #f7f8f8 !important;
-  background: var(--surface-3) !important;
-}
-
-.showcase-carousel__button:disabled {
-  opacity: 0.32;
-}
-
-.showcase-carousel__track {
-  align-items: stretch;
-}
-
-/* Scrollport padding-inline-end is not reliably part of scrollWidth with this
-   flex track — a trailing flex spacer lets the last card clear the right edge. */
-.showcase-carousel__track::after {
-  content: "";
-  flex: 0 0 max(var(--page-gutter), calc((100vw - var(--page-width)) / 2));
-}
-
-.showcase-carousel__item {
-  flex-grow: 0;
-  flex-shrink: 0;
-  /* Material Design uncontained: fixed preferred item width, edge overflow. */
-  flex-basis: min(480px, calc(100vw - (var(--page-gutter) * 2) - 48px));
-  width: min(480px, calc(100vw - (var(--page-gutter) * 2) - 48px));
-  min-width: 260px;
+.material-grid > .showcase-card {
+  height: 300px;
 }
 
 .showcase-card {
@@ -912,7 +778,6 @@ html.customize-page-active #root {
   height: 380px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  /* MD3 carousel items use shape.extraLarge (~28dp). */
   border-radius: 28px;
   background: var(--surface-1);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
@@ -937,42 +802,33 @@ html.customize-page-active #root {
   background: linear-gradient(180deg, rgb(1 1 2 / 0.18), rgb(1 1 2 / 0.64));
 }
 
-/* The stage samples these lights directly. Keep the lens area clear of
-   the title veil so the examples retain their full contrast. */
-.optics-scene {
+/* The artwork includes the backdrop, veil and lens, but not the heading.
+   Match the live lens's 36px side insets on narrow cards. */
+.material-preview {
+  padding: 22px;
+}
+
+.material-preview picture {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.optics-scene + .showcase-card__veil {
-  background: linear-gradient(180deg, rgb(1 1 2 / 0.72) 11%, transparent 34% 66%, rgb(1 1 2 / 0.5));
+.material-preview img {
+  flex: none;
+  width: clamp(100%, (100% - 72px) * 348 / 250, 348px);
+  max-width: none;
+  height: 298px;
 }
 
-.optics-scene--dispersion {
-  background:
-    radial-gradient(ellipse 520px 400px at calc(50% - 370px) calc(50% - 242px),
-      #010102 70%, #3b3b40 83%, #fff 84%, #030305 85%,
-      #17171a 94%, #fff 94.5%, #ebebef 96%, #313134 99%, #010102 111%);
-}
-
-.optics-scene--reflections {
-  /* Place both light sources just outside the centered 128px capsule. */
-  background:
-    radial-gradient(ellipse 220px 140px at calc(50% + 164px) calc(50% - 202px),
-      #010102 38%, #15344a 68%, #8acbff 93%, #e4f8ff 97%, #5789b0 98%, #fff 99.5%, transparent 100%),
-    radial-gradient(ellipse 220px 140px at calc(50% - 164px) calc(50% + 202px),
-      #010102 38%, #532208 68%, #ffad74 93%, #fff1db 97%, #b17348 98%, #fff 99.5%, transparent 100%),
-    radial-gradient(ellipse 260px 210px at 82% 4%, #39536a 6%, transparent 100%),
-    radial-gradient(ellipse 260px 210px at 18% 96%, #7c5438 6%, transparent 100%),
-    #040405;
-}
-
-.optics-scene--refraction {
-  background:
-    radial-gradient(ellipse 66% 54%, transparent 22%, #010102),
-    repeating-linear-gradient(64deg,
-      #000 calc(50% - 44px) calc(50% - 31px),
-      #242426 calc(50% - 12px), #e3e3e4 50%, #fff calc(50% + 3px), #000 calc(50% + 4px));
+@media (390px < width <= 620px), (787px <= width <= 900px) {
+  .material-preview img {
+    width: 562px;
+    height: 286px;
+  }
 }
 
 .showcase-card__copy {
@@ -1083,25 +939,6 @@ html.customize-page-active #root {
 .showcase-card__icon {
   display: block;
   color: white;
-}
-
-/*
-  Non-interactive showcase demos: GlassSegmentedControl (and similar) set
-  touch-action: none + preventDefault, which swallows horizontal pan on
-  narrow screens where the demo fills most of the card.
-*/
-.showcase-carousel--noninteractive .showcase-card__stage,
-.showcase-carousel--noninteractive .showcase-card__stage * {
-  pointer-events: none !important;
-}
-
-.showcase-carousel--noninteractive .showcase-card {
-  touch-action: pan-x;
-  cursor: grab;
-}
-
-.showcase-carousel--noninteractive .showcase-card:active {
-  cursor: grabbing;
 }
 
 .glass-segmented-surface nav {
@@ -2326,10 +2163,12 @@ main.content-page {
     width: min(100%, 320px);
   }
 
-  .showcase-carousel__item {
-    flex-basis: min(400px, calc(100vw - (var(--page-gutter) * 2) - 40px));
-    width: min(400px, calc(100vw - (var(--page-gutter) * 2) - 40px));
-    min-width: 240px;
+  .material-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .material-grid > .showcase-card {
+    height: 288px;
   }
 
   .customize-page .customizer-layout {
@@ -2517,14 +2356,9 @@ main.content-page {
     padding: 72px 0;
   }
 
-  .showcase-carousel__controls {
-    margin: -20px 0 18px;
-  }
-
-  .showcase-carousel__item {
-    flex-basis: calc(100vw - (var(--page-gutter) * 2) - 28px);
-    width: calc(100vw - (var(--page-gutter) * 2) - 28px);
-    min-width: 0;
+  .material-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
   .showcase-card {
