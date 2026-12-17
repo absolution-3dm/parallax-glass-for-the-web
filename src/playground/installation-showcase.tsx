@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { useMotionValue, useSpring } from "motion/react";
+import { cancelFrame, frame, useMotionValue, useSpring } from "motion/react";
 import { MousePointer2 } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -227,96 +227,83 @@ function InstallationMorphMenu() {
 function InstallationPointerPreview() {
   const stageRef = useRef<HTMLDivElement>(null);
   const targetRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const [cursorPosition, setCursorPosition] = useState(REST_CURSOR);
-  const [targetOffsets, setTargetOffsets] = useState(() =>
-    iconTargets.map(() => ({ x: 0, y: 0 })),
-  );
+  const cursorRef = useRef<SVGSVGElement>(null);
   const cursorTargetX = useMotionValue(REST_CURSOR.x);
   const cursorTargetY = useMotionValue(REST_CURSOR.y);
   const cursorX = useSpring(cursorTargetX, { stiffness: 430, damping: 38, mass: 0.65 });
   const cursorY = useSpring(cursorTargetY, { stiffness: 430, damping: 38, mass: 0.65 });
 
   useEffect(() => {
-    let frame: number | null = null;
-
-    const sync = () => {
-      if (frame !== null) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = null;
-        const stage = stageRef.current;
-        if (!stage) return;
-
-        const x = cursorX.get();
-        const y = cursorY.get();
-        setCursorPosition({ x, y });
-
-        const bounds = stage.getBoundingClientRect();
-        const pointerX = bounds.left + x * bounds.width;
-        const pointerY = bounds.top + y * bounds.height;
-
-        setTargetOffsets(
-          targetRefs.current.map((target) => {
-            if (!target) return { x: 0, y: 0 };
-            const rect = target.getBoundingClientRect();
-            const currentX = Number.parseFloat(target.dataset.offsetX ?? "0") || 0;
-            const currentY = Number.parseFloat(target.dataset.offsetY ?? "0") || 0;
-            const left = rect.left - currentX;
-            const top = rect.top - currentY;
-            const centerX = left + rect.width / 2;
-            const centerY = top + rect.height / 2;
-            const relativeX = (pointerX - centerX) / Math.max(rect.width / 2, 1);
-            const relativeY = (pointerY - centerY) / Math.max(rect.height / 2, 1);
-            const mappedX = mapAttraction(relativeX, MAX_ATTRACTION_PX);
-            const mappedY = mapAttraction(relativeY, MAX_ATTRACTION_PX);
-            const depth = getAttractionDepth(
-              pointerX,
-              pointerY,
-              left,
-              top,
-              rect.width,
-              rect.height,
-            );
-            const outsideDistance = getOutsideDistance(
-              pointerX,
-              pointerY,
-              left,
-              top,
-              rect.width,
-              rect.height,
-            );
-            if (outsideDistance > ATTRACTION_PROXIMITY_PX && depth === 0) {
-              return { x: 0, y: 0 };
-            }
-            return applyAttractionEnvelope(
-              mappedX,
-              mappedY,
-              depth,
-              outsideDistance,
-              ATTRACTION_PROXIMITY_PX,
-            );
-          }),
+    const offsets = iconTargets.map(() => ({ x: 0, y: 0 }));
+    // Both springs update in Motion's update phase. Read layout once before
+    // painting the cursor and all three targets, without a React render.
+    const paint = () => {
+      const stage = stageRef.current;
+      const cursor = cursorRef.current;
+      if (!stage || !cursor) return;
+      const x = cursorX.get();
+      const y = cursorY.get();
+      const bounds = stage.getBoundingClientRect();
+      const pointerX = bounds.left + x * bounds.width;
+      const pointerY = bounds.top + y * bounds.height;
+      const next = targetRefs.current.map((target, index) => {
+        if (!target) return { x: 0, y: 0 };
+        const rect = target.getBoundingClientRect();
+        const left = rect.left - offsets[index].x;
+        const top = rect.top - offsets[index].y;
+        const centerX = left + rect.width / 2;
+        const centerY = top + rect.height / 2;
+        const relativeX = (pointerX - centerX) / Math.max(rect.width / 2, 1);
+        const relativeY = (pointerY - centerY) / Math.max(rect.height / 2, 1);
+        const mappedX = mapAttraction(relativeX, MAX_ATTRACTION_PX);
+        const mappedY = mapAttraction(relativeY, MAX_ATTRACTION_PX);
+        const depth = getAttractionDepth(
+          pointerX,
+          pointerY,
+          left,
+          top,
+          rect.width,
+          rect.height,
+        );
+        const outsideDistance = getOutsideDistance(
+          pointerX,
+          pointerY,
+          left,
+          top,
+          rect.width,
+          rect.height,
+        );
+        if (outsideDistance > ATTRACTION_PROXIMITY_PX && depth === 0) {
+          return { x: 0, y: 0 };
+        }
+        return applyAttractionEnvelope(
+          mappedX,
+          mappedY,
+          depth,
+          outsideDistance,
+          ATTRACTION_PROXIMITY_PX,
         );
       });
+      cursor.style.left = `${x * 100}%`;
+      cursor.style.top = `${y * 100}%`;
+      next.forEach((offset, index) => {
+        const target = targetRefs.current[index];
+        if (!target || (offset.x === offsets[index].x && offset.y === offsets[index].y)) return;
+        offsets[index] = offset;
+        target.style.transform = `translate3d(${offset.x}px, ${offset.y}px, 0)`;
+      });
     };
-
+    const sync = () => frame.preRender(paint);
     const unsubscribeX = cursorX.on("change", sync);
     const unsubscribeY = cursorY.on("change", sync);
     sync();
     return () => {
       unsubscribeX();
       unsubscribeY();
-      if (frame !== null) window.cancelAnimationFrame(frame);
+      cancelFrame(paint);
+      for (const target of targetRefs.current) target?.style.removeProperty("transform");
     };
   }, [cursorX, cursorY]);
-
-  useEffect(() => {
-    targetOffsets.forEach((offset, index) => {
-      const target = targetRefs.current[index];
-      if (!target) return;
-      target.dataset.offsetX = String(offset.x);
-      target.dataset.offsetY = String(offset.y);
-    });
-  }, [targetOffsets]);
 
   const followPointer = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.pointerType !== "mouse") return;
@@ -330,7 +317,6 @@ function InstallationPointerPreview() {
   const resetPreview = () => {
     cursorTargetX.set(REST_CURSOR.x);
     cursorTargetY.set(REST_CURSOR.y);
-    setTargetOffsets(iconTargets.map(() => ({ x: 0, y: 0 })));
   };
 
   return (
@@ -349,9 +335,6 @@ function InstallationPointerPreview() {
               targetRefs.current[index] = node;
             }}
             className="installation-preview__magnetic-target"
-            style={{
-              transform: `translate3d(${targetOffsets[index]?.x ?? 0}px, ${targetOffsets[index]?.y ?? 0}px, 0)`,
-            }}
           >
             <GlassIconPill size={48} material="navigation">
               <HugeiconsIcon
@@ -366,10 +349,11 @@ function InstallationPointerPreview() {
         ))}
       </div>
       <MousePointer2
+        ref={cursorRef}
         className="showcase-card__mock-pointer"
         style={{
-          left: `${cursorPosition.x * 100}%`,
-          top: `${cursorPosition.y * 100}%`,
+          left: `${REST_CURSOR.x * 100}%`,
+          top: `${REST_CURSOR.y * 100}%`,
         }}
         aria-hidden
       />

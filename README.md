@@ -164,7 +164,9 @@ Both WebGL blurs run on the GPU. A positive `shellBlur` softens the finished
 glass inside its outline. Zero skips that step and its temporary textures.
 Pass percentages as numbers, such as `reflectionStrength: 50` for 50%.
 The [customizer](https://parallax-glass.vercel.app/customize) generates
-React JSX from the preview. Choose **Site defaults** to restore the tuned
+React JSX from the preview. Select **View JSX** to copy it. The Dial Kit panel
+marks project-specific optics with **· Site**. Edit opacity in the Fill and Tint
+color pickers. Under **Settings**, choose **Site defaults** to restore the tuned
 lens, **Studio defaults** to try the original settings, or **Export JSON**
 to save the WebGL settings separately.
 

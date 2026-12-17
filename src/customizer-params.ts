@@ -3,11 +3,12 @@ import { siteDefaults, type StudioSettings } from "../registry/liquid-glass/stud
 
 type StudioSliderKey = Exclude<
   keyof StudioSettings,
-  "tintColor" | "blurEdge" | "selectionStrength" | "shellBlur"
+  "tintColor" | "blurEdge" | "selectionStrength" | "tintOpacity"
 >;
 
 type StudioSection = {
   label: string;
+  siteOnly?: boolean;
   sliders: [key: StudioSliderKey, label: string, min?: number, max?: number, step?: number][];
 };
 
@@ -19,13 +20,15 @@ export const studioSections: StudioSection[] = [
       ["refThickness", "Thickness", 1, 80, 0.01],
       ["refDistance", "Distance", 0, 0.2, 0.001],
       ["refFactor", "Refraction", 1, 4, 0.01],
+      ["refSplay", "Splay (%) · Site", 0, 100, 1],
       ["refDispersion", "Dispersion", 0, 50, 0.01],
       ["blurRadius", "Blur radius (px)", 0, 200],
-      ["tintOpacity", "Tint opacity (%)"],
+      ["shellBlur", "Shell blur (px) · Site", 0, 8, 0.05],
     ],
   },
   {
     label: "Environment",
+    siteOnly: true,
     sliders: [
       ["extraBrightness", "Extra brightness", 0, 4, 0.01],
       ["reflectionStrength", "Reflection (%)"],
@@ -67,13 +70,14 @@ export const studioSections: StudioSection[] = [
     label: "Shadow",
     sliders: [
       ["shadowFactor", "Strength (%)", 0, 100, 0.01],
-      ["shadowExpand", "Expand", 2, 100, 0.01],
+      ["shadowExpand", "Spread", 2, 100, 0.01],
       ["shadowX", "Horizontal", -20, 20],
       ["shadowY", "Vertical", -20, 20],
     ],
   },
   {
     label: "Theme",
+    siteOnly: true,
     sliders: [
       ["themeFill", "Theme fill (%)"],
       ["saturation", "Saturation (%)", 0, 200],

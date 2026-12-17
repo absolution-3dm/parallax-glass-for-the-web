@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { IOSPointer } from "../../registry/liquid-glass/compositions/ios-pointer";
-import { CustomizeShowcase } from "./customize-showcase";
 import { Appear, AppearItem, PageShell, appearTransition } from "./page-motion";
 import { Link } from "./router";
+
+// Keep Dial Kit and its styles out of the landing page download.
+const CustomizeShowcase = lazy(() => import("./customize-showcase").then(module => ({
+  default: module.CustomizeShowcase,
+})));
 
 export function CustomizePage() {
   const reduced = useReducedMotion();
@@ -49,7 +53,9 @@ export function CustomizePage() {
       <main className="customize-page" id="top">
         <Appear className="customize-page__appear">
           <AppearItem>
-            <CustomizeShowcase />
+            <Suspense fallback={<p role="status">Loading glass controls…</p>}>
+              <CustomizeShowcase />
+            </Suspense>
           </AppearItem>
         </Appear>
       </main>

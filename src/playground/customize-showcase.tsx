@@ -1,34 +1,15 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  CodeIcon,
-  ColorsIcon,
-  CpuIcon,
-  DropletIcon,
-  Layers01Icon,
-  SlidersHorizontalIcon,
-  SparklesIcon,
-} from "@hugeicons/core-free-icons";
+import { useLayoutEffect, useRef, useState } from "react";
+import { DialRoot, useDialKitController, type DialConfig } from "dialkit";
+import "dialkit/styles.css";
 import {
   resolveGlassMaterial,
   type GlassMaterialMode,
   type GlassMaterialName,
-  type GlassMaterialParams,
 } from "../../registry/liquid-glass/liquid-glass";
-import { siteDefaults, studioDefaults } from "../../registry/liquid-glass/studio/studio-settings";
-import { GlassSlider } from "../components/glass-slider";
-import { CustomizeColorField } from "../components/customize-color-field";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
-import { exportStudioSettings, previewCode, studioSections } from "../customizer-params";
+import { siteDefaults, studioDefaults, type StudioSettings } from "../../registry/liquid-glass/studio/studio-settings";
+import { exportStudioSettings, previewCode, studioSections, type PreviewSettings } from "../customizer-params";
 import { CodeBlock } from "./code-block";
 import { CustomizerDraggableGlass } from "./customizer-draggable-glass";
 
@@ -43,256 +24,164 @@ const presets = {
   ultraThick: "Ultra thick",
 } satisfies Partial<Record<GlassMaterialName, string>>;
 
-function SectionSummary({
-  icon,
-  children,
-}: {
-  icon: typeof DropletIcon;
-  children: ReactNode;
-}) {
-  return (
-    <summary className="customizer-section__summary">
-      <span className="customizer-section__summary-label">
-        <HugeiconsIcon icon={icon} size={14} color="currentColor" strokeWidth={1.75} aria-hidden />
-        <span>{children}</span>
-      </span>
-    </summary>
-  );
+function rgba(hex: string, opacity: number) {
+  return hex + Math.round(opacity * 255).toString(16).padStart(2, "0");
 }
 
-function Toggle({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-}) {
-  return (
-    <label className="customizer-toggle">
-      <span>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-    </label>
-  );
+// Dial Kit also accepts Display P3 and OKLCH. The registry needs sRGB hex.
+function splitColor(value: string) {
+  if (/^#[a-f\d]{6}([a-f\d]{2})?$/i.test(value)) {
+    return { hex: value.slice(0, 7), opacity: parseInt(value.slice(7) || "ff", 16) / 255 };
+  }
+  const swatch = document.createElement("canvas");
+  swatch.width = swatch.height = 1;
+  const ctx = swatch.getContext("2d")!;
+  ctx.fillStyle = value;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+  return { hex: "#" + [r, g, b].map(n => n.toString(16).padStart(2, "0")).join(""), opacity: a / 255 };
+}
+
+function materialValues(preset: GlassMaterialName, mode: GlassMaterialMode) {
+  const { fill, tint, blur } = resolveGlassMaterial(preset, mode);
+  return { fill: rgba(fill, tint), "fallback blur (px)": blur };
+}
+
+const initial = materialValues("navigation", "dark");
+const folders = studioSections.map(({ label, siteOnly, sliders }) => ({
+  name: label.toLowerCase() + (siteOnly ? " · site" : ""),
+  sliders,
+}));
+
+function lensValues(settings: StudioSettings) {
+  return Object.fromEntries(folders.map(({ name, sliders }) => {
+    const group: Record<string, number | string | boolean> = {};
+    for (const [key, label] of sliders) group[label] = settings[key];
+    if (name === "lens") {
+      group.tint = rgba(settings.tintColor, settings.tintOpacity / 100);
+      group.blurEdge = settings.blurEdge;
+    }
+    return [name, group];
+  }));
+}
+
+const optics: Record<string, DialConfig> = {};
+for (const { name, sliders } of folders) {
+  const group: DialConfig = { _collapsed: name !== "lens" };
+  for (const [key, label, min = 0, max = 100, step = 1] of sliders) {
+    group[label] = [siteDefaults[key], min, max, step];
+  }
+  if (name === "lens") {
+    group.tint = { type: "color", default: rgba(siteDefaults.tintColor, siteDefaults.tintOpacity / 100) };
+    group.blurEdge = siteDefaults.blurEdge;
+  }
+  optics[name] = group;
+}
+
+const config = {
+  viewCode: { type: "action", label: "View JSX" },
+  preset: {
+    type: "select", default: "navigation",
+    options: Object.entries(presets).map(([value, label]) => ({ value, label })),
+  },
+  surface: {
+    lightMode: false,
+    pointerHighlight: true,
+    "fallback only": false,
+    "radius (px)": [36, 0, 90, 1],
+    fill: { type: "color", default: initial.fill },
+    "fallback blur (px)": [initial["fallback blur (px)"], 0, 12, 0.1],
+  },
+  ...optics,
+  settings: {
+    site: { type: "action", label: "Site defaults" },
+    studio: { type: "action", label: "Studio defaults" },
+    export: { type: "action", label: "Export JSON" },
+  },
+} satisfies DialConfig;
+
+function readSettings(values: Record<string, unknown>) {
+  const settings = { ...siteDefaults };
+  for (const { name, sliders } of folders) {
+    const group = values[name] as Record<string, number>;
+    for (const [key, label] of sliders) settings[key] = group[label];
+  }
+  const lens = values.lens as { tint: string; blurEdge: boolean };
+  const tint = splitColor(lens.tint);
+  settings.tintColor = tint.hex;
+  settings.tintOpacity = Math.round(tint.opacity * 100);
+  settings.blurEdge = lens.blurEdge;
+  return settings;
 }
 
 export function CustomizeShowcase() {
-  const [preset, setPreset] = useState<GlassMaterialName>("navigation");
-  const [materialMode, setMaterialMode] = useState<GlassMaterialMode>("dark");
-  const [overrides, setOverrides] = useState<Partial<Record<GlassMaterialMode, Partial<GlassMaterialParams>>>>({});
-  const [borderRadius, setBorderRadius] = useState(36);
-  const [pointerHighlight, setPointerHighlight] = useState(true);
-  const [settings, setSettings] = useState(siteDefaults);
-  const [renderer, setRenderer] = useState<"auto" | "css">("auto");
   const [activeRenderer, setActiveRenderer] = useState<"webgl" | "css">("css");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { values, setValues } = useDialKitController("Liquid Glass", config, {
+    persist: false,
+    onAction(action) {
+      if (action === "viewCode") dialog.current?.showModal();
+      if (action === "settings.export") exportStudioSettings(settings);
+      if (action === "settings.site") setValues(lensValues(siteDefaults));
+      if (action === "settings.studio") setValues(lensValues(studioDefaults));
+    },
+  });
+  const { surface } = values;
+  const preset = values.preset as GlassMaterialName;
+  const materialMode = surface.lightMode ? "light" : "dark";
+  const settings = readSettings(values);
 
-  const material = { preset, ...overrides[materialMode] };
-  const { blur, tint, fill } = resolveGlassMaterial(material, materialMode);
-  const preview = { borderRadius, material, materialMode, pointerHighlight, settings, renderer };
-  const updateMaterial = (patch: Partial<GlassMaterialParams>) => {
-    setOverrides(current => ({
-      ...current,
-      [materialMode]: { ...current[materialMode], ...patch },
-    }));
+  // Keep per-theme edits when switching modes. A new preset starts fresh.
+  const blur = surface["fallback blur (px)"];
+  const fill = surface.fill;
+  const last = useRef({ preset, materialMode, fill, blur });
+  const edits = useRef<Partial<Record<GlassMaterialMode, typeof initial>>>({});
+  useLayoutEffect(() => {
+    const previous = last.current;
+    last.current = { preset, materialMode, fill, blur };
+    if (preset !== previous.preset) edits.current = {};
+    const changedMode = preset !== previous.preset || materialMode !== previous.materialMode;
+    // A Dial Kit version can restore the preset and its edited material together.
+    if (changedMode && previous.fill === fill && previous.blur === blur) {
+      setValues({ surface: edits.current[materialMode] ?? materialValues(preset, materialMode) });
+    } else {
+      edits.current[materialMode] = { fill, "fallback blur (px)": blur };
+    }
+  }, [preset, materialMode, fill, blur, setValues]);
+
+  const base = resolveGlassMaterial(preset, materialMode);
+  const { hex, opacity } = splitColor(surface.fill);
+  const tint = Math.round(opacity * 100) / 100;
+  const preview: PreviewSettings = {
+    material: {
+      preset,
+      ...(hex !== base.fill && { fill: hex }),
+      ...(tint !== base.tint && { tint }),
+      ...(blur !== base.blur && { blur }),
+    },
+    materialMode,
+    pointerHighlight: surface.pointerHighlight,
+    borderRadius: surface["radius (px)"],
+    renderer: surface["fallback only"] ? "css" : "auto",
+    settings,
   };
-  const webgl = renderer === "auto" && activeRenderer === "webgl";
-  const fillDisabled = webgl && settings.themeFill === 0;
-  const shellBlurControl = (
-    <GlassSlider
-      label="Shell blur"
-      value={settings.shellBlur}
-      max={8}
-      step={0.05}
-      display={`${settings.shellBlur} px`}
-      onChange={(shellBlur) => setSettings(current => ({ ...current, shellBlur }))}
-    />
-  );
 
   return (
     <div className="customizer-layout">
       <header className="customizer-seo-copy">
         <p>Interactive React tool</p>
         <h1>Liquid Glass Customizer</h1>
-        <span>
-          Drag the lens across the scene. Compare light and dark glass,
-          adjust the reflections, then copy the JSX.
-        </span>
+        <span>Drag the lens across the scene. Compare light and dark glass, adjust the reflections, then copy the JSX.</span>
       </header>
-      <CustomizerDraggableGlass
-        {...preview}
-        activeRenderer={activeRenderer}
-        onRendererChange={setActiveRenderer}
-      />
-
-      <div className="customizer-controls">
-        <Tabs className="customizer-tabs" defaultValue="controls">
-          <TabsList className="customizer-tabs__list" aria-label="Customize panel view">
-            <TabsTrigger className="customizer-tabs__trigger" value="controls">
-              <HugeiconsIcon icon={SlidersHorizontalIcon} size={14} strokeWidth={1.75} aria-hidden />
-              Controls
-            </TabsTrigger>
-            <TabsTrigger className="customizer-tabs__trigger" value="jsx">
-              <HugeiconsIcon icon={CodeIcon} size={14} strokeWidth={1.75} aria-hidden />
-              JSX
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent className="customizer-tabs__content" value="controls">
-            <div className="customizer-select">
-              <label className="customizer-select__label customizer-label-with-icon" htmlFor="customizer-preset">
-                <HugeiconsIcon icon={Layers01Icon} size={14} strokeWidth={1.75} aria-hidden />
-                Preset
-              </label>
-              <Select
-                value={preset}
-                onValueChange={(value) => {
-                  setPreset(value as GlassMaterialName);
-                  setOverrides({});
-                }}
-              >
-                <SelectTrigger id="customizer-preset" className="customizer-select__trigger w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="customizer-select__content" position="popper" align="start">
-                  {Object.entries(presets).map(([name, label]) => (
-                    <SelectItem key={name} value={name} className="customizer-select__item">
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <details className="customizer-section" open>
-              <SectionSummary icon={DropletIcon}>Surface</SectionSummary>
-              <Toggle
-                label="Light mode"
-                checked={materialMode === "light"}
-                onChange={(light) => setMaterialMode(light ? "light" : "dark")}
-              />
-              <Toggle label="Pointer highlight" checked={pointerHighlight} onChange={setPointerHighlight} />
-              <Toggle
-                label="CSS only"
-                checked={renderer === "css"}
-                onChange={(css) => setRenderer(css ? "css" : "auto")}
-              />
-              <div className="customizer-sliders">
-                <GlassSlider
-                  label="Radius"
-                  value={borderRadius}
-                  min={0}
-                  max={90}
-                  display={`${borderRadius} px`}
-                  onChange={setBorderRadius}
-                />
-                {webgl ? shellBlurControl : (
-                  <GlassSlider
-                    label="CSS blur"
-                    value={blur}
-                    max={12}
-                    step={0.1}
-                    display={`${blur} px`}
-                    onChange={(blur) => updateMaterial({ blur })}
-                  />
-                )}
-                {fillDisabled && (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Raise Theme fill in WebGL settings to see the surface color.
-                  </p>
-                )}
-                <GlassSlider
-                  label="Fill opacity"
-                  disabled={fillDisabled}
-                  value={tint}
-                  max={1}
-                  step={0.01}
-                  display={`${Math.round(tint * 100)}%`}
-                  onChange={(tint) => updateMaterial({ tint })}
-                />
-                <CustomizeColorField
-                  label="Fill"
-                  disabled={fillDisabled}
-                  icon={ColorsIcon}
-                  value={fill}
-                  onChange={(fill) => updateMaterial({ fill })}
-                />
-              </div>
-            </details>
-
-            {renderer === "auto" && (
-              <>
-                <div className="customizer-section">
-                  <span className="customizer-label-with-icon customizer-select__label">
-                    <HugeiconsIcon icon={CpuIcon} size={14} strokeWidth={1.75} aria-hidden />
-                    WebGL settings
-                  </span>
-                  {!webgl && (
-                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      This browser is showing CSS glass. The JSX includes your WebGL
-                      settings for browsers with HTML-in-Canvas and WebGL 2.
-                    </p>
-                  )}
-                  <div className="customizer-actions">
-                    <button className="customizer-tabs__trigger" type="button" onClick={() => setSettings(siteDefaults)}>
-                      Site defaults
-                    </button>
-                    <button className="customizer-tabs__trigger" type="button" onClick={() => setSettings(studioDefaults)}>
-                      Studio defaults
-                    </button>
-                    <button className="customizer-tabs__trigger" type="button" onClick={() => exportStudioSettings(settings)}>
-                      Export JSON
-                    </button>
-                  </div>
-                </div>
-
-                {studioSections.map(({ label, sliders }) => (
-                  <details className="customizer-section" key={label} open={label === "Lens"}>
-                    <SectionSummary icon={SparklesIcon}>{label}</SectionSummary>
-                    <div className="customizer-sliders">
-                      {sliders.map(([key, name, min, max, step]) => (
-                        <GlassSlider
-                          key={key}
-                          label={name}
-                          value={settings[key]}
-                          min={min}
-                          max={max}
-                          step={step}
-                          onChange={(value) => setSettings(current => ({ ...current, [key]: value }))}
-                        />
-                      ))}
-                      {label === "Theme" && !webgl && shellBlurControl}
-                      {label === "Lens" && (
-                        <>
-                          <CustomizeColorField
-                            label="Tint"
-                            icon={ColorsIcon}
-                            value={settings.tintColor}
-                            onChange={(tintColor) => setSettings(current => ({ ...current, tintColor }))}
-                          />
-                          <Toggle
-                            label="Blur edge"
-                            checked={settings.blurEdge}
-                            onChange={(blurEdge) => setSettings(current => ({ ...current, blurEdge }))}
-                          />
-                        </>
-                      )}
-                    </div>
-                  </details>
-                ))}
-              </>
-            )}
-          </TabsContent>
-
-          <TabsContent className="customizer-tabs__content customizer-tabs__content--code" value="jsx">
-            <CodeBlock label="JSX" code={previewCode(preview)} language="tsx" />
-          </TabsContent>
-        </Tabs>
-      </div>
+      <CustomizerDraggableGlass {...preview} activeRenderer={activeRenderer} onRendererChange={setActiveRenderer} />
+      <aside className="customizer-controls" aria-label="Glass settings">
+        {/* Use the native menu to avoid capturing the page for version thumbnails. */}
+        <DialRoot mode="inline" versions="menu" theme="dark" defaultOpen productionEnabled />
+      </aside>
+      <dialog ref={dialog} className="customizer-code" aria-label="Preview JSX">
+        <CodeBlock label="JSX" code={previewCode(preview)}
+          headerControl={<button type="button" onClick={() => dialog.current?.close()}>Close</button>} />
+      </dialog>
     </div>
   );
 }

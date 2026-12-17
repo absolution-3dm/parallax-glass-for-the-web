@@ -11,7 +11,7 @@ const serverEntry = await import(
 );
 
 for (const route of serverEntry.seoRoutes) {
-  const { appHtml, headHtml } = serverEntry.renderPage(route.path);
+  const { appHtml, headHtml } = await serverEntry.renderPage(route.path);
   const html = template
     .replace(/<title>[\s\S]*?<\/title>/, headHtml)
     .replace('<div id="root"></div>', `<div id="root">${appHtml}</div>`);
