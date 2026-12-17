@@ -36,6 +36,24 @@ function measurePills(...shells: ReturnType<typeof pill>[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("refraction geometry", () => {
+  it("tracks a decorative lens offset without moving the DOM or adjacent lenses", () => {
+    const pane = pill(32, 160);
+    const { bounds, measure } = measurePills(pane, pill(220, 160));
+    measure();
+    pane.vars.set("--glass-render-offset-y", "-4.25");
+    expect(measure()).toBe(true);
+    expect(bounds.rects[1]).toBe(7.75);
+    expect(bounds.rects[5]).toBe(12);
+    expect(measure()).toBe(false);
+    pane.vars.set("--glass-render-offset-y", "-80");
+    measure();
+    expect(bounds.count).toBe(1);
+    pane.vars.delete("--glass-render-offset-y");
+    measure();
+    expect(bounds.count).toBe(2);
+    expect(bounds.rects[1]).toBe(12);
+  });
+
   it("keeps the colored base local to its lens and tracks tint changes", () => {
     const cta = pill(12, 160);
     cta.vars.set("--glass-kit-base-rgb", "0 113 227");

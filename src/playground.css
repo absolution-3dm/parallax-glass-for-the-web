@@ -490,7 +490,23 @@ main[data-glass-regions] {
   position: absolute;
   inset: 0;
   overflow: visible;
-  will-change: transform;
+  pointer-events: none;
+}
+
+/* Once drawn, keep the transparent DOM stationary. Moving it too would
+   invalidate the navigation backdrop twice per animation step. */
+.hero-orbit__capsule-glass:not([data-glass-optics="lit"]) {
+  translate: 0 calc(var(--glass-offset-y, 0) * 1px);
+}
+
+.hero-orbit__capsule-glass[data-glass-optics="lit"] {
+  --glass-render-offset-y: var(--glass-offset-y);
+}
+
+/* This stage has no final shell blur. Keep its foreground independent
+   of the artwork once WebGL has drawn the matching surface. */
+.hero [data-glass-optics="lit"] {
+  backdrop-filter: none !important;
 }
 
 /* Keep saturation from compounding across the stacked CSS backdrops. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { LiquidGlassStage } from "../registry/liquid-glass/liquid-glass-stage";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
 import { HeroActions } from "./playground/hero-actions";
@@ -10,14 +11,26 @@ import { Appear, AppearItem, PageShell } from "./playground/page-motion";
 import { SiteNavigation } from "./playground/site-navigation";
 import { HomeSeoContent, SiteFooter } from "./seo-pages";
 
-// Soften the backdrop while keeping the pane edges sharp.
+// A deeper bevel bends the scene and rear panes. Keep the expensive
+// eight-sample reflection band narrow.
 const heroSettings = {
-  blurRadius: 8,
-  refThickness: 24,
-  refDistance: 0.032,
-  refDispersion: 9.5,
-  reflectionWidth: 8,
+  blurRadius: 5,
+  refThickness: 32,
+  refDistance: 0.055,
+  refFactor: 1.85,
+  refSplay: 55,
+  refDispersion: 7,
+  reflectionWidth: 4,
   refFresnelFactor: 14,
+};
+
+// A full desktop ray can cross several bevels on the smaller mobile faces.
+const compactHeroSettings = {
+  ...heroSettings,
+  refThickness: 25,
+  refDistance: 0.042,
+  refDispersion: 4,
+  refSplay: 45,
 };
 
 export function Playground() {
@@ -33,13 +46,23 @@ export function Playground() {
 }
 
 function HomeContent() {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const layout = matchMedia("(max-width: 720px)");
+    const sync = () => setCompact(layout.matches);
+    sync();
+    layout.addEventListener("change", sync);
+    return () => layout.removeEventListener("change", sync);
+  }, []);
+
   return (
     <main id="top" data-glass-regions="">
-      <section className="hero" id="menu">
+      <section className="hero" id="menu" data-glass-underlay="">
         <LiquidGlassStage
           decorativeBackdrop
+          maxPixelRatio={1.5}
           style={{ height: "100%" }}
-          settings={heroSettings}
+          settings={compact ? compactHeroSettings : heroSettings}
           backdrop={
             <div className="hero-media" aria-hidden="true">
               <img

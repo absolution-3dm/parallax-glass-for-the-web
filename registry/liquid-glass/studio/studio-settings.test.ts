@@ -3,13 +3,18 @@ import { bindStudioUniforms, siteDefaults, studioDefaults, studioFloats } from "
 
 it("uses the tuned portfolio material and keeps the Studio comparison independent", () => {
   expect(studioFloats(siteDefaults)).toMatchObject({
-    refThickness: 20.3, refFactor: 1.76, refDispersion: 7.92, extraBrightness: 4,
+    refSplay: 0, refThickness: 20.3, refFactor: 1.76, refDispersion: 7.92, extraBrightness: 4,
     reflectionStrength: 1, reflectionWidth: 2, reflectionReach: 160, saturation: 1.1,
   });
   expect(siteDefaults.shellBlur).toBe(0);
   expect(studioFloats(studioDefaults)).toMatchObject({
     themeFill: 0, reflectionStrength: 0, extraBrightness: 0, refDispersion: 7,
   });
+});
+
+it("limits splay to the outward visual direction and a maximum of 100%", () => {
+  expect(studioFloats({ ...siteDefaults, refSplay: -50 }).refSplay).toBe(0);
+  expect(studioFloats({ ...siteDefaults, refSplay: 150 }).refSplay).toBe(1);
 });
 
 it("binds Studio units and the y-up shadow offset without looking up uniforms per edit", () => {
@@ -23,7 +28,8 @@ it("binds Studio units and the y-up shadow offset without looking up uniforms pe
   expect(gl.uniform1i).toHaveBeenCalledWith("u_blurRadius", 12);
   expect(gl.uniform1f).toHaveBeenCalledWith("u_refFactor", 1.76);
   expect(gl.uniform1f).toHaveBeenCalledWith("u_glareFactor", expect.closeTo(0.8599, 6));
-  apply({ ...studioDefaults, tintColor: "#ff8800", tintOpacity: 40, glareAngle: 90, blurEdge: false });
+  apply({ ...studioDefaults, refSplay: 35, tintColor: "#ff8800", tintOpacity: 40, glareAngle: 90, blurEdge: false });
+  expect(gl.uniform1f).toHaveBeenCalledWith("u_refSplay", 0.35);
   expect(gl.getUniformLocation).not.toHaveBeenCalled();
   expect(gl.uniform1f).toHaveBeenCalledWith("u_glareAngle", Math.PI / 2);
   expect(gl.uniform1f).toHaveBeenCalledWith("u_glareRange", 30);

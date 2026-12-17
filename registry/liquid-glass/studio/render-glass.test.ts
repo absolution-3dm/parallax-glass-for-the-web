@@ -8,8 +8,11 @@ afterEach(() => {
 
 // Drive native paint events separately from layout changes. Blur radius 1
 // keeps filtering inline so every draw here is a complete refraction draw.
-function setup({ scrolling = false, nested = false, decorative = false, sectioned = false } = {}) {
+function setup({
+  scrolling = false, nested = false, decorative = false, sectioned = false, underlay = false, maxPixelRatio = 2,
+} = {}, parentSection?: object) {
   const gl = {
+    SCISSOR_TEST: 5, enable: vi.fn(), disable: vi.fn(), scissor: vi.fn(),
     NO_ERROR: 0, getError: vi.fn(() => 0), getParameter: () => 4096,
     createProgram: () => ({}), createShader: () => ({}), createTexture: () => ({}),
     shaderSource: vi.fn(), compileShader: vi.fn(), attachShader: vi.fn(), deleteShader: vi.fn(),
@@ -25,12 +28,15 @@ function setup({ scrolling = false, nested = false, decorative = false, sectione
   };
   const moveBefore = (node: { parentNode: unknown }, parent: unknown) => { node.parentNode = parent; };
   const container = {
-    top: 0, clientWidth: 900, clientHeight: 480, getBoundingClientRect() { return { top: this.top }; },
+    top: 0, clientWidth: 900, clientHeight: 480,
+    getBoundingClientRect() { return { left: 0, top: this.top, width: this.clientWidth, height: this.clientHeight }; },
     style: { height: "", removeProperty: vi.fn() },
-    insertBefore: vi.fn(), contains: () => false,
+    insertBefore: vi.fn((node: { parentNode: unknown }) => moveBefore(node, container)), contains: () => false,
     moveBefore: (node: { parentNode: unknown }) => moveBefore(node, container),
   };
-  const sections = [480, 375.25, 744.75].map(height => ({
+  const sections = [480, 375.25, 744.75].map((height, index) => ({
+    hasAttribute: (name: string) => underlay && index === 0 && name === "data-glass-underlay",
+    closest: (): unknown => host,
     setAttribute: vi.fn(), removeAttribute: vi.fn(), getBoundingClientRect: () => ({ height }),
   }));
   const source = {
@@ -39,21 +45,21 @@ function setup({ scrolling = false, nested = false, decorative = false, sectione
     setAttribute: vi.fn(), removeAttribute: vi.fn(),
   };
   const raster = { clearRect: vi.fn(), drawElementImage: vi.fn() };
+  const getContext = vi.fn((type: string) => type === "2d" ? raster : gl);
   function makeCanvas() {
     return Object.assign(new EventTarget(), {
       isConnected: true, width: 0, height: 0, clientWidth: 900, clientHeight: 480,
       content: "", style: {},
       setAttribute(name: string, value: string) { if (name === "content") this.content = value; },
       moveBefore(node: { parentNode: unknown }) { moveBefore(node, this); },
-      getContext: (type: string) => type === "2d" ? raster : gl,
+      getContext,
       remove: vi.fn(), requestPaint: vi.fn(), updateElementGeometry: vi.fn(),
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 480 }),
     });
   }
   const canvas = makeCanvas();
-  const drawableCanvas = nested ? makeCanvas() : canvas;
   const shells = [20, 300].map(left => ({
-    left, offsetHeight: 40, dataset: {} as Record<string, string>,
+    left, top: 50, offsetHeight: 40, dataset: {} as Record<string, string>,
     style: {
       opacity: "1", borderTopLeftRadius: "20px",
       getPropertyValue: () => "", setProperty: vi.fn(), removeProperty: vi.fn(),
@@ -61,15 +67,17 @@ function setup({ scrolling = false, nested = false, decorative = false, sectione
     classList: { contains: () => false }, checkVisibility: () => true,
     hasAttribute: () => false, closest: (): unknown => host,
     removeAttribute() { delete this.dataset.glassOptics; },
-    getBoundingClientRect() { return { left: this.left, top: 50, width: 120, height: 40 }; },
+    getBoundingClientRect() { return { left: this.left, top: this.top, width: 120, height: 40 }; },
   }));
   const outer = { append: vi.fn() };
   const host = Object.assign(new EventTarget(), {
-    parentElement: { closest: () => nested ? outer : null },
+    parentElement: parentSection ?? { closest: () => nested ? outer : null },
+    append: vi.fn(),
     querySelectorAll: () => shells,
   });
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { devicePixelRatio: 1, setTimeout: () => 0 }));
-  vi.stubGlobal("document", { createElement: vi.fn().mockReturnValueOnce(canvas).mockReturnValue(drawableCanvas) });
+  // The viewport and its child receive the same window scroll events.
+  if (!parentSection) vi.stubGlobal("window", Object.assign(new EventTarget(), { devicePixelRatio: 1, setTimeout: () => 0 }));
+  vi.stubGlobal("document", { createElement: vi.fn(makeCanvas).mockReturnValueOnce(canvas) });
   vi.stubGlobal("DOMMatrix", class {
     translate(x: number, y: number) { return { x, y }; }
   });
@@ -80,14 +88,43 @@ function setup({ scrolling = false, nested = false, decorative = false, sectione
   vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
   const report = vi.fn();
   const runtime = renderGlass(host as unknown as HTMLElement, source as unknown as HTMLElement,
-    { blurRadius: 1 }, report, scrolling)!;
+    { blurRadius: 1 }, report, scrolling, maxPixelRatio)!;
+  const drawableCanvas = source.parentNode as unknown as ReturnType<typeof makeCanvas>;
   function paint(changedElements: unknown[] = []) {
     drawableCanvas.dispatchEvent(Object.assign(new Event("paint"), { changedElements }));
   }
-  return { gl, canvas, source, container, host, shells, runtime, report, paint, outer, drawableCanvas, raster, sections };
+  return { gl, canvas, source, container, host, shells, runtime, report, paint, outer, drawableCanvas, raster, sections, getContext };
+}
+
+function setupUnderlay() {
+  const page = setup({ scrolling: true, sectioned: true, underlay: true });
+  const art = setup({ nested: true, decorative: true, maxPixelRatio: 1.5 }, page.sections[0]);
+  window.devicePixelRatio = 2;
+  for (const shell of art.shells) shell.top = 340;
+  page.runtime.update({ blurRadius: 12 });
+  art.runtime.update({ blurRadius: 5 });
+  art.paint([art.source]);
+  page.paint([page.source]);
+  return { page, art, gl: page.gl };
 }
 
 describe("stage paint lifecycle", () => {
+  it("caps decorative backing pixels while preserving CSS coordinates", () => {
+    const { gl, canvas, drawableCanvas, paint, runtime } = setup({
+      nested: true, decorative: true, maxPixelRatio: 1.5,
+    });
+    window.devicePixelRatio = 2;
+    paint();
+    expect(canvas.width).toBe(1350);
+    expect(drawableCanvas.height).toBe(720);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uViewport", 900, 480);
+    window.devicePixelRatio = 1;
+    paint();
+    expect(canvas.width).toBe(900);
+    expect(drawableCanvas.height).toBe(480);
+    runtime.dispose();
+  });
+
   it("scrolls the original backdrop and its hit targets together beneath a fixed lens", () => {
     const { gl, canvas, container, source, paint, report, shells } = setup({ scrolling: true });
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -145,8 +182,11 @@ describe("stage paint lifecycle", () => {
     const { gl, source, container, paint, runtime } = setup({ scrolling: true, sectioned: true });
     runtime.update({ blurRadius: 12 });
     paint([source]);
-    // The page spans 1600 rows. Only the 720 padded rows are filtered at half resolution.
+    // The page spans 1600 rows. The padded 720-row window uses half-resolution targets.
     expect(gl.texImage2D.mock.calls.map(args => args[4])).toEqual([1600, 360, 360]);
+    // Include 240 scroll rows, a 90px shell bottom, the dispersed ray and kernel.
+    expect(gl.scissor).toHaveBeenCalledWith(0, 0, 450, 234);
+    expect(gl.disable).toHaveBeenCalledWith(gl.SCISSOR_TEST);
     gl.texElementSubImage2D.mockClear();
     gl.drawArrays.mockClear();
     function scrollTo(y: number) {
@@ -163,6 +203,104 @@ describe("stage paint lifecycle", () => {
     expect(gl.uniform4f).toHaveBeenCalledWith("uSource", -30, 720, 470, 720);
     expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
     runtime.dispose();
+  });
+
+  it("draws moving underlay lenses in the viewport context without uploading either backdrop again", () => {
+    const { page, art, gl } = setupUnderlay();
+    expect(art.getContext.mock.calls.map(([type]) => type)).toEqual(["2d"]);
+    expect(page.host.append).toHaveBeenCalledWith(art.drawableCanvas);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uUnderlayRows", 0, 960);
+    expect(art.raster.drawElementImage).toHaveBeenCalledWith(art.source, 0, 0, 1350, 720);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(page.sections.length);
+    expect(gl.texSubImage2D).toHaveBeenCalledOnce();
+    gl.drawArrays.mockClear();
+    gl.scissor.mockClear();
+    page.canvas.requestPaint.mockClear();
+    for (const shell of art.shells) shell.left += 80;
+    art.host.dispatchEvent(new Event("scroll"));
+    art.paint();
+    expect(page.canvas.requestPaint).toHaveBeenCalled();
+    page.paint();
+    // Both lens footprints lie below the navigation's filtered rows.
+    // The scissor must erase the old position as well as draw the new one.
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    const [x, , width, height] = gl.scissor.mock.calls[0];
+    expect(x).toBeLessThanOrEqual(20 * 1.5);
+    expect(x + width).toBeGreaterThanOrEqual((300 + 80 + 120) * 1.5);
+    expect(height).toBeLessThan(720);
+    expect(gl.disable).toHaveBeenLastCalledWith(gl.SCISSOR_TEST);
+
+    // Scrolling into previously invalidated rows restores the three blur
+    // passes once, then reuses the expanded coverage on the next scroll.
+    gl.drawArrays.mockClear();
+    page.container.top = -160;
+    window.dispatchEvent(new Event("scroll"));
+    page.paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    page.container.top = -170;
+    window.dispatchEvent(new Event("scroll"));
+    page.paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    // At this offset the same animation is within reach of the lens.
+    // Refresh its Gaussian without waiting for a change to the page DOM.
+    gl.drawArrays.mockClear();
+    art.shells[1].left += 10;
+    art.host.dispatchEvent(new Event("scroll"));
+    art.paint();
+    page.paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(page.sections.length);
+    expect(gl.texSubImage2D).toHaveBeenCalledOnce();
+    expect(art.raster.drawElementImage).toHaveBeenCalledOnce();
+    page.runtime.dispose();
+  });
+
+  it("skips a static rear control but includes any pane in front of a changed lens", () => {
+    const { page, art, gl } = setupUnderlay();
+    function move(index: number) {
+      gl.scissor.mockClear();
+      art.shells[index].top -= 5;
+      art.host.dispatchEvent(new Event("scroll"));
+      art.paint();
+      return gl.scissor.mock.calls[0];
+    }
+    const [frontX] = move(1);
+    expect(frontX).toBeGreaterThan((20 + 120) * 1.5);
+    const [x, , width] = move(0);
+    expect(x).toBeLessThanOrEqual(20 * 1.5);
+    expect(x + width).toBeGreaterThanOrEqual((300 + 120) * 1.5);
+    page.runtime.dispose();
+  });
+
+  it("stops compositing a detached underlay and keeps the viewport live", () => {
+    const { page, art, gl } = setupUnderlay();
+    gl.uniform2f.mockClear();
+    gl.drawArrays.mockClear();
+    art.runtime.dispose();
+    page.paint();
+    expect(art.source.parentNode).toBe(art.container);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uUnderlayRows", 0, 0);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(page.report).toHaveBeenLastCalledWith("webgl");
+    page.runtime.dispose();
+  });
+
+  it("restores both original backdrops and CSS paint on shared context loss", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { page, art, gl } = setupUnderlay();
+    for (const stage of [page, art]) expect(stage.report).toHaveBeenLastCalledWith("webgl");
+    page.canvas.dispatchEvent(new Event("webglcontextlost"));
+    gl.drawArrays.mockClear();
+    for (const stage of [page, art]) {
+      expect(stage.source.parentNode).toBe(stage.container);
+      expect(stage.report).toHaveBeenLastCalledWith("css");
+      expect(stage.shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+      stage.runtime.dispose();
+      stage.paint([stage.source]);
+      expect(stage.drawableCanvas.remove).toHaveBeenCalledOnce();
+    }
+    expect(gl.drawArrays).not.toHaveBeenCalled();
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(3); // two blur chains and the underlay
   });
 
   it("keeps the decorative source outside the viewport drawable and reuses it during a drag", () => {

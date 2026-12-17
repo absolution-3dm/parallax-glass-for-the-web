@@ -8,6 +8,8 @@ import { observeNearViewport } from "./viewport-visibility";
 import type { StudioSettings } from "./studio/studio-settings";
 import type { GlassRenderer } from "./studio/render-glass";
 
+let rendererModule: Promise<typeof import("./studio/render-glass")> | undefined;
+
 export type LiquidGlassStageProps = {
   /** The original surface to draw, filling the stage. Never pass a copy of the page. */
   backdrop: ReactNode;
@@ -16,6 +18,8 @@ export type LiquidGlassStageProps = {
   className?: string;
   style?: CSSProperties;
   settings?: Partial<StudioSettings>;
+  /** Upper bound for the WebGL backing resolution, in device pixels per CSS pixel. */
+  maxPixelRatio?: number;
   renderer?: "auto" | "css";
   /** Keep controls fixed over an in-flow backdrop that scrolls with the document. */
   viewport?: boolean;
@@ -27,7 +31,7 @@ export type LiquidGlassStageProps = {
 /** A bounded drawable with its own material and at most eight active lenses. */
 export function LiquidGlassStage({
   backdrop, children, className, style, settings, renderer = "auto",
-  viewport = false, decorativeBackdrop = false, onRendererChange,
+  viewport = false, decorativeBackdrop = false, maxPixelRatio = 2, onRendererChange,
 }: LiquidGlassStageProps) {
   const host = useRef<HTMLDivElement>(null);
   const source = useRef<HTMLDivElement>(null);
@@ -54,8 +58,12 @@ export function LiquidGlassStage({
     const stop = observeNearViewport(stage, near => {
       if (!near || started) return;
       started = true;
-      void import("./studio/render-glass").then(({ renderGlass }) => {
-        if (!cancelled) runtime.current = renderGlass(stage, drawable, current.current.settings, report, viewport);
+      rendererModule ??= import("./studio/render-glass");
+      void rendererModule.then(async ({ renderGlass }) => {
+        // A viewport and its decorative first section can become visible
+        // together. Let the viewport register its WebGL context first.
+        if (decorativeBackdrop && stage.parentElement?.hasAttribute("data-glass-underlay")) await Promise.resolve();
+        if (!cancelled) runtime.current = renderGlass(stage, drawable, current.current.settings, report, viewport, maxPixelRatio);
       }).catch(error => {
         if (!cancelled) console.warn("Using CSS glass", error);
       });
@@ -66,7 +74,7 @@ export function LiquidGlassStage({
       runtime.current?.dispose();
       runtime.current = undefined;
     };
-  }, [renderer, viewport, decorativeBackdrop]);
+  }, [renderer, viewport, decorativeBackdrop, maxPixelRatio]);
 
   return (
     <div ref={host} data-glass-renderer="css" data-glass-viewport={viewport ? "" : undefined} className={className}

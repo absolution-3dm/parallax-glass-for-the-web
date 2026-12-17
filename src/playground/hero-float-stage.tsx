@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  cancelFrame,
+  frame,
   motion,
   useMotionValue,
   useSpring,
   useTransform,
+  type MotionStyle,
   type MotionValue,
 } from "motion/react";
 import { observeNearViewport } from "../../registry/liquid-glass/viewport-visibility";
@@ -28,8 +31,10 @@ const faceStyle = {
 const HERO_FLOAT_AMPLITUDE_PX = 5;
 const HERO_FLOAT_PERIOD_SEC = 5.6;
 const HERO_FLOAT_PHASE_STEP = 0.9;
-const HERO_FLOAT_FPS = 12;
-const HERO_FLOAT_RESUME_MS = 120;
+// A 5px, 5.6s sine moves at most 0.187px per step. Pointer springs
+// still run at display rate, independently of the idle wave.
+const HERO_FRAME_MS = 1000 / 30;
+const SCROLL_SETTLE_MS = 120;
 
 /** Lift neighboring panes together so their bevels stay apart during a hover. */
 const HERO_PULL_DISTANCE_RATIO = 0.09;
@@ -111,7 +116,7 @@ function HeroStackPanel({
   const zIndex = HERO_CAPSULE_COUNT - index;
   const floatPhase = index * HERO_FLOAT_PHASE_STEP;
 
-  const pull = useSpring(0, { stiffness: 280, damping: 28, mass: 0.55 });
+  const pull = useSpring(0, { stiffness: 280, damping: 28, mass: 0.55, restDelta: 0.004, restSpeed: 0.08 });
 
   useEffect(() => {
     const syncPull = (px: number | null) => {
@@ -140,8 +145,9 @@ function HeroStackPanel({
         top: (1 - rest.scale) * height / 2,
         zIndex,
         x: rest.x,
-        y,
-      }}
+        // Either CSS or the shader applies the lift, never both.
+        "--glass-offset-y": y,
+      } as MotionStyle}
     >
       <LiquidGlass
         width="100%"
@@ -150,6 +156,7 @@ function HeroStackPanel({
         style={faceStyle}
         material={heroStackMaterial}
         pointerHighlight={false}
+        pointerAttraction={false}
         className="hero-orbit__capsule-glass"
       />
     </motion.div>
@@ -160,7 +167,7 @@ export function HeroFloatStage() {
   const stageRef = useRef<HTMLDivElement>(null);
   const clusterRef = useRef<HTMLDivElement>(null);
   const [metrics, setMetrics] = useState(HERO_PANEL_FALLBACK);
-  const reduceMotionRef = useRef(false);
+  const motionPaused = useRef(true);
 
   // A normal pointer exit springs back. Hidden panes reset immediately.
   const pullPointerX = useMotionValue<number | null>(null);
@@ -170,41 +177,39 @@ export function HeroFloatStage() {
     const cluster = clusterRef.current;
     if (!cluster) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0;
-    let resumeTimer = 0;
     let visible = false;
-    let lastUpdate = 0;
-    const frameInterval = 1000 / HERO_FLOAT_FPS;
-    function tick(now: number) {
-      const elapsed = now - lastUpdate;
-      if (elapsed >= frameInterval) {
-        const step = elapsed - (elapsed % frameInterval);
-        lastUpdate += step;
-        floatClock.set(floatClock.get() + step / 1000);
-      }
-      frame = requestAnimationFrame(tick);
+    let scrollTimer = 0;
+    let next = 0;
+    function tick({ timestamp }: { timestamp: number }) {
+      if (timestamp + 0.5 < next) return;
+      floatClock.set(floatClock.get() + HERO_FRAME_MS / 1000);
+      // Keep a stable cadence on high-refresh displays without catching up
+      // missed frames after a stall.
+      next += HERO_FRAME_MS;
+      if (next <= timestamp) next = timestamp + HERO_FRAME_MS;
     }
     function sync() {
-      reduceMotionRef.current = reduced.matches;
-      cancelAnimationFrame(frame);
-      if (!visible || document.hidden || reduced.matches) {
+      const paused = !visible || document.hidden || reduced.matches || scrollTimer !== 0;
+      motionPaused.current = paused;
+      if (paused) {
+        cancelFrame(tick);
         pullPointerX.set(null);
         if (reduced.matches) floatClock.set(0);
-      } else if (!resumeTimer) {
-        // Resume from the last displayed phase, excluding time spent paused.
-        lastUpdate = performance.now();
-        frame = requestAnimationFrame(tick);
+      } else {
+        next = performance.now() + HERO_FRAME_MS;
+        frame.update(tick, true);
       }
     }
     function pauseForScroll() {
-      // A single wave step invalidates both the hero and the scrolling texture.
-      if (!visible || reduceMotionRef.current) return;
-      if (!resumeTimer) cancelAnimationFrame(frame);
-      window.clearTimeout(resumeTimer);
-      resumeTimer = window.setTimeout(() => {
-        resumeTimer = 0;
+      // Keep the hero texture stable while the navigation scrolls over it.
+      // Retain the last wave phase, including when scrolling back into view.
+      const started = !scrollTimer;
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = 0;
         sync();
-      }, HERO_FLOAT_RESUME_MS);
+      }, SCROLL_SETTLE_MS);
+      if (started) sync();
     }
     const stop = observeNearViewport(cluster, near => {
       visible = near;
@@ -215,9 +220,9 @@ export function HeroFloatStage() {
     reduced.addEventListener("change", sync);
     return () => {
       stop();
-      window.clearTimeout(resumeTimer);
-      cancelAnimationFrame(frame);
+      window.clearTimeout(scrollTimer);
       window.removeEventListener("scroll", pauseForScroll);
+      cancelFrame(tick);
       document.removeEventListener("visibilitychange", sync);
       reduced.removeEventListener("change", sync);
     };
@@ -276,11 +281,11 @@ export function HeroFloatStage() {
     };
 
     const clearPull = () => {
-      pullPointerX.set(10_000);
+      if (!motionPaused.current) pullPointerX.set(10_000);
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (reduceMotionRef.current) return;
+      if (motionPaused.current || event.pointerType === "touch") return;
       if (!hasHitBounds) syncClusterBounds();
       if (!hasHitBounds) return;
 

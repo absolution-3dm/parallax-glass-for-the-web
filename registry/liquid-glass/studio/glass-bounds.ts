@@ -64,7 +64,7 @@ export function createGlassBounds() {
   const active: HTMLElement[] = [];
   const bounds = {
     rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active,
-    count: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, measure,
+    count: 0, firstChanged: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, measure,
   };
   let lastLeft = NaN, lastTop = NaN;
 
@@ -119,11 +119,16 @@ export function createGlassBounds() {
     let count = 0, topEnd = 0, bottomStart = viewport.height;
     let navigationIndex = -1, dragIndex = -1;
     let changed = false;
+    bounds.firstChanged = 0;
     let navigation: HTMLElement | null = null;
     for (const shell of shells) {
       if (!shell.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const rect = shell.getBoundingClientRect();
-      const left = rect.left - viewport.left, top = rect.top - viewport.top;
+      const style = getComputedStyle(shell);
+      // Decorative faces can animate in the shader without moving a DOM layer.
+      const offsetY = Number(style.getPropertyValue("--glass-render-offset-y"));
+      const dy = Number.isFinite(offsetY) ? offsetY : 0;
+      const left = rect.left - viewport.left, top = rect.top - viewport.top + dy;
       const { width, height } = rect;
       if (width <= 0 || height <= 0 || left + width <= 0 || top + height <= 0 ||
           left >= viewport.width || top >= viewport.height) continue;
@@ -133,9 +138,9 @@ export function createGlassBounds() {
       if (navigation && shell.classList.contains("glass-segmented-surface")) continue;
       if (shell.classList.contains("glass-segmented-drag-surface") &&
           (!navigation || !navigation.contains(shell))) continue;
-      const style = getComputedStyle(shell);
       const strength = materialStrength(style);
       if (!strength) continue;
+      if (!changed) bounds.firstChanged = count;
       // Use the measured scale for magnetic presses, auto-height previews
       // and toolbar transitions. A rounded-full value clamps to half height.
       if (measureFace(style, count)) changed = true;
@@ -198,7 +203,9 @@ export function createGlassBounds() {
       selectionFill[1] = 0;
       changed = true;
     }
-    changed ||= count !== bounds.count || navigationIndex !== bounds.navigationIndex || dragIndex !== bounds.dragIndex;
+    const repacked = count !== bounds.count || navigationIndex !== bounds.navigationIndex || dragIndex !== bounds.dragIndex;
+    if (repacked || navigation) bounds.firstChanged = 0;
+    changed ||= repacked;
     bounds.navigationIndex = navigationIndex;
     bounds.dragIndex = dragIndex;
     bounds.count = count;

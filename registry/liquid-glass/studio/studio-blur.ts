@@ -85,6 +85,8 @@ function compile(gl: WebGL2RenderingContext) {
       program,
       grid: gl.getUniformLocation(program, "uGrid"),
       windowRows: gl.getUniformLocation(program, "uWindow"),
+      underlay: gl.getUniformLocation(program, "uUnderlay"),
+      underlayRows: gl.getUniformLocation(program, "uUnderlayRows"),
       step: gl.getUniformLocation(program, "uStep"),
       weights: gl.getUniformLocation(program, "uKernel[0]"),
     };
@@ -101,7 +103,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
   let framebuffer: WebGLFramebuffer | null = null;
   const targets: WebGLTexture[] = [];
   let lastSource: WebGLTexture | null = null;
-  let lastWidth = 0, lastHeight = 0, lastRadius = 0, lastHead = 0;
+  let lastWidth = 0, lastHeight = 0, lastRadius = 0, lastHead = 0, lastRows = 0;
   let w = 0, h = 0;
 
   function dispose() {
@@ -115,16 +117,18 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
     lastRadius = w = h = 0;
   }
 
-  function prepare(source: WebGLTexture, width: number, height: number, radius: number, dirty: boolean, head = 0) {
+  function prepare(source: WebGLTexture, width: number, height: number, radius: number, dirty: boolean, head = 0, rows = height,
+    layerHeight = 0, top = 0) {
     // Release both full-size intermediates when returning to the inline
     // preset. They can otherwise outlive the tuner for the entire page.
     if (radius <= 1) {
       if (pass) dispose();
       return source;
     }
+    let clipped = false;
     try {
       if (!dirty && source === lastSource && width === lastWidth && height === lastHeight &&
-          radius === lastRadius && head === lastHead) {
+          radius === lastRadius && head === lastHead && rows <= lastRows) {
         return targets[1];
       }
 
@@ -156,13 +160,23 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
           }
         }
       }
-      const { program, weights, step, grid, windowRows } = pass;
+      const { program, weights, step, grid, windowRows, underlay, underlayRows } = pass;
       gl.useProgram(program);
+      if (layerHeight) gl.uniform1i(underlay, 2);
       gl.viewport(0, 0, w, h);
+      // Keep the full UV grid. Cover the vertical kernel and bilinear reads
+      // below the last visible sample, including on odd-sized targets.
+      const end = Math.ceil(rows * h / height) + Math.ceil(radius / scale) + 2;
+      if (end < h) {
+        gl.enable(gl.SCISSOR_TEST);
+        clipped = true;
+        gl.scissor(0, 0, w, end);
+      }
       if (radius !== lastRadius) gl.uniform2fv(weights, kernel(radius / scale));
       const draw = (input: WebGLTexture, output: WebGLTexture, x: number, y: number) => {
         // Extract the page window on the first pass. Intermediates are linear.
         gl.uniform2f(windowRows, input === source ? head : 0, input === source ? height : h);
+        gl.uniform2f(underlayRows, top, input === source ? layerHeight : 0);
         gl.bindTexture(gl.TEXTURE_2D, input);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, output, 0);
         gl.uniform2f(step, x, y);
@@ -180,16 +194,25 @@ export function createStudioBlur(gl: WebGL2RenderingContext) {
       lastHeight = height;
       lastRadius = radius;
       lastHead = head;
+      lastRows = clipped ? rows : height;
       return targets[1];
     } catch (error) {
       dispose();
       throw error;
     } finally {
+      if (clipped) gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, source);
     }
   }
 
-  return { prepare, dispose };
+  // Keep the rows above a moving underlay. Leave room for the vertical
+  // kernel, decimation footprint and bilinear reads on both grids.
+  function invalidateFrom(row: number) {
+    if (!h) return;
+    lastRows = Math.min(lastRows, Math.floor(row - lastRadius - 4 * lastHeight / h - 2));
+  }
+
+  return { prepare, dispose, invalidateFrom };
 }

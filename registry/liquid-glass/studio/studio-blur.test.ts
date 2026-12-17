@@ -4,6 +4,7 @@ import { createStudioBlur } from "./studio-blur";
 function harness() {
   const source = {} as WebGLTexture;
   const gl = {
+    SCISSOR_TEST: 5, enable: vi.fn(), disable: vi.fn(), scissor: vi.fn(),
     TEXTURE0: 1, TEXTURE_2D: 2, FRAMEBUFFER: 3, FRAMEBUFFER_COMPLETE: 4, NO_ERROR: 0,
     createProgram: vi.fn(() => ({})), createShader: vi.fn(() => ({})),
     shaderSource: vi.fn(), compileShader: vi.fn(), attachShader: vi.fn(), linkProgram: vi.fn(),
@@ -33,6 +34,35 @@ it("shares one cached backdrop across changes to lens geometry and lighting", ()
   gl.drawArrays.mockClear();
   expect(prepare(source, 800, 1000, 12, false)).toBe(blurred);
   expect(gl.drawArrays).not.toHaveBeenCalled();
+});
+
+it.each([5, 12])("composites the underlay only when reading the page at radius %i", radius => {
+  const { gl, source, prepare } = harness();
+  prepare(source, 800, 1000, radius, true, 760, 400, 640, 120);
+  expect(gl.uniform1i).toHaveBeenCalledWith("uUnderlay", 2);
+  const passes = gl.uniform2f.mock.calls.filter(([name]) => name === "uUnderlayRows");
+  expect(passes[0]).toEqual(["uUnderlayRows", 120, 640]);
+  expect(passes.slice(1).map(call => call[2])).toEqual(radius > 8 ? [0, 0] : [0]);
+});
+
+it("retains only the blur above the earliest underlay change, including kernel support", () => {
+  const { gl, source, prepare, invalidateFrom } = harness();
+  const filter = (rows: number) => prepare(source, 801, 1001, 12, false, 0, rows, 640);
+  const blurred = filter(550);
+  gl.drawArrays.mockClear();
+  invalidateFrom(350);
+  invalidateFrom(520);
+  expect(filter(320)).toBe(blurred);
+  expect(gl.drawArrays).not.toHaveBeenCalled();
+  // Rows just above the changed pixels still sample them in the vertical pass.
+  expect(filter(340)).toBe(blurred);
+  expect(gl.drawArrays).toHaveBeenCalledTimes(3);
+  filter(340);
+  expect(gl.drawArrays).toHaveBeenCalledTimes(3);
+  invalidateFrom(-10);
+  filter(320);
+  expect(gl.drawArrays).toHaveBeenCalledTimes(6);
+  expect(gl.texImage2D).toHaveBeenCalledTimes(2);
 });
 
 it("unwraps only the source pass and invalidates the blur when the row origin changes", () => {
@@ -120,4 +150,17 @@ it("restores the page texture and releases partial allocations on failure", () =
   expect(gl.deleteProgram).toHaveBeenCalledTimes(2);
   expect(gl.bindTexture).toHaveBeenLastCalledWith(gl.TEXTURE_2D, source);
   expect(gl.bindFramebuffer).toHaveBeenLastCalledWith(gl.FRAMEBUFFER, null);
+});
+
+it("clips every blur pass with kernel padding and extends coverage when needed", () => {
+  const { gl, source, prepare } = harness();
+  const out = prepare(source, 800, 1000, 12, true, 0, 300);
+  expect(gl.scissor).toHaveBeenCalledWith(0, 0, 400, 158);
+  expect(gl.disable).toHaveBeenCalledWith(gl.SCISSOR_TEST);
+  expect(prepare(source, 800, 1000, 12, false, 0, 240)).toBe(out);
+  expect(gl.drawArrays).toHaveBeenCalledTimes(3);
+  prepare(source, 800, 1000, 12, false);
+  expect(gl.drawArrays).toHaveBeenCalledTimes(6);
+  expect(gl.scissor).toHaveBeenCalledTimes(1);
+  expect(gl.texImage2D).toHaveBeenCalledTimes(2);
 });

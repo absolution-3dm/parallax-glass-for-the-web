@@ -36,6 +36,7 @@ uniform float u_reflectionReach;
 uniform float u_reflectionStrength;
 uniform float u_reflectionWidth;
 uniform float u_extraBrightness;
+uniform float u_refSplay;
 uniform float u_themeFill;
 uniform float u_saturation;
 uniform float u_selectionStrength;
@@ -320,24 +321,41 @@ Intersection intersectLayer(int i, vec2 point, float pixel) {
   if (inset <= -0.5 * pixel) return miss;
 
   float depth = max(0.0, inset);
+  float weight = uStrengths[i] * clamp(inset / pixel + 0.5, 0.0, 1.0);
+  // Beyond the bevel and both rim effects, the normal cannot affect the
+  // ray or lighting. Keep depth and coverage for pointer light and tint.
+  if (i != uDrag && (depth >= u_refThickness || u_refFactor <= 1.0) &&
+      depth >= u_darkEdgeWidth + max(u_darkEdgeSoftness, 0.5 * pixel) &&
+      depth >= reflectionWidth(i)) {
+    return Intersection(Surface(vec2(0.0), depth, 0.0, 0.0), vec2(0.0), 1.0, weight);
+  }
   vec2 arc = max(box + radius, 0.0);
   vec2 normal = dot(arc, arc) > 0.0 ? normalize(arc)
               : (box.x > box.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
   normal *= sign(p);
+  // Project the local position onto the edge tangent. This vanishes at
+  // each midpoint and on circles, and varies continuously around corners.
+  float splay = 0.0;
+  if (u_refSplay != 0.0) {
+    vec2 tangent = vec2(-normal.y, normal.x);
+    splay = u_refSplay * dot(p, tangent) / max(halfSize.x, halfSize.y);
+  }
   if (uFaceSizes[i].x > 0.0) {
     // Transform the tangent line through p as a covector. Its XY part
     // gives the screen normal for refraction and exterior reflections.
     vec3 line = vec3(normal, -dot(normal, p)) * uInverses[i];
     normal = line.xy / max(length(line.xy), 0.00001);
   }
-  float weight = uStrengths[i] * clamp(inset / pixel + 0.5, 0.0, 1.0);
   // The pressed chip uses the rim normal for light only.
   if (i == uDrag) {
     return Intersection(Surface(normal, depth, uGlow[i], 0.0), vec2(0.0), 0.0, weight);
   }
   float bend = studioRefraction(depth);
   float travel = u_refDistance * 1414.213562;
+  // Only the sampling ray fans out. Keep the lighting normal unchanged.
   vec2 ray = -normal * (bend * travel);
+  // Sample toward the midpoint so the visible pattern spreads outward.
+  ray -= vec2(-normal.y, normal.x) * (splay * bend * travel);
   float blur = u_blurEdge > 0 || bend <= 0.0 ? 1.0 : depth / u_refThickness;
   Surface surface = Surface(normal, depth, uGlow[i], darkEdge(p, halfSize - radius, radius, normal, depth, pixel));
   return Intersection(surface, ray, blur, weight);
@@ -369,7 +387,9 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
   // be hit (or missed) even when the original screen point says otherwise.
   for (int i = uCount - 1; i >= 0; --i) {
     if (i == uDrag) continue;
-    if (mask == 0 && (candidates & (1 << i)) == 0) continue;
+    // A flat face leaves the centre ray inside the original candidate
+    // mask. Displaced rays and subpixel samples still test lower outlines.
+    if ((candidates & (1 << i)) == 0 && (mask == 0 || (!split && q == pagePoint))) continue;
     Intersection hit = intersectLayer(i, q, pixel);
     // A displaced red or blue ray can meet a different part of the next
     // bevel. Reuse green's geometry until the first dispersive bend.

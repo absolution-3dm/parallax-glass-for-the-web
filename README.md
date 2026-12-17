@@ -151,6 +151,7 @@ The stage merges partial settings with [the site defaults](registry/liquid-glass
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `refThickness`, `refDistance`, `refFactor` | 20.3, 0.05, 1.76 | Bevel width, sampling distance and refractive index |
+| `refSplay` | 0% | From 0% to 100%, spreads the visible pattern toward both ends of each edge. |
 | `refDispersion` | 7.92 | Separation of red and blue around the green ray. Zero skips the extra samples. |
 | `reflectionStrength`, `reflectionWidth`, `reflectionReach` | 100%, 2 px, 160 px | How strongly the rim reflects nearby light, how wide it is and how far it looks |
 | `blurRadius`, `shellBlur` | 12, 0 | GPU blur radius in backing pixels and optional final shell blur in CSS pixels |
@@ -191,6 +192,7 @@ to save the WebGL settings separately.
 | `backdrop` | Required | React content to draw behind the lenses |
 | `children` | Required | Foreground glass and controls |
 | `settings` | `siteDefaults` | Partial `StudioSettings` from `studio/studio-settings` |
+| `maxPixelRatio` | 2 | Caps WebGL backing resolution between 1 and 2 without resizing foreground controls. |
 | `renderer` | `"auto"` | Attempt WebGL when supported, or use `"css"` to disable it |
 | `onRendererChange` | — | Receives `"css"` or `"webgl"` |
 | `className`, `style` | — | CSS class and inline styles for the stage |

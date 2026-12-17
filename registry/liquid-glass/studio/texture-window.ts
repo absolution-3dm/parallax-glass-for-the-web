@@ -85,9 +85,19 @@ export function textureWindow(
 // REPEAT joins the two physical bands. Clamp at the logical ends first
 // so bilinear taps at the top of the page never see the bottom of the cache.
 export const sampleWindow = `
+uniform sampler2D uUnderlay;
+uniform vec2 uUnderlayRows; // window top and first-section height in page pixels
 vec4 sampleWindow(sampler2D source, vec2 uv, vec2 windowRows) {
-  uv.y = (clamp(uv.y * windowRows.y, 0.5, windowRows.y - 0.5) + windowRows.x)
-       / float(textureSize(source, 0).y);
-  return textureLod(source, uv, 0.0);
+  float row = clamp(uv.y * windowRows.y, 0.5, windowRows.y - 0.5);
+  uv.y = (row + windowRows.x) / float(textureSize(source, 0).y);
+  vec4 page = textureLod(source, uv, 0.0);
+  float y = row + uUnderlayRows.x;
+  // The foreground is premultiplied. The framebuffer's Y axis is opposite
+  // the uploaded DOM's. Later Gaussian passes already include the artwork.
+  if (uUnderlayRows.y > 0.0 && y < uUnderlayRows.y) {
+    vec4 scene = textureLod(uUnderlay, vec2(uv.x, 1.0 - y / uUnderlayRows.y), 0.0);
+    page += scene * (1.0 - page.a);
+  }
+  return page;
 }
 `;

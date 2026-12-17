@@ -3,6 +3,7 @@
 export const studioDefaults = {
   refThickness: 20,
   refDistance: 0.05,
+  refSplay: 0,
   refFactor: 1.4,
   refDispersion: 7,
   tintColor: "#ffffff",
@@ -49,6 +50,7 @@ export const siteDefaults: StudioSettings = {
   reflectionReach: 160,
   refThickness: 20.3,
   refDistance: 0.05,
+  refSplay: 0,
   refFactor: 1.76,
   refDispersion: 7.92,
   tintColor: "#ffffff",
@@ -86,6 +88,7 @@ export function studioFloats(s: StudioSettings) {
   return {
     refThickness: s.refThickness,
     refDistance: s.refDistance,
+    refSplay: Math.min(100, Math.max(0, s.refSplay)) / 100,
     refFactor: s.refFactor,
     refDispersion: s.refDispersion,
     refFresnelRange: s.refFresnelRange,

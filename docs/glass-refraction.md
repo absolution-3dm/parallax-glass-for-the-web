@@ -61,7 +61,10 @@ refreshes only its cached rows. The renderer can cache up to 3.5 viewports,
 subject to an 80 MiB page texture budget and the device's texture size
 limit. Gaussian blur reads a smaller window of this cache. Its targets and
 pages without sections use the viewport plus at most 384 CSS pixels of
-vertical padding.
+vertical padding. When all viewport lenses are near the top and splay is
+zero, a scissor rectangle limits the blur passes to reachable rows. It
+includes the maximum dispersed ray, scroll slack and kernel support. The
+full sharp texture stays available for reflections and page content.
 
 Inside this scrolling content, a stage with static artwork can opt into
 `decorativeBackdrop`. This makes its backdrop inert. Keep links, buttons
@@ -69,6 +72,20 @@ and other interactive content in the foreground. The renderer moves the
 artwork to a separate source canvas beside the viewport canvas to avoid
 nesting native drawables in Chromium. The inner stage's WebGL output stays
 in place. Nested stages with interactive backdrops keep their CSS material.
+
+For an animated first section, the playground uses `data-glass-underlay=""`
+on that section. Use this only when a single `decorativeBackdrop` stage
+fills the section edge to edge. The artwork must be opaque and the section
+and stage backgrounds transparent. Keep text and controls above the artwork
+and avoid CSS blending or backdrop filters that depend on the artwork.
+
+In this mode both stages use the viewport's WebGL context. The decorative
+stage writes to a retained texture at its own pixel ratio. The viewport
+composites the original foreground over that texture when sampling the page,
+including on the first Gaussian pass. Moving a pane redraws its old and new
+bounds, shadows and any panes in front that could refract it. Rows above
+the change stay blurred until scrolling or a longer ray needs more rows.
+Losing the shared context restores both original backdrops and CSS paints.
 
 ## One WebGL draw for all active lenses
 
@@ -122,6 +139,12 @@ At the bevel, the sine of the incident angle follows
 transmitted angle and samples the scene along the inward normal. The bend
 fades toward the flat face. Site defaults use a thickness of 20.3, a
 distance of 0.05 and a refractive index of 1.76.
+
+The site adds `refSplay` to the Studio lens controls. It projects the local
+point onto the edge tangent and divides by the longer half-size. This signed
+fraction scales the existing bend along the screen tangent. Increasing splay
+from 0% to 100% moves samples toward the midpoint, making the visible
+pattern spread toward both ends. Zero keeps the original ray. Lighting uses the unmodified surface normal.
 
 Dispersion offsets the red and blue samples on either side of green. At
 the default `refDispersion` of 7.92, each bend is scaled by ±15.84%.
