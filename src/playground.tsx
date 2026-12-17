@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LiquidGlassStage } from "../registry/liquid-glass/liquid-glass-stage";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
 import { HeroActions } from "./playground/hero-actions";
+import { useGlassFallback } from "./playground/glass-support";
 import { HeroFloatStage } from "./playground/hero-float-stage";
 import { ComponentsShowcase, InstallationShowcase } from "./playground/installation-showcase";
 import { MaterialAttributesGrid } from "./playground/material-attributes-grid";
@@ -34,11 +35,12 @@ const compactHeroSettings = {
 };
 
 export function Playground() {
+  const onFallback = useGlassFallback();
   return (
     <PageShell>
       <IOSPointer />
       <div className="static-backdrop" aria-hidden />
-      <LiquidGlassStage viewport backdrop={<HomeContent />}>
+      <LiquidGlassStage viewport backdrop={<HomeContent />} onRendererFallback={onFallback}>
         <SiteNavigation />
       </LiquidGlassStage>
     </PageShell>
@@ -46,6 +48,7 @@ export function Playground() {
 }
 
 function HomeContent() {
+  const onFallback = useGlassFallback();
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const layout = matchMedia("(max-width: 720px)");
@@ -59,6 +62,7 @@ function HomeContent() {
     <main id="top" data-glass-regions="">
       <section className="hero" id="menu" data-glass-underlay="">
         <LiquidGlassStage
+          onRendererFallback={onFallback}
           decorativeBackdrop
           maxPixelRatio={1.5}
           style={{ height: "100%" }}

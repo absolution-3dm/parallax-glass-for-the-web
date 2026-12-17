@@ -5,6 +5,7 @@ import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
 import { LiquidGlassStage } from "../../registry/liquid-glass/liquid-glass-stage";
 import type { PreviewSettings } from "../customizer-params";
 import { vercelImageSrcSet, vercelImageUrl } from "../lib/vercel-image";
+import { useGlassFallback } from "./glass-support";
 
 type CustomizerDraggableGlassProps = PreviewSettings & {
   activeRenderer: "webgl" | "css";
@@ -26,6 +27,7 @@ export function CustomizerDraggableGlass({
   onRendererChange,
 }: CustomizerDraggableGlassProps) {
   const previewRef = useRef<HTMLDivElement>(null);
+  const onFallback = useGlassFallback();
   const glassRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ pointerId: number; start: Point } | null>(null);
   const offset = useRef<Point>({ x: 0, y: 0 });
@@ -80,6 +82,7 @@ export function CustomizerDraggableGlass({
         renderer={renderer}
         settings={settings}
         onRendererChange={onRendererChange}
+        onRendererFallback={onFallback}
         style={{ width: "100%", height: "100%" }}
         backdrop={
           <img

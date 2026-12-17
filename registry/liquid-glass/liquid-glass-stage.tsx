@@ -26,21 +26,23 @@ export type LiquidGlassStageProps = {
   /** Static art with no interaction. Can supply a texture inside a viewport stage. */
   decorativeBackdrop?: boolean;
   onRendererChange?: (renderer: "css" | "webgl") => void;
+  /** Automatic refraction failed, excluding startup CSS and explicit CSS mode. */
+  onRendererFallback?: () => void;
 };
 
 /** A bounded drawable with its own material and at most eight active lenses. */
 export function LiquidGlassStage({
   backdrop, children, className, style, settings, renderer = "auto",
-  viewport = false, decorativeBackdrop = false, maxPixelRatio = 2, onRendererChange,
+  viewport = false, decorativeBackdrop = false, maxPixelRatio = 2, onRendererChange, onRendererFallback,
 }: LiquidGlassStageProps) {
   const host = useRef<HTMLDivElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const runtime = useRef<GlassRenderer | undefined>(undefined);
-  const current = useRef({ settings, onRendererChange });
+  const current = useRef({ settings, onRendererChange, onRendererFallback });
   useLayoutEffect(() => {
-    current.current = { settings, onRendererChange };
+    current.current = { settings, onRendererChange, onRendererFallback };
     runtime.current?.update(settings);
-  }, [settings, onRendererChange]);
+  }, [settings, onRendererChange, onRendererFallback]);
 
   useLayoutEffect(() => {
     const stage = host.current;
@@ -51,7 +53,12 @@ export function LiquidGlassStage({
       current.current.onRendererChange?.(mode);
     };
     report("css");
-    if (renderer === "css" || !supportsGlassStage()) return;
+    if (renderer === "css") return;
+    const fallback = () => current.current.onRendererFallback?.();
+    if (!supportsGlassStage()) {
+      fallback();
+      return;
+    }
 
     const lifetime = new AbortController();
     const nested = decorativeBackdrop && !viewport && !!stage.parentElement?.closest("[data-glass-viewport]");
@@ -71,10 +78,16 @@ export function LiquidGlassStage({
         if (underlay) await Promise.resolve();
         const prepared = preview ? await preparePreview(lifetime.signal) : undefined;
         if (lifetime.signal.aborted) return prepared?.discard();
-        if (preview && !prepared) return;
-        runtime.current = renderGlass(stage, drawable, current.current.settings, report, viewport, maxPixelRatio, prepared);
+        if (preview && !prepared) return fallback();
+        runtime.current = renderGlass(stage, drawable, current.current.settings, mode => {
+          report(mode);
+          if (mode === "css") fallback();
+        }, viewport, maxPixelRatio, prepared);
+        if (!runtime.current) fallback();
       }).catch(error => {
-        if (!lifetime.signal.aborted) console.warn("Using CSS glass", error);
+        if (lifetime.signal.aborted) return;
+        fallback();
+        console.warn("Using CSS glass", error);
       });
     };
     // The enclosing drawable clips intersections to the visible canvas,

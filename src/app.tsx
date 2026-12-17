@@ -3,6 +3,7 @@
 import { Analytics } from "@vercel/analytics/react";
 import { AnimatePresence } from "motion/react";
 import { Playground } from "./playground";
+import { GlassSupport } from "./playground/glass-support";
 import { CustomizePage } from "./playground/customize-page";
 import { Router, useRouter } from "./playground/router";
 import {
@@ -44,7 +45,9 @@ function AppRoutes() {
 export function App({ initialPath }: { initialPath?: string }) {
   return (
     <Router initialPath={initialPath}>
-      <AppRoutes />
+      <GlassSupport>
+        <AppRoutes />
+      </GlassSupport>
       <Analytics />
     </Router>
   );

@@ -4,6 +4,7 @@
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   --page-width: 1080px;
+  --banner-height: 0px;
   /* Comfortable edge inset: ~20px phone → ~40px large desktop. */
   --page-gutter: clamp(20px, 4.5vw, 40px);
   --canvas: #010102;
@@ -171,11 +172,80 @@ a {
   background-color: #010102;
 }
 
+.refraction-banner {
+  position: sticky;
+  z-index: 101;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: max(8px, env(safe-area-inset-top)) 52px 8px;
+  border-bottom: 1px solid var(--line-strong);
+  background: #191b2b;
+  color: #e3e6ff;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.refraction-banner p {
+  margin: 0;
+  text-wrap: balance;
+}
+
+.refraction-banner strong {
+  white-space: nowrap;
+}
+
+.refraction-banner button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.refraction-banner__copy {
+  flex: 0 0 104px;
+  background: #e3e6ff;
+  color: #191b2b;
+  font-weight: 550;
+}
+
+.refraction-banner__copy:hover {
+  background: white;
+}
+
+.refraction-banner__dismiss {
+  position: absolute;
+  right: 10px;
+  width: 34px;
+  background: transparent;
+}
+
+.refraction-banner__dismiss:hover {
+  background: var(--line-strong);
+}
+
+@media (max-width: 620px) {
+  .refraction-banner {
+    gap: 8px;
+    padding-inline: 14px 44px;
+    font-size: 0.75rem;
+  }
+
+  .refraction-banner__dismiss {
+    right: 5px;
+  }
+}
+
 .site-navigation {
   --nav-inset: clamp(16px, 1.6vw, 24px);
   position: fixed;
   z-index: 100;
-  top: var(--nav-inset);
+  top: calc(var(--banner-height) + var(--nav-inset));
   right: var(--page-gutter);
   left: var(--page-gutter);
   display: flex;
@@ -365,7 +435,8 @@ main[data-glass-regions] {
   position: relative;
   isolation: isolate;
   width: 100%;
-  height: max(100svh, 530px);
+  height: max(100svh - var(--banner-height), 530px);
+  scroll-margin-top: var(--banner-height);
   overflow: hidden;
   border-radius: 0;
 }
@@ -593,7 +664,7 @@ h1 {
 }
 
 .component-section {
-  scroll-margin-top: 88px;
+  scroll-margin-top: calc(88px + var(--banner-height));
   padding: 88px 0;
   border-top: 1px solid var(--line);
 }
@@ -684,7 +755,7 @@ html.customize-page-active #root {
   --customize-back-inset: 20px;
   position: fixed;
   z-index: 100;
-  top: var(--customize-back-inset);
+  top: calc(var(--banner-height) + var(--customize-back-inset));
   left: var(--customize-back-inset);
   display: inline-grid;
   place-items: center;
@@ -730,8 +801,7 @@ html.customize-page-active #root {
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100dvh;
-  max-height: 100dvh;
+  height: calc(100dvh - var(--banner-height));
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -1813,7 +1883,7 @@ main.content-page {
 /* Reserve the copy's height before fitting the projected stack. */
 @media (max-width: 720px) {
   .hero {
-    height: max(100svh, 568px);
+    height: max(100svh - var(--banner-height), 568px);
   }
 
   .hero-inner {
