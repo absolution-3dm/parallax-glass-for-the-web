@@ -11,8 +11,10 @@ afterEach(() => {
 // keeps filtering inline so every draw here is a complete refraction draw.
 function setup({
   scrolling = false, nested = false, decorative = false, sectioned = false, underlay = false, maxPixelRatio = 2,
+  withPopover = false, layered = false,
 } = {}, parentSection?: object) {
   const gl = {
+    BLEND: 8, ONE: 1, ONE_MINUS_SRC_ALPHA: 9, blendFunc: vi.fn(),
     SCISSOR_TEST: 5, enable: vi.fn(), disable: vi.fn(), scissor: vi.fn(),
     NO_ERROR: 0, getError: vi.fn(() => 0), getParameter: () => 4096,
     createProgram: () => ({}), createShader: () => ({}), createTexture: () => ({}),
@@ -70,11 +72,22 @@ function setup({
     removeAttribute() { delete this.dataset.glassOptics; },
     getBoundingClientRect() { return { left: this.left, top: this.top, width: 120, height: 40 }; },
   }));
+  const slot = {
+    isConnected: true, moveBefore: vi.fn((node: { parentNode: unknown }) => moveBefore(node, slot)),
+  };
+  const ink = {
+    dataset: { glassLayer: "rear" }, parentElement: slot, parentNode: slot,
+    contains: (node: unknown) => node === shells[0], setAttribute: vi.fn(), removeAttribute: vi.fn(),
+  };
+  if (layered) {
+    Object.assign(shells[0], { closest: (query: string): unknown => query === "[data-glass-layer]" ? ink : host });
+  }
   const outer = { append: vi.fn() };
   const host = Object.assign(new EventTarget(), {
     parentElement: parentSection ?? { closest: () => nested ? outer : null },
+    contains: () => true,
     append: vi.fn(),
-    querySelectorAll: () => shells,
+    querySelectorAll: (query: string) => query.includes("[data-glass-slot]") ? (layered ? [ink] : []) : shells,
   });
   // The viewport and its child receive the same window scroll events.
   if (!parentSection) vi.stubGlobal("window", Object.assign(new EventTarget(), { devicePixelRatio: 1, setTimeout: () => 0 }));
@@ -85,16 +98,18 @@ function setup({
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   vi.stubGlobal("getComputedStyle", (node: HTMLElement) => node.style);
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
-  const report = vi.fn();
+  const report = vi.fn(), onFallback = vi.fn();
+  const popover = { ...shells[0], left: 500, dataset: {} as Record<string, string>, matches: () => true };
   const runtime = renderGlass(host as unknown as HTMLElement, source as unknown as HTMLElement,
-    { blurRadius: 1 }, report, scrolling, maxPixelRatio)!;
+    { blurRadius: 1 }, report, scrolling, maxPixelRatio, undefined,
+    { onFallback, layers: layered ? [{ id: "rear", settings: { blurRadius: 1, refDistance: 0.09 } }] : undefined, popover: withPopover ? popover as unknown as HTMLElement : undefined })!;
   const drawableCanvas = source.parentNode as unknown as ReturnType<typeof makeCanvas>;
   function paint(changedElements: unknown[] = []) {
     drawableCanvas.dispatchEvent(Object.assign(new Event("paint"), { changedElements }));
   }
-  return { gl, canvas, source, container, host, shells, runtime, report, paint, outer, drawableCanvas, raster, sections, getContext };
+  return { gl, canvas, source, container, host, shells, popover, runtime, report, onFallback, paint, outer, drawableCanvas, raster, sections, getContext, slot, ink };
 }
 
 function setupUnderlay() {
@@ -110,6 +125,126 @@ function setupUnderlay() {
 }
 
 describe("stage paint lifecycle", () => {
+  it("draws each stage once with the lower foreground between them and restores live controls", () => {
+    const { gl, canvas, source, ink, slot, paint, runtime, shells } = setup({ layered: true });
+    paint([source, ink]);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(3);
+    expect(gl.uniform1i.mock.calls.filter(([name]) => name === "uCount")).toEqual([["uCount", 1], ["uCount", 1]]);
+    expect(gl.uniform1f.mock.calls.filter(([name]) => name === "u_refDistance"))
+      .toEqual([["u_refDistance", 0.09], ["u_refDistance", 0.05]]);
+    expect(gl.uniform4f.mock.calls.filter(([name]) => name === "uSource"))
+      .toEqual([["uSource", 0, 480, 0, 480], ["uSource", 480, -480, 0, 480]]);
+    expect(gl.blendFunc).toHaveBeenCalledWith(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const draw = gl.drawArrays.mock.invocationCallOrder;
+    expect(gl.blendFunc.mock.invocationCallOrder[0]).toBeGreaterThan(draw[0]);
+    expect(gl.blendFunc.mock.invocationCallOrder[0]).toBeLessThan(draw[1]);
+    expect(canvas.updateElementGeometry.mock.calls.map(call => call[0])).toEqual([source, ink]);
+    expect(ink.parentNode).toBe(canvas);
+    expect(gl.texElementSubImage2D.mock.calls.map(call => call[4])).toEqual([source, ink]);
+
+    // A compositor animation can move a shell without a resize event.
+    gl.texElementSubImage2D.mockClear();
+    gl.uniform4fv.mockClear();
+    shells[0].left += 19;
+    paint([ink]);
+    expect(gl.texElementSubImage2D.mock.calls.map(call => call[4])).toEqual([ink]);
+    expect(gl.uniform4fv.mock.calls.find(call => call[0] === "uShells[0]")?.[1][0]).toBe(shells[0].left);
+    shells[1].top += 12;
+    window.dispatchEvent(new Event("resize"));
+    paint();
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    runtime.dispose();
+    expect(ink.parentNode).toBe(slot);
+    expect(ink.removeAttribute).toHaveBeenCalledWith("drawable");
+    expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+  });
+
+  it("alternates two targets for deeper glass and returns to a single draw without reuploading", () => {
+    const { gl, paint, source, shells, runtime } = setup();
+    for (const [i, shell] of shells.entries()) {
+      const closest = shell.closest;
+      Object.assign(shell, { closest: (query: string) => query === "[data-glass-layer]" ? { dataset: { glassLayer: String(i) } } : closest() });
+    }
+    paint([source]);
+    gl.drawArrays.mockClear();
+    runtime.update({ blurRadius: 1 }, null, null, [{ id: "0" }, { id: "1" }, { id: "2" }]);
+    paint();
+    expect(gl.framebufferTexture2D).toHaveBeenCalledTimes(2);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 0);
+    gl.uniform1i.mockClear();
+    runtime.update({ blurRadius: 1 });
+    paint();
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 2);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+  });
+
+  it("rolls back every drawable when a layer target is incomplete", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { gl, source, container, shells, slot, ink, paint, report } = setup({ layered: true });
+    gl.checkFramebufferStatus = () => 0;
+    paint([source, ink]);
+    expect(report).toHaveBeenCalledWith("css");
+    expect(source.parentNode).toBe(container);
+    expect(ink.parentNode).toBe(slot);
+    expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+    expect(gl.deleteFramebuffer).toHaveBeenCalledOnce();
+  });
+
+  it("adds and removes a portal without rebuilding the viewport or reuploading its backdrop", () => {
+    const { gl, paint, source, popover, runtime, getContext, container } = setup({ scrolling: true });
+    const settings = { blurRadius: 1 };
+    paint([source]);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 2);
+    gl.texElementSubImage2D.mockClear();
+    runtime.update(settings, popover as unknown as HTMLElement);
+    paint();
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 3);
+    expect(popover.dataset.glassOptics).toBe("lit");
+    gl.uniform1i.mockClear();
+    runtime.update(settings, null);
+    paint();
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 2);
+    expect(popover.dataset.glassOptics).toBeUndefined();
+    expect(getContext).toHaveBeenCalledOnce();
+    expect(container.insertBefore).toHaveBeenCalledOnce();
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    runtime.dispose();
+  });
+
+  it("draws a portaled popover with the viewport lenses and restores its CSS on teardown", () => {
+    const { gl, paint, source, popover, runtime } = setup({ scrolling: true, withPopover: true });
+    expect(popover.dataset.glassOptics).toBeUndefined();
+    paint([source]);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 3);
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(popover.dataset.glassOptics).toBe("lit");
+    runtime.dispose();
+    expect(popover.dataset.glassOptics).toBeUndefined();
+  });
+
+  it("draws an external foreground shell and its native popover together", () => {
+    const { gl, paint, source, popover, shells, runtime, getContext } = setup({ scrolling: true });
+    const panel = { ...shells[0], left: 400, dataset: {} as Record<string, string>, isConnected: true, matches: () => true };
+    paint([source]);
+    runtime.update({ blurRadius: 1 }, popover as unknown as HTMLElement, panel as unknown as HTMLElement);
+    paint();
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 4);
+    expect(panel.dataset.glassOptics).toBe("lit");
+    expect(popover.dataset.glassOptics).toBe("lit");
+    runtime.update({ blurRadius: 1 }, null, panel as unknown as HTMLElement);
+    paint();
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCount", 3);
+    expect(panel.dataset.glassOptics).toBe("lit");
+    expect(popover.dataset.glassOptics).toBeUndefined();
+    expect(getContext).toHaveBeenCalledOnce();
+    runtime.dispose();
+    expect(panel.dataset.glassOptics).toBeUndefined();
+  });
+
   it("waits for preview linking without blocking other frames or touching an aborted preview", async () => {
     const { gl, getContext, runtime, host, source, raster, report } = setup({ nested: true, decorative: true });
     const frames: FrameRequestCallback[] = [];
@@ -443,6 +578,19 @@ describe("stage paint lifecycle", () => {
     page.runtime.dispose();
   });
 
+  it.each(["unmount", "beforeprint"])("releases the shared viewport on %s without reporting a failure", reason => {
+    const { page, art } = setupUnderlay();
+    if (reason === "unmount") page.runtime.dispose();
+    else window.dispatchEvent(new Event("beforeprint"));
+    expect(art.report).toHaveBeenLastCalledWith("css");
+    if (reason === "beforeprint") expect(page.report).toHaveBeenLastCalledWith("css");
+    for (const stage of [page, art]) {
+      expect(stage.onFallback).not.toHaveBeenCalled();
+      expect(stage.source.parentNode).toBe(stage.container);
+      expect(stage.shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
+    }
+  });
+
   it("restores both original backdrops and CSS paint on shared context loss", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { page, art, gl } = setupUnderlay();
@@ -452,6 +600,7 @@ describe("stage paint lifecycle", () => {
     for (const stage of [page, art]) {
       expect(stage.source.parentNode).toBe(stage.container);
       expect(stage.report).toHaveBeenLastCalledWith("css");
+      expect(stage.onFallback).toHaveBeenCalledOnce();
       expect(stage.shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
       stage.runtime.dispose();
       stage.paint([stage.source]);
@@ -479,6 +628,18 @@ describe("stage paint lifecycle", () => {
     runtime.dispose();
     expect(source.parentNode).toBe(container);
     expect(drawableCanvas.remove).toHaveBeenCalledOnce();
+  });
+
+  it("measures fixed controls from their host when another stage moves the artwork", () => {
+    const { host, gl, source, paint, runtime } = setup({ nested: true, decorative: true });
+    Object.assign(host, {
+      contains: () => false,
+      getBoundingClientRect: () => ({ left: 8, top: 16, width: 900, height: 480 }),
+    });
+    paint([source]);
+    const rects = gl.uniform4fv.mock.calls.find(([name]) => name === "uShells[0]")?.[1] as Float32Array;
+    expect(Array.from(rects.slice(0, 4))).toEqual([12, 34, 120, 40]);
+    runtime.dispose();
   });
 
   it("leaves interactive child backdrops in place inside a viewport", () => {
@@ -553,7 +714,7 @@ describe("stage paint lifecycle", () => {
 
   it.each(["context loss", "failed upload"])("restores the original node after %s", reason => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { gl, canvas, source, container, shells, runtime, report, paint } = setup();
+    const { gl, canvas, source, container, shells, runtime, report, onFallback, paint } = setup();
     const switched = vi.fn();
     const stop = watchGlassPaint(shells[0] as unknown as HTMLElement, switched);
     expect(source.parentNode).toBe(canvas);
@@ -561,6 +722,7 @@ describe("stage paint lifecycle", () => {
     paint([source]);
     if (reason === "context loss") canvas.dispatchEvent(new Event("webglcontextlost"));
     expect(report).toHaveBeenLastCalledWith("css");
+    expect(onFallback).toHaveBeenCalledOnce();
     expect(source.parentNode).toBe(container);
     expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
     expect(switched).toHaveBeenCalledTimes(reason === "failed upload" ? 0 : 2);

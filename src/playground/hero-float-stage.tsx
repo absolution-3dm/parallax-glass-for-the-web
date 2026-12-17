@@ -19,6 +19,11 @@ const heroStackMaterial = { preset: "navigation" as const, blur: 6, tint: 0.15 }
 
 /** Staggered hero capsule stack — front-left to back-right. */
 const HERO_CAPSULE_COUNT = 5;
+// The front pane is the final stage. Each pane behind it contributes a
+// complete optical image, including its rim, shadow and reflection.
+export const heroLayers = Array.from({ length: HERO_CAPSULE_COUNT - 1 }, (_, index) => ({
+  id: `pane-${index + 1}`,
+}));
 
 /** Axonometric resting pose — negative X tilts as if looking down from above. */
 const HERO_AXON_ROTATE_X = -22;
@@ -164,6 +169,7 @@ function HeroStackPanel({
         height="100%"
         borderRadius={radius * rest.scale}
         style={faceStyle}
+        layer={heroLayers[zIndex - 1]?.id}
         material={heroStackMaterial}
         pointerHighlight={false}
         pointerAttraction={false}

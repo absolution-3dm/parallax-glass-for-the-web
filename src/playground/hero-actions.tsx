@@ -1,7 +1,7 @@
 "use client";
 
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
-import { heroCtaMaterial, heroCustomizeMaterial } from "./data";
+import { heroCtaMaterial, heroSecondarySurface } from "./data";
 import { AppearItem } from "./page-motion";
 import { Link } from "./router";
 
@@ -10,6 +10,7 @@ export function HeroActions() {
   return (
     <AppearItem
       className="hero-cta-group"
+      data-glass-layer="pane-1"
       onDragStartCapture={(event) => event.preventDefault()}
     >
       <LiquidGlass
@@ -22,14 +23,7 @@ export function HeroActions() {
       >
         <a className="hero-cta" href="#installation">Install</a>
       </LiquidGlass>
-      <LiquidGlass
-        width="100%"
-        height={44}
-        borderRadius={22}
-        material={heroCustomizeMaterial}
-        reflectionWidth={2}
-        className="hero-cta__glass"
-      >
+      <LiquidGlass {...heroSecondarySurface} width="100%">
         <Link className="hero-cta" to="/customize">Customize</Link>
       </LiquidGlass>
     </AppearItem>

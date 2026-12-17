@@ -1,17 +1,26 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { CodeXml, X } from "lucide-react";
 import { DialRoot, useDialKitController, type DialConfig } from "dialkit";
 import "dialkit/styles.css";
+import "./customizer.css";
 import {
+  LiquidGlass,
   resolveGlassMaterial,
   type GlassMaterialMode,
   type GlassMaterialName,
 } from "../../registry/liquid-glass/liquid-glass";
 import { siteDefaults, studioDefaults, type StudioSettings } from "../../registry/liquid-glass/studio/studio-settings";
+import { GlassShellBackdrop } from "../../registry/liquid-glass/compositions/glass-shell-backdrop";
 import { exportStudioSettings, previewCode, studioSections, type PreviewSettings } from "../customizer-params";
 import { CodeBlock } from "./code-block";
 import { CustomizerDraggableGlass } from "./customizer-draggable-glass";
+import { heroSecondarySurface, tahoeWallpaper } from "./data";
+import { PexelsPicker, type BackgroundPhoto } from "./pexels-picker";
+import { useDialKitPopover } from "./dialkit-popover";
+import { popupSurface } from "./popup-glass";
 
 const presets = {
   navigation: "Navigation",
@@ -79,7 +88,6 @@ for (const { name, sliders } of folders) {
 }
 
 const config = {
-  viewCode: { type: "action", label: "View JSX" },
   preset: {
     type: "select", default: "navigation",
     options: Object.entries(presets).map(([value, label]) => ({ value, label })),
@@ -92,8 +100,23 @@ const config = {
     fill: { type: "color", default: initial.fill },
     "fallback blur (px)": [initial["fallback blur (px)"], 0, 12, 0.1],
   },
+  background: {
+    wallpaper: {
+      type: "image", default: tahoeWallpaper,
+      options: [
+        { value: tahoeWallpaper, label: "Tahoe" },
+        { value: "/images/hero-titanium.webp", label: "Titanium" },
+        { value: "/images/hero-bg.jpg", label: "Hero" },
+        ...["Pointer", "Chroma", "Edge", "Refraction", "Shape", "Blur", "Sphere"].map((label, i) => ({
+          label, value: `/images/Carousel%20Background/0${i + 1}-${label.toLowerCase()}.png`,
+        })),
+      ],
+    },
+    pexels: { type: "action", label: "Browse Pexels" },
+  },
   ...optics,
   settings: {
+    _collapsed: true,
     site: { type: "action", label: "Site defaults" },
     studio: { type: "action", label: "Studio defaults" },
     export: { type: "action", label: "Export JSON" },
@@ -114,13 +137,67 @@ function readSettings(values: Record<string, unknown>) {
   return settings;
 }
 
-export function CustomizeShowcase() {
-  const [activeRenderer, setActiveRenderer] = useState<"webgl" | "css">("css");
+function PreviewCodeDialog({ code, onClose }: { code: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressedOutside = useRef(false);
+
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  // Keep the top layer, keyboard focus and glass stage until the panel settles.
+  async function dismiss() {
+    const node = dialog.current;
+    if (!node?.open || node.classList.contains("is-closing")) return;
+    node.classList.add("is-closing");
+    const transitions = node.querySelector(".glass-surface")?.getAnimations() ?? [];
+    await Promise.allSettled(transitions.map(animation => animation.finished));
+    node.close();
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="customizer-code"
+      aria-label="Preview JSX"
+      onClose={onClose}
+      onPointerDown={event => { pressedOutside.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        if (pressedOutside.current && event.target === event.currentTarget) void dismiss();
+      }}
+    >
+      <LiquidGlass {...popupSurface} width="100%" height="auto" pointerAttraction={false}>
+        <CodeBlock
+          label="JSX"
+          showMeta={false}
+          code={code}
+          headerControl={
+            <>
+              <CodeXml size={18} aria-hidden />
+              <span>GlassPreview.tsx</span>
+            </>
+          }
+          headerEnd={
+            <button type="button" className="customizer-code__close" aria-label="Close" onClick={dismiss}>
+              <X size={18} aria-hidden />
+            </button>
+          }
+        />
+      </LiquidGlass>
+    </dialog>
+  );
+}
+
+export function CustomizeShowcase({ backLink }: { backLink: ReactNode }) {
+  const [browse, setBrowse] = useState(false);
+  const [photos, setPhotos] = useState<BackgroundPhoto[]>([]);
+  const [code, setCode] = useState<string | null>(null);
+  const [renderer, setRenderer] = useState<"css" | "webgl">("css");
+  const { panel, popover, panelHost } = useDialKitPopover(renderer);
   const { values, setValues } = useDialKitController("Liquid Glass", config, {
     persist: false,
     onAction(action) {
-      if (action === "viewCode") dialog.current?.showModal();
+      if (action === "background.pexels") setBrowse(true);
       if (action === "settings.export") exportStudioSettings(settings);
       if (action === "settings.site") setValues(lensValues(siteDefaults));
       if (action === "settings.studio") setValues(lensValues(studioDefaults));
@@ -166,22 +243,58 @@ export function CustomizeShowcase() {
     settings,
   };
 
+  const credit = photos.find(photo => photo.image === values.background.wallpaper);
+  const toolbar = (
+    <div className="customizer-toolbar">
+      {backLink}
+      {credit && <a className="pexels-credit" href={credit.url} target="_blank" rel="noreferrer">{credit.photographer} · Pexels ↗</a>}
+      <LiquidGlass {...heroSecondarySurface} width={124}>
+        <button
+          type="button"
+          className="customizer-action"
+          onClick={() => setCode(previewCode(preview))}
+          aria-haspopup="dialog"
+        >
+          <CodeXml size={17} aria-hidden /> View JSX
+        </button>
+      </LiquidGlass>
+    </div>
+  );
   return (
     <div className="customizer-layout">
-      <header className="customizer-seo-copy">
-        <p>React component generator</p>
-        <h1>Liquid Glass Customizer</h1>
-        <span>Drag the lens to test your settings. Choose View JSX to copy the React code or Export JSON to save the settings.</span>
-      </header>
-      <CustomizerDraggableGlass {...preview} activeRenderer={activeRenderer} onRendererChange={setActiveRenderer} />
-      <aside className="customizer-controls" aria-label="Glass settings">
-        {/* Use the native menu to avoid capturing the page for version thumbnails. */}
-        <DialRoot mode="inline" versions="menu" theme="dark" defaultOpen productionEnabled />
-      </aside>
-      <dialog ref={dialog} className="customizer-code" aria-label="Preview JSX">
-        <CodeBlock label="JSX" code={previewCode(preview)}
-          headerControl={<button type="button" onClick={() => dialog.current?.close()}>Close</button>} />
-      </dialog>
+      <CustomizerDraggableGlass
+        {...preview}
+        toolbar={toolbar}
+        backgroundImage={values.background.wallpaper}
+        panel={<div className="customizer-panel-host" ref={panelHost} />}
+        popover={popover}
+        onRendererChange={setRenderer}
+      >
+        {/* Keep Dial Kit's native floating panel and version menu. */}
+        <DialRoot versions="menu" theme="dark" defaultOpen productionEnabled />
+        {panel && createPortal(<>
+          <GlassShellBackdrop material={popupSurface.material} />
+          {/* Keep the filter in the panel's drawable. Blur only the rows behind
+              its sticky header, then pass through the rest at full resolution. */}
+          <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}>
+            <filter id="customizer-header-blur" colorInterpolationFilters="sRGB">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blurred" />
+              <feOffset in="SourceGraphic" result="sharp" />
+              <feMerge>
+                <feMergeNode in="blurred" />
+                <feMergeNode in="sharp" />
+              </feMerge>
+            </filter>
+          </svg>
+        </>, panel)}
+        {popover && createPortal(<GlassShellBackdrop material={popupSurface.material} />, popover)}
+        {browse && <PexelsPicker onClose={() => setBrowse(false)} onPick={photo => {
+          setPhotos(previous => [photo, ...previous.filter(item => item.id !== photo.id)]);
+          setValues({ background: { wallpaper: photo.image } });
+          setBrowse(false);
+        }} />}
+        {code && <PreviewCodeDialog code={code} onClose={() => setCode(null)} />}
+      </CustomizerDraggableGlass>
     </div>
   );
 }

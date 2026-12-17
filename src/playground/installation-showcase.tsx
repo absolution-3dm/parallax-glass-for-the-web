@@ -10,9 +10,9 @@ import {
 } from "react";
 import { cancelFrame, frame, useMotionValue, useSpring } from "motion/react";
 import {
-  ArrowDown, ArrowUpRight, Bookmark, ChevronDown, ChevronRight,
+  ArrowUpRight, Bookmark, ChevronRight,
   CircleDot, Columns3, GripHorizontal, Heart, Layers, Menu, Moon, MousePointer2,
-  Star, Sun,
+  SlidersHorizontal, Star, Sun, Zap,
 } from "lucide-react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -33,8 +33,11 @@ import {
 } from "../../registry/liquid-glass/compositions/morph-menu-hover";
 import { MorphMenu } from "../../registry/liquid-glass/compositions/morph-menu";
 import { preloadVercelImage } from "../lib/vercel-image";
+import { GITHUB_REPOSITORY, SITE_ORIGIN } from "../seo";
 import { CodeBlock } from "./code-block";
-import { SITE_ORIGIN } from "../seo";
+import { topNavigationItems } from "./data";
+import { installationExample, type ExampleLayout } from "./installation-examples";
+import { popupSettings, popupSurface } from "./popup-glass";
 import { ShowcaseCard } from "./showcase-card";
 
 const CAROUSEL_BG = "/images/Carousel Background";
@@ -44,13 +47,6 @@ const segmentItems = [
   { value: "motion", label: "Motion" },
   { value: "optics", label: "Optics" },
 ];
-
-const menuItems = [
-  ["Overview", "#menu"],
-  ["Customize", "#customize"],
-  ["Components", "#components"],
-  ["Installation", "#installation"],
-] as const;
 
 const iconTargets = [
   { icon: Home01Icon, label: "Home" },
@@ -168,8 +164,8 @@ const registryPackages = [
     name: "liquid-glass-menu",
     title: "Morph Menu",
     icon: Menu,
-    description: "A button that opens into a menu",
-    hint: "Choose a section to jump to it.",
+    description: "A button that opens a popup menu",
+    hint: "Click the button to open or close the menu.",
     background: `${CAROUSEL_BG}/05-shape.png`,
   },
 ] as const;
@@ -198,11 +194,11 @@ function InstallationMorphMenu() {
         <MorphMenu.Container
           buttonSize={48}
           menuWidth={248}
-          menuRadius={28}
+          menuRadius={popupSurface.borderRadius}
           buttonRadius={24}
           offset={12}
           className="component-menu__shell"
-          backdrop={<GlassShellBackdrop borderRadius={28} material="navigation" />}
+          backdrop={<GlassShellBackdrop {...popupSurface} />}
         >
           <MorphMenu.Trigger
             aria-label={open ? "Close menu" : "Open menu"}
@@ -224,7 +220,7 @@ function InstallationMorphMenu() {
           >
             <div className="navigation-menu__items">
               <MorphMenuHoverFill hoveredItem={hoveredItem} />
-              {menuItems.map(([label, href]) => (
+              {topNavigationItems.map(({ label, href }) => (
                 <div key={href} role="none" onPointerEnter={syncHoveredItem}>
                   <a
                     role="menuitem"
@@ -524,64 +520,65 @@ export function ComponentsShowcase() {
   const preview = renderPreview(activePackage.name);
 
   return (
-    <>
-      <div className="home-region">
-        <section ref={sectionRef} className="component-section" id="components">
-          <div className="section-heading">
-            <h2>React components</h2>
-            <p>Try each component here, then install the one you want with shadcn.</p>
+    <div className="home-region" id="components">
+      <section ref={sectionRef} className="component-section installation-section" id="installation">
+        <div className="section-heading">
+          <h2>Install React components</h2>
+          <p>Choose a component, run the command at your shadcn project root, then copy a TSX example.</p>
+          <a href="/liquid-glass-shadcn">
+            Installation guide <ArrowUpRight size={16} aria-hidden />
+          </a>
+        </div>
+
+        <div className="installation-split">
+          <div className="component-picker" role="radiogroup" aria-label="Component to install">
+            {registryPackages.map(item => (
+              <label key={item.name} className="component-choice">
+                <input
+                  type="radio"
+                  name="component"
+                  value={item.name}
+                  checked={item.name === activePackage.name}
+                  onChange={() => setActivePackage(item)}
+                  aria-label={item.title}
+                />
+                <item.icon className="component-choice__icon" size={20} aria-hidden />
+                <span>
+                  {item.title}
+                  <span className="component-choice__description">{item.description}</span>
+                </span>
+                <ChevronRight className="component-choice__arrow" size={16} aria-hidden />
+              </label>
+            ))}
           </div>
 
-          <div className="installation-split">
-            <div className="component-picker" role="radiogroup" aria-label="Component preview">
-              {registryPackages.map(item => (
-                <label key={item.name} className="component-choice">
-                  <input
-                    type="radio"
-                    name="component"
-                    value={item.name}
-                    checked={item === activePackage}
-                    onChange={() => setActivePackage(item)}
-                    aria-label={item.title}
-                  />
-                  <item.icon className="component-choice__icon" size={20} aria-hidden />
-                  <span>
-                    {item.title}
-                    <span className="component-choice__description">{item.description}</span>
-                  </span>
-                  <ChevronRight className="component-choice__arrow" size={16} aria-hidden />
-                </label>
-              ))}
-            </div>
-
+          <div className="installation-demo">
             <ShowcaseCard
               title={activePackage.title}
               background={activePackage.background}
               stageKey={activePackage.name}
               stageClassName={preview.stageClassName}
+              stageSettings={activePackage.name === "liquid-glass-menu" ? popupSettings : undefined}
               className={`installation-preview${preview.mockPointer ? " showcase-card--pointer-demo" : ""}`}
               data-ios-pointer-suppress={preview.mockPointer ? "" : undefined}
             >
               {preview.children}
               <p className="showcase-card__description" aria-live="polite">{activePackage.hint}</p>
-              <a className="preview-install" href="#installation">
-                Install <ArrowDown size={15} aria-hidden />
-              </a>
             </ShowcaseCard>
+            <InstallCommand item={activePackage} />
           </div>
-        </section>
-      </div>
-      <div className="home-region">
-        <InstallationShowcase activePackage={activePackage} onSelect={setActivePackage} />
-      </div>
-    </>
+        </div>
+
+        <div className="installation-split installation-usage">
+          <UsageExample item={activePackage} />
+          <PerformanceNotes pointer={activePackage.name === "liquid-glass-magnetic-pointer"} />
+        </div>
+      </section>
+    </div>
   );
 }
 
-function InstallationShowcase({ activePackage, onSelect }: {
-  activePackage: RegistryPackage;
-  onSelect: (item: RegistryPackage) => void;
-}) {
+function InstallCommand({ item }: { item: RegistryPackage }) {
   const [origin, setOrigin] = useState(SITE_ORIGIN);
   const [packageManager, setPackageManager] = useState<"pnpm" | "npm">("pnpm");
 
@@ -590,53 +587,100 @@ function InstallationShowcase({ activePackage, onSelect }: {
   }, []);
 
   const runner = packageManager === "pnpm" ? "pnpm dlx" : "npx";
-  const installCommand = `${runner} shadcn@latest add ${origin}/r/${activePackage.name}.json`;
+  return (
+    <CodeBlock
+      label={`install command for ${item.title}`}
+      copyLabel="Copy command"
+      code={`${runner} shadcn@latest add ${origin}/r/${item.name}.json`}
+      language="bash"
+      headerControl={
+        <div className="code-options" role="group" aria-label="Package manager">
+          {(["pnpm", "npm"] as const).map(manager => (
+            <button
+              key={manager}
+              type="button"
+              aria-pressed={packageManager === manager}
+              onClick={() => setPackageManager(manager)}
+            >
+              {manager}
+            </button>
+          ))}
+        </div>
+      }
+    />
+  );
+}
+
+const layouts: { value: ExampleLayout; label: string }[] = [
+  { value: "card", label: "Card" },
+  { value: "navigation", label: "Fixed navigation" },
+  { value: "sections", label: "Scrolling page" },
+];
+
+function UsageExample({ item }: { item: RegistryPackage }) {
+  const [layout, setLayout] = useState(layouts[0]);
 
   return (
-    <section className="component-section installation-section" id="installation">
-      <div className="section-heading">
-        <h2>Installation</h2>
-        <p>
-          Run this command in your project root. The shadcn CLI adds the
-          editable React source and installs the required dependencies.
-        </p>
-        <a href="/liquid-glass-shadcn">
-          Installation guide <ArrowUpRight size={16} aria-hidden />
-        </a>
-      </div>
+    <div className="installation-example">
+      <h3>{item.title} example</h3>
       <CodeBlock
-        label={`install command for ${activePackage.title}`}
-        code={installCommand}
-        language="bash"
+        label={`${item.title} ${layout.label.toLowerCase()} example`}
+        copyLabel="Copy TSX"
+        code={installationExample(item.name, layout.value)}
+        showMeta={false}
         headerControl={
-          <>
-            <label className="package-select">
-              <select
-                value={activePackage.name}
-                aria-label="Component to install"
-                onChange={event => onSelect(registryPackages[event.currentTarget.selectedIndex])}
+          <div className="code-options" role="group" aria-label="Example layout">
+            {layouts.map(option => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={layout.value === option.value}
+                onClick={() => setLayout(option)}
               >
-                {registryPackages.map(item => (
-                  <option key={item.name} value={item.name}>{item.title}</option>
-                ))}
-              </select>
-              <ChevronDown size={16} aria-hidden />
-            </label>
-            <div className="package-manager-switch" role="group" aria-label="Package manager">
-              {(["pnpm", "npm"] as const).map(manager => (
-                <button
-                  key={manager}
-                  type="button"
-                  aria-pressed={packageManager === manager}
-                  onClick={() => setPackageManager(manager)}
-                >
-                  {manager}
-                </button>
-              ))}
-            </div>
-          </>
+                {option.label}
+              </button>
+            ))}
+          </div>
         }
       />
-    </section>
+    </div>
+  );
+}
+
+function PerformanceNotes({ pointer }: { pointer: boolean }) {
+  return (
+    <div className="installation-notes">
+      <h3>Performance</h3>
+      <h4><Zap size={16} aria-hidden />Automatic</h4>
+      {pointer ? (
+        <p>Magnetic Pointer works on native controls without a WebGL stage. It tracks fine pointers and stops animating when the controls settle.</p>
+      ) : (
+        <>
+          <p><code>LiquidGlassStage</code> loads WebGL near the viewport and falls back to CSS if needed.</p>
+          <p>It measures each lens, draws up to eight in one refraction pass and skips idle frames. Moving a lens reuses the cached background and blur until the scene changes.</p>
+        </>
+      )}
+      <h4><SlidersHorizontal size={16} aria-hidden />Configure as needed</h4>
+      {pointer ? (
+        <p>Mount <code>IOSPointer</code> once and mark each button or link with <code>data-ios-pointer-target</code>. The examples include the styles for the effect.</p>
+      ) : (
+        <>
+          <p>Use <code>viewport</code> for fixed navigation. Scrolling reuses cached rows and loads new ones as needed.</p>
+          <p>Add <code>data-glass-regions</code> to the backdrop root to update sections separately. Stack full-width, opaque sections without gaps or overlaps.</p>
+          <p>Lower <code>maxPixelRatio</code> from 2 to 1.5 to draw fewer pixels on high-density screens.</p>
+          <details>
+            <summary>Animated backgrounds</summary>
+            <p>
+              To share the page’s WebGL context and redraw only changed areas, mark the first
+              section with <code>data-glass-underlay</code>. Fill it with one nested stage using{" "}
+              <code>decorativeBackdrop</code>. Its artwork must be opaque and noninteractive.
+            </p>
+            <a href={`${GITHUB_REPOSITORY}/blob/main/docs/glass-refraction.md#scrolling-backdrops`}>
+              Layout requirements <ArrowUpRight size={15} aria-hidden />
+            </a>
+          </details>
+        </>
+      )}
+    </div>
   );
 }

@@ -38,7 +38,10 @@ function handleNavigationKeys(event: KeyboardEvent<HTMLDivElement>) {
   tabs[next].click();
 }
 
-export function SiteNavigation() {
+export function SiteNavigation({ menuOpen, onMenuOpenChange }: {
+  menuOpen: boolean;
+  onMenuOpenChange: (open: boolean) => void;
+}) {
   const [activeValue, setActiveValue] = useState(topNavigationItems[0].value);
   const settling = useRef(0);
 
@@ -61,6 +64,11 @@ export function SiteNavigation() {
     }
     function schedule() {
       if (!frame) frame = window.requestAnimationFrame(sync);
+    }
+    // A direct link can arrive before the client has mounted its target.
+    const id = window.location.hash.slice(1);
+    if (id && window.scrollY === 0) {
+      document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
     }
     sync();
     window.addEventListener("scroll", schedule, { passive: true });
@@ -114,7 +122,12 @@ export function SiteNavigation() {
           />
         </AppearItem>
         <AppearItem className="site-nav-mobile">
-          <SiteMobileNav activeValue={activeValue} onNavigate={navigate} />
+          <SiteMobileNav
+            activeValue={activeValue}
+            onNavigate={navigate}
+            open={menuOpen}
+            onOpenChange={onMenuOpenChange}
+          />
         </AppearItem>
       </Appear>
     </header>

@@ -26,6 +26,22 @@ describe("portfolio glass surface", () => {
     expect(html).not.toMatch(/<canvas|<filter|feDisplacementMap|glass-pointer-highlight/);
   });
 
+  it("shares one decorative backdrop while keeping both stages' controls in the foreground", () => {
+    const html = renderToStaticMarkup(h(LiquidGlassStage, {
+      decorativeBackdrop: true,
+      backdrop: h("span", null, "Wallpaper"),
+      wrapBackdrop: layer => h(LiquidGlassStage, {
+        decorativeBackdrop: true,
+        backdrop: layer,
+        children: h("button", null, "Preview"),
+      }),
+      children: h("button", null, "Toolbar"),
+    }));
+    expect(html.match(/Wallpaper/g)).toHaveLength(1);
+    expect(html.match(/data-glass-renderer="css"/g)).toHaveLength(2);
+    expect(html).toContain("</div></div><button>Preview</button></div><button>Toolbar</button>");
+  });
+
   it("leaves backdrop-free controls sharp with independent attraction and lighting", () => {
     const html = renderToStaticMarkup(h(LiquidGlass, { backdrop: false, pointerAttraction: false }));
     expect(html).toContain('data-glass-backdrop="false"');

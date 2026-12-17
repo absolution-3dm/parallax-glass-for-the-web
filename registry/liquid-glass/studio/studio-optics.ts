@@ -31,9 +31,9 @@ float safeAsin(float x) {
 
 // Pixel depth replaces -merged * u_resolution1x.y. Test the flat face
 // first to avoid pow on a negative base, undefined in GLSL ES.
-float studioRefraction(float nmerged) {
-  if (nmerged >= u_refThickness || u_refFactor <= 1.0) return 0.0;
-  float x_R_ratio = 1.0 - nmerged / u_refThickness;
+float studioRefraction(float depth, float thickness) {
+  if (depth >= thickness || u_refFactor <= 1.0) return 0.0;
+  float x_R_ratio = 1.0 - depth / thickness;
   float thetaI = safeAsin(pow(x_R_ratio, 2.0));
   float thetaT = safeAsin(1.0 / u_refFactor * sin(thetaI));
   float edgeFactor = -1.0 * tan(thetaT - thetaI);

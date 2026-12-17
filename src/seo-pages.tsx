@@ -223,6 +223,8 @@ export function LiquidGlassShadcnPage() {
           <code>npx shadcn@latest add</code>. The core item includes both{" "}
           <code>LiquidGlass</code> and <code>LiquidGlassStage</code> under{" "}
           <code>components/liquid-glass/</code>.
+          {" "}<a href="/#installation">Preview all six components and copy a TSX example</a>
+          {" "}for a card, fixed navigation or a scrolling page.
         </p>
       </section>
 
@@ -237,7 +239,7 @@ export function LiquidGlassShadcnPage() {
               <tr><td><code>liquid-glass-magnetic-pointer</code></td><td>Pull controls toward the native cursor</td><td>No</td></tr>
               <tr><td><code>liquid-glass-navigation</code></td><td>Drag a selection that stretches and snaps into place</td><td>Yes</td></tr>
               <tr><td><code>liquid-glass-capsule</code></td><td>Move and squeeze a free-floating surface</td><td>Yes</td></tr>
-              <tr><td><code>liquid-glass-menu</code></td><td>Expand a trigger into a rounded menu</td><td>Yes</td></tr>
+              <tr><td><code>liquid-glass-menu</code></td><td>Open a rounded glass popup menu</td><td>Yes</td></tr>
             </tbody>
           </table>
         </div>
@@ -498,7 +500,7 @@ const questions = [
 
 export function HomeGuides() {
   return (
-    <div className="home-guides">
+    <div className="home-guides" id="guides">
       <nav aria-labelledby="guides-heading">
         <h2 id="guides-heading">Guides</h2>
         {guides.map(([path, label]) => (

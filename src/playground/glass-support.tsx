@@ -6,31 +6,50 @@ import { Cancel01Icon, Copy01Icon, Tick01Icon } from "@hugeicons/core-free-icons
 import { supportsGlassStage } from "../../registry/liquid-glass/browser-support";
 import { useClipboard } from "./use-clipboard";
 
-const GlassFallbackContext = createContext<(() => void) | undefined>(undefined);
+const GlassFallbackContext = createContext<(() => () => void) | undefined>(undefined);
 
-export function useGlassFallback() {
-  return useContext(GlassFallbackContext);
+// Keep a failure attached to the stage that reported it. A new renderer
+// or a page transition releases only that stage's notice.
+export function useGlassSupport(onChange?: (mode: "css" | "webgl") => void) {
+  const register = useContext(GlassFallbackContext);
+  const [failed, setFailed] = useState(false);
+  useLayoutEffect(() => {
+    if (failed) return register?.();
+  }, [failed, register]);
+
+  const onRendererChange = useCallback((mode: "css" | "webgl") => {
+    setFailed(false);
+    onChange?.(mode);
+  }, [onChange]);
+  const onRendererFallback = useCallback(() => setFailed(true), []);
+  return { onRendererChange, onRendererFallback };
 }
 
 export function GlassSupport({ children }: { children: ReactNode }) {
-  const [unavailable, setUnavailable] = useState(false);
+  const [missingApis, setMissingApis] = useState(false);
+  const [failures, setFailures] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const reportFallback = useCallback(() => setUnavailable(true), []);
+  const register = useCallback(() => {
+    setFailures(n => n + 1);
+    return () => setFailures(n => n - 1);
+  }, []);
 
   // Documentation pages have no live stage to report missing browser APIs.
   useLayoutEffect(() => {
-    if (!supportsGlassStage()) reportFallback();
-  }, [reportFallback]);
+    setMissingApis(!supportsGlassStage());
+  }, []);
 
   return (
-    <GlassFallbackContext.Provider value={reportFallback}>
-      {unavailable && !dismissed && <RefractionBanner onDismiss={() => setDismissed(true)} />}
+    <GlassFallbackContext.Provider value={register}>
+      {(missingApis || failures > 0) && !dismissed && (
+        <RefractionBanner missingApis={missingApis} onDismiss={() => setDismissed(true)} />
+      )}
       {children}
     </GlassFallbackContext.Provider>
   );
 }
 
-function RefractionBanner({ onDismiss }: { onDismiss: () => void }) {
+function RefractionBanner({ missingApis, onDismiss }: { missingApis: boolean; onDismiss: () => void }) {
   const banner = useRef<HTMLElement>(null);
   const { copy, copied } = useClipboard(() => window.location.href);
 
@@ -53,7 +72,9 @@ function RefractionBanner({ onDismiss }: { onDismiss: () => void }) {
 
   return (
     <aside ref={banner} className="refraction-banner" aria-label="Browser support">
-      <p>Showing CSS glass. For refraction, use <strong>Chromium 157+</strong> with WebGL 2 and HTML-in-Canvas.</p>
+      {missingApis
+        ? <p>Showing CSS glass. For refraction, use <strong>Chromium 157+</strong> with WebGL 2 and HTML-in-Canvas.</p>
+        : <p>WebGL rendering failed. Showing CSS glass. Reload to try again.</p>}
       <button type="button" className="refraction-banner__copy" onClick={copyLink}>
         <HugeiconsIcon icon={copied ? Tick01Icon : Copy01Icon} size={15} aria-hidden />
         <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>

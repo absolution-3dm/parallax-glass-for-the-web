@@ -19,8 +19,8 @@ describe("LiquidGlass extraction contract", () => {
     const renderer = readFileSync(resolve(root, "registry/liquid-glass/studio/render-glass.ts"), "utf8");
     expect(renderer).toContain("gl.texElementSubImage2D(");
     expect(renderer.match(/gl\.drawArrays\(/g)).toHaveLength(1);
-    expect(fragmentShader).toContain("float bend = studioRefraction(depth)");
-    expect(fragmentShader).toContain("vec2 ray = -normal *");
+    expect(fragmentShader).toContain("float bend = studioRefraction(depth, thickness)");
+    expect(fragmentShader).toContain("vec2 direction = -normal - vec2(-normal.y, normal.x) * splay");
     // Each mutually exclusive path samples the finished ray exactly once.
     const solo = fragmentShader.indexOf("if (uCount == 1 || (uCount == 2 && uDrag == 1))");
     const stack = fragmentShader.indexOf("for (int i = uCount - 1;");
@@ -31,6 +31,17 @@ describe("LiquidGlass extraction contract", () => {
     expect(direct).toContain("return shaded;");
     expect(fragmentShader.slice(stack).match(/= transmitted\(/g)).toHaveLength(1);
     expect(fragmentShader).toContain("u_refDispersion");
+  });
+
+  it("limits the bevel and the full dispersed ray before adjacent edge normals meet", () => {
+    for (const scrolling of [false, true]) {
+      const shader = buildFragmentShader(scrolling);
+      expect(shader).toContain("float thickness = min(u_refThickness, max(0.0, medialDepth))");
+      expect(shader).toContain("float clearance = medialClearance(p, halfSize, radius)");
+      expect(shader).toContain("screenRayLimit(i, point, p, direction, clearance) / dispersion");
+      expect(shader).toContain("limitRay(requested, limit)");
+      expect(shader).toContain("float rimWeight = smoothstep(0.0, 2.0, clearance)");
+    }
   });
 
   it("traces each lower layer at the refracted coordinates and lights the stack in reverse", () => {
@@ -50,7 +61,7 @@ describe("LiquidGlass extraction contract", () => {
     const trace = fragmentShader.slice(fragmentShader.indexOf("vec4 paintHit("), fragmentShader.indexOf("void main("));
     expect(trace).toContain("if (i == uDrag) continue;");
     expect(trace).toContain("selectionCoverage(hit.point, pixel)");
-    expect(fragmentShader).toContain("Intersection(Surface(normal, depth, uGlow[i], 0.0), vec2(0.0), 0.0, weight)");
+    expect(fragmentShader).toContain("Intersection(Surface(normal, depth, uGlow[i], 0.0, 1.0), vec2(0.0), 0.0, weight)");
     expect(fragmentShader).toContain("i == uDrag ? vec4(0.0) : u_tint");
     expect(fragmentShader).toContain("if (i != uDrag && tail > 0.0");
     const overlay = fragmentShader.slice(fragmentShader.indexOf("vec4 base = shadeGlass("));

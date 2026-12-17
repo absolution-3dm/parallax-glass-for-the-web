@@ -25,11 +25,17 @@ async page => {
       }
       // Read the submitted geometry, since both CSS-only changes and rAF
       // callbacks can happen without a frame reaching the renderer.
+      let panes;
       observe("uniform4fv", (_, values) => {
         vectors++;
-        // The hero contains two CTAs then five panes. Exclude colour arrays.
-        if (values.length !== 32 || values[26] <= 1) return;
-        const y = [values[9], values[13], values[17], values[21], values[25]];
+        // The bottom stage contains both CTAs and one pane, followed by
+        // four single-pane stages. Colour arrays never have a pixel width.
+        if (values.length !== 32 || values[2] <= 1) return;
+        if (values[10] > 1) panes = [values[9]];
+        else if (panes) panes.push(values[1]);
+        if (panes?.length !== 5) return;
+        const y = panes;
+        panes = undefined;
         if (previous) {
           for (let i = 0; i < y.length; ++i) maxStep = Math.max(maxStep, Math.abs(previous[i] - y[i]));
         }

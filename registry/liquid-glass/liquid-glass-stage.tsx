@@ -6,11 +6,19 @@ import {
 import { supportsGlassStage } from "./browser-support";
 import { isElementNearViewport, observeNearViewport } from "./viewport-visibility";
 import type { StudioSettings } from "./studio/studio-settings";
+import type { GlassLayer } from "./studio/glass-layers";
 import type { GlassRenderer } from "./studio/render-glass";
 
 let rendererModule: Promise<typeof import("./studio/render-glass")> | undefined;
 
+export type LiquidGlassLayer = GlassLayer & {
+  /** Original controls above this material. Higher stages see them through their glass. */
+  foreground?: ReactNode;
+};
+
 export type LiquidGlassStageProps = {
+  /** Independent lower stages, back to front. Children form the last stage. */
+  layers?: readonly LiquidGlassLayer[];
   /** The original surface to draw, filling the stage. Never pass a copy of the page. */
   backdrop: ReactNode;
   /** Foreground controls remain in the DOM above the drawable. */
@@ -25,6 +33,13 @@ export type LiquidGlassStageProps = {
   viewport?: boolean;
   /** Static art with no interaction. Can supply a texture inside a viewport stage. */
   decorativeBackdrop?: boolean;
+  /** Inside a viewport, pass this decorative layer once to another decorative
+   * stage as its backdrop. Keep the same wrapper mounted across updates. */
+  wrapBackdrop?: (layer: ReactNode) => ReactNode;
+  /** An open native popover whose glass shell is portaled outside the foreground. */
+  popover?: HTMLElement | null;
+  /** A foreground glass shell mounted in an external UI portal. */
+  portalSurface?: HTMLElement | null;
   onRendererChange?: (renderer: "css" | "webgl") => void;
   /** Automatic refraction failed, excluding startup CSS and explicit CSS mode. */
   onRendererFallback?: () => void;
@@ -32,17 +47,21 @@ export type LiquidGlassStageProps = {
 
 /** A bounded drawable with its own material and at most eight active lenses. */
 export function LiquidGlassStage({
-  backdrop, children, className, style, settings, renderer = "auto",
-  viewport = false, decorativeBackdrop = false, maxPixelRatio = 2, onRendererChange, onRendererFallback,
+  backdrop, children, className, style, settings, layers, renderer = "auto",
+  viewport = false, decorativeBackdrop = false, wrapBackdrop, popover, portalSurface, maxPixelRatio = 2, onRendererChange, onRendererFallback,
 }: LiquidGlassStageProps) {
   const host = useRef<HTMLDivElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const runtime = useRef<GlassRenderer | undefined>(undefined);
-  const current = useRef({ settings, onRendererChange, onRendererFallback });
+  const wrapped = !!wrapBackdrop && decorativeBackdrop && !viewport;
+  // Rebuild only when the drawable slots themselves change. Replacing
+  // controls or editing the material keeps both context and DOM alive.
+  const structure = JSON.stringify(layers?.filter(item => item.foreground != null).map(item => item.id) ?? []);
+  const current = useRef({ layers, settings, popover, portalSurface, onRendererChange, onRendererFallback });
   useLayoutEffect(() => {
-    current.current = { settings, onRendererChange, onRendererFallback };
-    runtime.current?.update(settings);
-  }, [settings, onRendererChange, onRendererFallback]);
+    current.current = { layers, settings, popover, portalSurface, onRendererChange, onRendererFallback };
+    runtime.current?.update(settings, popover, portalSurface, layers);
+  }, [layers, settings, popover, portalSurface, onRendererChange, onRendererFallback]);
 
   useLayoutEffect(() => {
     const stage = host.current;
@@ -60,8 +79,11 @@ export function LiquidGlassStage({
       return;
     }
 
-    const lifetime = new AbortController();
     const nested = decorativeBackdrop && !viewport && !!stage.parentElement?.closest("[data-glass-viewport]");
+    // Only a viewport provides sibling sources for both layers. Outside one,
+    // keep CSS on the inner layer to avoid nesting native drawable canvases.
+    if (wrapped && !nested) return;
+    const lifetime = new AbortController();
     const underlay = nested && stage.parentElement?.hasAttribute("data-glass-underlay");
     const preview = nested && !underlay;
     let started = false;
@@ -79,10 +101,8 @@ export function LiquidGlassStage({
         const prepared = preview ? await preparePreview(lifetime.signal) : undefined;
         if (lifetime.signal.aborted) return prepared?.discard();
         if (preview && !prepared) return fallback();
-        runtime.current = renderGlass(stage, drawable, current.current.settings, mode => {
-          report(mode);
-          if (mode === "css") fallback();
-        }, viewport, maxPixelRatio, prepared);
+        runtime.current = renderGlass(stage, drawable, current.current.settings, report,
+          viewport, maxPixelRatio, prepared, { layers: current.current.layers, onFallback: fallback, popover: current.current.popover, portalSurface: current.current.portalSurface });
         if (!runtime.current) fallback();
       }).catch(error => {
         if (lifetime.signal.aborted) return;
@@ -104,18 +124,28 @@ export function LiquidGlassStage({
       runtime.current?.dispose();
       runtime.current = undefined;
     };
-  }, [renderer, viewport, decorativeBackdrop, maxPixelRatio]);
+  }, [renderer, viewport, decorativeBackdrop, maxPixelRatio, wrapped, structure]);
 
+  const layer = (
+    <div style={viewport ? undefined : { position: "absolute", inset: 0, zIndex: -1, overflow: "hidden", borderRadius: "inherit" }}>
+      <div ref={source} inert={decorativeBackdrop}
+        style={{ position: "relative", width: "100%", height: viewport ? "auto" : "100%" }}>
+        {backdrop}
+      </div>
+    </div>
+  );
   return (
     <div ref={host} data-glass-renderer="css" data-glass-viewport={viewport ? "" : undefined} className={className}
       style={{ position: "relative", isolation: "isolate", ...style }}>
-      {viewport && children}
-      <div style={viewport ? undefined : { position: "absolute", inset: 0, zIndex: -1, overflow: "hidden", borderRadius: "inherit" }}>
-        <div ref={source} inert={decorativeBackdrop}
-          style={{ position: "relative", width: "100%", height: viewport ? "auto" : "100%" }}>
-          {backdrop}
+      {layers?.map(item => item.foreground == null ? null : (
+        <div key={item.id} data-glass-slot="" style={{ display: "contents" }}>
+          <div data-glass-layer={item.id} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
+            {item.foreground}
+          </div>
         </div>
-      </div>
+      ))}
+      {viewport && children}
+      {wrapped ? wrapBackdrop(layer) : layer}
       {!viewport && children}
     </div>
   );

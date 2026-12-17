@@ -1,3 +1,8 @@
+/* The transparent area of a foreground must not intercept lower controls. */
+:where([data-glass-slot], canvas) > [data-glass-layer] > * {
+  pointer-events: auto;
+}
+
 .glass-surface {
   --glass-pointer-x: 50%;
   --glass-pointer-y: 50%;

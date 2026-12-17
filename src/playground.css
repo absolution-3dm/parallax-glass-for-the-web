@@ -332,6 +332,10 @@ a {
   display: grid;
   gap: 2px;
   width: 100%;
+  max-height: calc(100dvh - var(--banner-height) - var(--nav-inset) - 84px - env(safe-area-inset-bottom, 0px));
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .site-nav-mobile__link {
@@ -339,7 +343,7 @@ a {
   align-items: center;
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 16px;
+  border-radius: 22px;
   color: var(--muted-strong);
   font-size: 0.875rem;
   font-weight: 500;
@@ -354,7 +358,8 @@ a {
 }
 
 .site-nav-mobile__icon:focus-visible,
-.site-nav-mobile__link:focus-visible {
+.site-nav-mobile__link:focus-visible,
+.navigation-menu__item:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -3px;
 }
@@ -368,7 +373,7 @@ a {
 
 .navigation-menu__content {
   z-index: 3;
-  padding: 15px 10px 10px;
+  padding: 14px;
 }
 
 .navigation-menu__items {
@@ -385,7 +390,7 @@ a {
   justify-content: space-between;
   min-height: 40px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: 20px;
   color: var(--muted-strong);
   font-size: 14px;
   font-weight: 500;
@@ -398,7 +403,7 @@ a {
   top: 0;
   right: 0;
   left: 0;
-  border-radius: 16px;
+  border-radius: 20px;
   background: rgb(255 255 255 / 0.075);
   pointer-events: none;
 }
@@ -456,36 +461,15 @@ main[data-glass-regions] {
   height: 100%;
 }
 
-/* A second, softer crest of light crosses the nav's sampling area.
-   It scrolls with the original scene, including behind a dragged chip. */
-@media (min-width: 741px) {
-  .hero-media::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(
-      ellipse 610px 280px at calc(50% - 550px) -168px,
-      transparent 74%,
-      rgb(60 104 208 / 0.12) 83%,
-      rgb(137 175 242 / 0.33) 91%,
-      rgb(76 125 222 / 0.27) 94%,
-      rgb(178 203 253 / 0.48) 98%,
-      rgb(218 238 255 / 0.88) 99.4%,
-      rgb(85 129 206 / 0.52) 100%,
-      transparent 100.5%
-    );
-    mask-image: radial-gradient(ellipse 450px 250px at calc(50% - 120px) top, black, transparent);
-  }
-}
-
 .hero-media__scene {
   object-fit: cover;
-  object-position: 58% center;
+  /* Keep Tahoe's bright ridge behind the floating panes. */
+  object-position: center 4%;
 }
 
 .hero-media__veil {
   background:
-    linear-gradient(100deg, rgb(2 4 11 / 0.45), transparent 58%),
+    linear-gradient(100deg, rgb(2 4 11 / 0.58), transparent 62%),
     linear-gradient(to top, var(--canvas), transparent 14%);
 }
 
@@ -660,8 +644,13 @@ h1 {
   color: #fff;
 }
 
-.component-section {
+.component-section,
+#components,
+.home-guides {
   scroll-margin-top: calc(88px + var(--banner-height));
+}
+
+.component-section {
   padding: 72px 0;
   border-top: 1px solid var(--line);
 }
@@ -747,86 +736,48 @@ html.customize-page-active #root {
   min-height: 0;
 }
 
-/* Full-page customizer — edge-to-edge preview + controls workspace. */
-.customize-page__back {
-  --customize-back-inset: 20px;
-  position: fixed;
-  z-index: 100;
-  top: calc(var(--banner-height) + var(--customize-back-inset));
-  left: var(--customize-back-inset);
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 999px;
-  color: #f7f8f8;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.04)),
-    rgb(16 16 18 / 0.42);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    inset 0 -1px 0 rgb(0 0 0 / 0.18),
-    0 8px 24px rgb(0 0 0 / 0.28);
-  backdrop-filter: blur(18px) saturate(1.45);
-  -webkit-backdrop-filter: blur(18px) saturate(1.45);
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease,
-    color 140ms ease;
-}
-
-.customize-page__back:hover {
-  border-color: rgb(255 255 255 / 0.22);
-  color: #fff;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.06)),
-    rgb(20 20 22 / 0.52);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    inset 0 -1px 0 rgb(0 0 0 / 0.16),
-    0 10px 28px rgb(0 0 0 / 0.34);
-}
-
-.customize-page__back:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .customize-page {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   width: 100%;
   height: calc(100dvh - var(--banner-height));
-  margin: 0;
   padding: 0;
   overflow: hidden;
 }
 
-.customize-page__appear,
-.customize-page__appear > * {
+.customizer-toolbar {
+  position: absolute;
+  z-index: 2;
+  top: max(20px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
+  right: 20px;
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.customizer-toolbar .glass-surface {
+  pointer-events: auto;
+}
+
+.customizer-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
-  min-height: 0;
   height: 100%;
+  border-radius: inherit;
+  background: transparent;
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 510;
+  letter-spacing: -0.02em;
+  cursor: pointer;
 }
 
-.customize-page .customizer-layout {
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-}
-
-.customize-page .customizer-preview,
-.customize-page .customizer-controls {
-  height: 100%;
-  min-height: 0;
+.customizer-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 
 .material-grid {
@@ -836,7 +787,10 @@ html.customize-page-active #root {
 }
 
 .material-grid > .showcase-card {
-  height: 300px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 7 / 6;
+  max-height: 300px;
 }
 
 .showcase-card {
@@ -869,8 +823,7 @@ html.customize-page-active #root {
   background: linear-gradient(180deg, rgb(1 1 2 / 0.18), rgb(1 1 2 / 0.64));
 }
 
-/* The artwork includes the backdrop, veil and lens, but not the heading.
-   Match the live lens's 36px side insets on narrow cards. */
+/* Scale the entire scene uniformly and crop only the outer backdrop. */
 .material-preview {
   padding: 22px;
 }
@@ -878,24 +831,14 @@ html.customize-page-active #root {
 .material-preview picture {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   pointer-events: none;
 }
 
 .material-preview img {
-  flex: none;
-  width: clamp(100%, (100% - 72px) * 348 / 250, 348px);
-  max-width: none;
-  height: 298px;
-}
-
-@media (390px < width <= 620px), (787px <= width <= 900px) {
-  .material-preview img {
-    width: 562px;
-    height: 286px;
-  }
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .showcase-card__copy {
@@ -922,7 +865,7 @@ html.customize-page-active #root {
 
 .showcase-card__description {
   position: absolute;
-  bottom: 22px;
+  top: 54px;
   left: 22px;
   right: 22px;
   margin: 0;
@@ -931,26 +874,6 @@ html.customize-page-active #root {
   line-height: 1.45;
   text-shadow: 0 1px 6px #000;
   pointer-events: none;
-}
-
-.preview-install {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.38);
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-.preview-install:hover {
-  background: rgb(0 0 0 / 0.7);
 }
 
 .showcase-card--pointer-demo .installation-preview__magnetic,
@@ -974,16 +897,11 @@ html.customize-page-active #root {
   overflow: hidden;
 }
 
-/*
-  MorphMenu lays out from the trigger and expands downward with absolute
-  content — the in-flow box is only ~48px, and direction=bottom adds a 12px
-  y-offset when open. Size the preview so the painted open shell centers.
-*/
+/* Reserve space for the fixed trigger, the gap and the open menu panel. */
 .showcase-card__menu-preview {
   position: relative;
   width: 248px;
-  /* open shell (~191) + 2× direction offset (12) so shell mid == preview mid */
-  height: 215px;
+  height: 254px;
 }
 
 .showcase-card__segment-states {
@@ -1061,129 +979,6 @@ html.customize-page-active #root {
   color: white;
 }
 
-.customizer-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
-  gap: 1px;
-  padding: 1px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-panel);
-  background: var(--line);
-  overflow: hidden;
-}
-
-.customizer-preview,
-.customizer-controls {
-  min-width: 0;
-  min-height: 420px;
-  border: 0;
-  border-radius: 0;
-  background: var(--surface-1);
-}
-
-.customizer-preview {
-  position: relative;
-  display: grid;
-  overflow: hidden;
-  place-items: center;
-}
-
-.customizer-preview::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgb(1 1 2 / 0.72), rgb(1 1 2 / 0.56) 16%, transparent 31%),
-    linear-gradient(0deg, rgb(1 1 2 / 0.12), transparent 20%);
-}
-
-.customizer-preview__scene {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: brightness(0.92) contrast(1.04);
-}
-
-.customizer-preview__hint {
-  position: absolute;
-  z-index: 2;
-  right: 20px;
-  bottom: 18px;
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  border-radius: 999px;
-  color: rgb(255 255 255 / 0.72);
-  background: rgb(8 8 10 / 0.48);
-  backdrop-filter: blur(10px);
-  font-size: 0.72rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  pointer-events: none;
-  transition: opacity 180ms ease;
-}
-
-.customizer-preview__hint--hidden {
-  opacity: 0;
-}
-
-.customizer-preview__glass-wrap {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 50%;
-  width: min(340px, calc(100% - 32px));
-  height: clamp(84px, 100% - 120px, 180px);
-  /* Fallback centering until measured left/top take over. */
-  transform: translate(-50%, -50%);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-.customizer-preview__glass-wrap[data-positioned="true"] {
-  transform: none;
-}
-
-.customizer-preview__glass-wrap--dragging {
-  cursor: grabbing;
-}
-
-.customizer-preview__glass-wrap--static {
-  cursor: default;
-}
-
-.customizer-preview__glass {
-  position: relative;
-  width: 100% !important;
-}
-
-.customizer-controls {
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: #202021;
-  border-left: 1px solid var(--line);
-}
-
-.customizer-code {
-  margin: auto;
-  width: min(720px, 94vw);
-  max-height: 86dvh;
-  background: var(--surface-1);
-  color: inherit;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-
-.customizer-code::backdrop {
-  background: rgb(0 0 0 / 0.55);
-}
-
 .installation-split,
 .home-guides {
   display: grid;
@@ -1191,10 +986,15 @@ html.customize-page-active #root {
   gap: clamp(24px, 4vw, 56px);
 }
 
-.installation-preview {
-  width: 100%;
-  height: 100%;
-  min-height: 420px;
+.installation-demo {
+  position: relative;
+  min-height: 440px;
+}
+
+.installation-demo .installation-preview {
+  position: absolute;
+  inset: 0;
+  height: auto;
 }
 
 .installation-preview .showcase-card__copy {
@@ -1203,7 +1003,7 @@ html.customize-page-active #root {
 }
 
 .installation-preview .showcase-card__stage {
-  padding: 12px;
+  padding: 80px 12px 104px;
 }
 
 .installation-preview .showcase-card__scene {
@@ -1238,7 +1038,7 @@ html.customize-page-active #root {
 .installation-preview__magnetic,
 .installation-preview__capsule {
   position: absolute;
-  inset: 64px 16px;
+  inset: 92px 16px 112px;
   display: grid;
   place-items: center;
 }
@@ -1320,7 +1120,7 @@ html.customize-page-active #root {
 }
 
 .installation-section .section-heading {
-  grid-template-columns: minmax(0, 540px) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   max-width: none;
   justify-content: space-between;
   align-items: center;
@@ -1330,7 +1130,8 @@ html.customize-page-active #root {
   grid-column: 1 / -1;
 }
 
-.installation-section a,
+.installation-section .section-heading a,
+.installation-notes a,
 .home-guides nav a {
   display: inline-flex;
   align-items: center;
@@ -1340,46 +1141,101 @@ html.customize-page-active #root {
   font-size: 0.92rem;
 }
 
-.installation-section a:hover,
+.installation-section .section-heading a:hover,
+.installation-notes a:hover,
+.content-note a:hover,
 .home-guides a:hover {
   color: white;
 }
 
-.package-select {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  color: white;
+.installation-usage {
+  margin-top: 40px;
+  align-items: start;
 }
 
-.package-select select {
-  appearance: none;
-  padding: 6px 28px 6px 8px;
-  border-radius: 8px;
-  background: var(--surface-1);
-  font-size: 0.875rem;
+.installation-example {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.installation-usage h3 {
+  margin: 0 0 18px;
+  font-size: 1.3125rem;
   font-weight: 510;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: #f7f8f8;
+}
+
+.installation-notes {
+  color: #a6abb5;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  letter-spacing: -0.008em;
+}
+
+.installation-notes h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e3e5e9;
+  font-weight: 510;
+  font-size: 0.9375rem;
+}
+
+.installation-notes h4:not(:first-of-type) {
+  margin-top: 22px;
+}
+
+.installation-notes svg {
+  color: #9cccff;
+}
+
+.installation-notes p {
+  margin-top: 8px;
+}
+
+.installation-notes code {
+  font: 0.8125rem var(--font-mono);
+  color: #bfdcff;
+}
+
+.installation-notes a {
+  margin-top: 14px;
+  font-size: 0.875rem;
+}
+
+.installation-notes summary {
+  margin-top: 14px;
+  color: #a3cfff;
   cursor: pointer;
 }
 
-.package-select select:hover {
-  background: var(--surface-3);
+.installation-example .code-block pre {
+  padding: 16px 18px;
+  height: 370px;
+  overflow: auto;
 }
 
-.package-select svg {
+.installation-demo .code-block {
   position: absolute;
-  right: 8px;
-  pointer-events: none;
+  inset: auto 22px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-shadow: 0 1px 3px #000, 0 0 10px rgb(0 0 0 / 0.65);
 }
 
-.installation-section .code-block__meta {
-  gap: 16px;
+.installation-demo .code-block__header {
+  border: 0;
+  padding: 0 0 6px;
 }
 
-.installation-section .code-block pre {
-  padding: 22px;
-  font-size: 0.875rem;
+.installation-demo .code-block pre {
+  padding: 0;
+  color: white;
+  font-size: 0.78125rem;
+  line-height: 1.55;
 }
 
 .installation-section .code-block code {
@@ -1388,7 +1244,42 @@ html.customize-page-active #root {
   overflow-wrap: anywhere;
 }
 
+.installation-demo .code-options {
+  gap: 16px;
+}
+
+.installation-demo .code-options button {
+  color: #bec3ce;
+  text-shadow: inherit;
+  font-family: var(--font-mono);
+}
+
+.installation-demo .code-options button[aria-pressed="true"] {
+  box-shadow: inset 0 -1px 0;
+  color: white;
+}
+
+.installation-demo .code-options button:hover {
+  color: white;
+}
+
+.installation-demo .code-block__copy {
+  text-shadow: inherit;
+  padding: 0;
+}
+
+.installation-demo .code-block__copy:hover {
+  background: transparent;
+  color: white;
+}
+
+.installation-demo .code-block button:focus-visible {
+  outline: 2px solid #99c9ff;
+  outline-offset: -2px;
+}
+
 .installation-section .code-block__copy {
+  flex: none;
   height: 34px;
   color: var(--muted-strong);
 }
@@ -1431,9 +1322,21 @@ html.customize-page-active #root {
   color: var(--muted-strong);
 }
 
-.package-manager-switch {
+.code-options {
   display: inline-flex;
   align-items: center;
+}
+
+.code-options button {
+  height: 32px;
+  color: #aaaeb7;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.installation-example .code-options {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--line);
@@ -1441,20 +1344,13 @@ html.customize-page-active #root {
   background: rgb(255 255 255 / 0.025);
 }
 
-.package-manager-switch button {
-  min-width: 54px;
-  height: 30px;
+.installation-example .code-options button {
   padding: 0 10px;
   border-radius: 6px;
-  color: #aaaeb7;
-  background: transparent;
-  cursor: pointer;
-  font: 500 0.75rem var(--font-mono);
-  transition: color 120ms ease, background 120ms ease;
 }
 
-.package-manager-switch button:hover,
-.package-manager-switch button[aria-pressed="true"] {
+.installation-example .code-options button:hover,
+.installation-example .code-options button[aria-pressed="true"] {
   color: #fff;
   background: rgb(255 255 255 / 0.1);
 }
@@ -1491,7 +1387,7 @@ html.customize-page-active #root {
   background: rgb(255 255 255 / 0.06);
 }
 
-.code-block__copy.is-copied {
+.code-block .code-block__copy.is-copied {
   color: #7ddea2;
 }
 
@@ -1726,6 +1622,10 @@ main.content-page {
   color: var(--muted);
 }
 
+.content-note a {
+  color: #a3cfff;
+}
+
 .content-note code,
 .content-prose code,
 .content-steps code,
@@ -1866,43 +1766,6 @@ main.content-page {
   font-size: 0.875em;
 }
 
-.customizer-layout {
-  position: relative;
-}
-
-.customizer-seo-copy {
-  position: absolute;
-  z-index: 4;
-  top: 24px;
-  left: 80px;
-  max-width: min(420px, calc(58% - 110px));
-  pointer-events: none;
-  text-shadow: 0 1px 18px rgb(0 0 0 / 0.48);
-}
-
-.customizer-seo-copy p {
-  margin-bottom: 8px;
-  color: rgb(255 255 255 / 0.66);
-  font: 500 0.64rem/1.2 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.customizer-seo-copy h1 {
-  max-width: none;
-  margin-bottom: 8px;
-  font-size: clamp(1.45rem, 3vw, 2.35rem);
-  line-height: 1.05;
-}
-
-.customizer-seo-copy span {
-  display: block;
-  max-width: 44ch;
-  color: rgb(255 255 255 / 0.78);
-  font-size: 0.76rem;
-  line-height: 1.5;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -1951,22 +1814,7 @@ main.content-page {
   }
 
   .material-grid > .showcase-card {
-    height: 288px;
-  }
-
-  .customize-page .customizer-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 0.42fr) minmax(0, 0.58fr);
-  }
-
-  .customize-page .customizer-preview,
-  .customize-page .customizer-controls {
-    min-height: 0;
-    height: auto;
-  }
-
-  .customize-page__back {
-    --customize-back-inset: 16px;
+    max-height: 288px;
   }
 
   .installation-split,
@@ -1993,8 +1841,12 @@ main.content-page {
     display: none;
   }
 
-  .installation-preview {
-    min-height: 360px;
+  .installation-example {
+    grid-column: 1;
+  }
+
+  .installation-notes {
+    margin-top: 12px;
   }
 
   .home-guides {
@@ -2008,16 +1860,6 @@ main.content-page {
 
   .content-site-nav a:nth-child(3),
   .content-site-nav a:nth-child(4) {
-    display: none;
-  }
-
-  .customizer-seo-copy {
-    top: 18px;
-    left: 72px;
-    max-width: calc(100% - 220px);
-  }
-
-  .customizer-seo-copy span {
     display: none;
   }
 }
@@ -2179,26 +2021,30 @@ main.content-page {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .installation-section .code-block__header {
-    position: relative;
-    padding: 10px;
+  .installation-example .code-block__header {
+    gap: 4px;
+    padding: 8px;
   }
 
-  .installation-section .code-block__meta {
-    flex-direction: column;
-    gap: 8px;
-    align-items: start;
+  .installation-example .code-block__copy {
+    padding: 0 6px;
   }
 
-  .installation-section .code-block__copy {
-    position: absolute;
-    top: 10px;
-    right: 10px;
+  .installation-example .code-block pre {
+    padding: 14px;
+    font-size: 0.75rem;
+    height: min(380px, 55dvh);
   }
 
-  .installation-section .code-block pre {
-    padding: 16px;
-    font-size: 0.8125rem;
+  .installation-usage {
+    margin-top: 28px;
+  }
+
+  .installation-example .code-options button {
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 0.75rem;
+    line-height: 1.1;
   }
 
   .material-grid {
@@ -2208,15 +2054,6 @@ main.content-page {
 
   .showcase-card {
     height: 360px;
-  }
-
-  .customize-page .customizer-layout {
-    grid-template-rows: minmax(0, 0.38fr) minmax(0, 0.62fr);
-  }
-
-  .customize-page__back {
-    --customize-back-inset: max(16px, env(safe-area-inset-top, 0px));
-    left: max(16px, env(safe-area-inset-left, 0px));
   }
 
   footer {
@@ -2265,20 +2102,44 @@ main.content-page {
   .content-site-footer nav {
     justify-content: flex-start;
   }
+}
 
-  .customizer-seo-copy {
-    top: 16px;
-    left: 68px;
-    max-width: calc(100% - 90px);
+@media (max-width: 470px) {
+  .installation-preview .showcase-card__stage {
+    padding-bottom: 136px;
   }
 
-  .customizer-seo-copy p,
-  .customizer-seo-copy span {
-    display: none;
+  .installation-preview__magnetic,
+  .installation-preview__capsule {
+    bottom: 136px;
   }
 
-  .customizer-seo-copy h1 {
-    margin: 0;
-    font-size: 1.18rem;
+  .installation-example .code-block__meta,
+  .installation-example .code-options {
+    flex: 1;
+  }
+
+  .installation-example .code-options button {
+    flex: auto;
+    height: 38px;
+    padding: 0 4px;
+    text-wrap: balance;
+  }
+
+  .installation-example .code-block__copy {
+    width: 36px;
+    justify-content: center;
+  }
+
+  .installation-example .code-block__copy span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .installation-demo .code-block pre {
+    font-size: 0.75rem;
   }
 }

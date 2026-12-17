@@ -130,7 +130,8 @@ export function GlassPreview() {
       backdrop={
         <div style={{
           height: "100%",
-          background: "repeating-linear-gradient(125deg, #151035, #716be9 68px, #fda77a 90px, #151035 128px)",
+          background: "repeating-linear-gradient(125deg, #151035, " +
+            "#716be9 68px, #fda77a 90px, #151035 128px)",
         }} />
       }
     >

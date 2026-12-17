@@ -5,7 +5,7 @@ async page => {
   if (!["127.0.0.1", "localhost"].includes(url.hostname)) throw new Error("Open the local dev server first");
   for (const [width, height, suffix] of [[348, 298, ""], [562, 286, "-wide"]]) {
     await page.setViewportSize({ width, height });
-    for (const name of ["dispersion", "reflections", "refraction", "splay", "blur"]) {
+    for (const name of ["pointer", "dispersion", "reflections", "refraction", "splay", "blur"]) {
       await page.goto(url.origin + "/scripts/material-previews/?" + name);
       await page.waitForSelector('[data-glass-optics="lit"]', { timeout: 5000 });
       await page.evaluate(async () => {

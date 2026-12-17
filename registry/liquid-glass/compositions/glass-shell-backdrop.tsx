@@ -9,24 +9,23 @@ import "../liquid-glass.css";
 import "./liquid-glass-compositions.css";
 
 export type GlassShellBackdropProps = {
-  /** Used outside MorphMenu. The animated container supplies its own radius. */
+  /** Used outside MorphMenu. Menu shells supply their own radius. */
   borderRadius?: number;
   material?: GlassMaterialInput;
   materialMode?: GlassMaterialMode;
 };
 
-/** Sample on the moving shell so the material follows the entire spring. */
+/** Apply material to the surrounding glass shell. */
 export function GlassShellBackdrop({
   material = "navigation", materialMode = "dark", borderRadius,
 }: GlassShellBackdropProps) {
-  const shellRef = useMorphMenuOptional()?.shellRef;
+  const insideMenu = Boolean(useMorphMenuOptional());
   const paint = useRef<HTMLDivElement>(null);
   const css = useCssGlass(paint, true);
   const { blur, tint, fill } = resolveGlassMaterial(material, materialMode);
 
   useLayoutEffect(() => {
-    // The parent's React ref may not be attached yet on the initial layout pass.
-    const shell = shellRef?.current ?? paint.current?.parentElement;
+    const shell = paint.current?.parentElement;
     if (!shell) return;
     const filter = css ? glassBackdropFilter(blur) : "none";
     const vars = {
@@ -48,12 +47,12 @@ export function GlassShellBackdrop({
       else shell.dataset.glassMode = previousMode;
       for (const [key, value] of previous) shell.style.setProperty(key, value);
     };
-  }, [css, shellRef, blur, tint, fill, materialMode]);
+  }, [css, blur, tint, fill, materialMode]);
 
   return (
     <div ref={paint} aria-hidden style={{
       position: "absolute", inset: 0, pointerEvents: "none",
-      borderRadius: shellRef ? "inherit" : borderRadius ?? "inherit",
+      borderRadius: insideMenu ? "inherit" : borderRadius ?? "inherit",
     }}>
       {css && <div className="glass-surface__lens"><CssGlassPaint /></div>}
       {css && <div className="glass-pointer-highlight" />}

@@ -44,6 +44,8 @@ export type LiquidGlassProps = {
   backdrop?: boolean;
   /** Width of the WebGL reflection band in CSS pixels. Defaults to the stage setting. */
   reflectionWidth?: number;
+  /** Use a named lower stage for a material-only surface. */
+  layer?: string;
   pointerAttraction?: boolean;
   /** Drive the light at normalized coordinates instead of following pointer events. */
   pointerHighlightPreview?: PointerHighlightPreview;
@@ -62,7 +64,7 @@ export function LiquidGlass({
   children, stateLayer, overlayLayer, width = 200, height = 80, borderRadius = 20,
   material = "regular", materialMode = "dark", materialProgress, pointerAttraction = true,
   pointerHighlight, pointerHighlightPreview, backdrop = true, className = "", style,
-  renderer, reflectionWidth,
+  renderer, reflectionWidth, layer,
 }: LiquidGlassProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const resolved = resolveGlassMaterial(material, materialMode);
@@ -78,6 +80,7 @@ export function LiquidGlass({
   return (
     <div
       ref={surfaceRef}
+      data-glass-layer={layer}
       data-glass-mode={materialMode}
       data-glass-backdrop={backdrop}
       data-glass-reflection-width={reflectionWidth}

@@ -1,77 +1,63 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useState } from "react";
 import { LiquidGlassStage } from "../registry/liquid-glass/liquid-glass-stage";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
+import { tahoeWallpaper } from "./playground/data";
 import { HeroActions } from "./playground/hero-actions";
-import { useGlassFallback } from "./playground/glass-support";
-import { HeroFloatStage } from "./playground/hero-float-stage";
+import { useHeroGlassSettings } from "./playground/hero-glass";
+import { useGlassSupport } from "./playground/glass-support";
+import { HeroFloatStage, heroLayers } from "./playground/hero-float-stage";
 import { ComponentsShowcase } from "./playground/installation-showcase";
 import { MaterialAttributesGrid } from "./playground/material-attributes-grid";
 import { Appear, AppearItem, PageShell } from "./playground/page-motion";
+import { popupSettings } from "./playground/popup-glass";
 import { SiteNavigation } from "./playground/site-navigation";
 import { HomeGuides, SiteFooter } from "./seo-pages";
 
-// A deeper bevel bends the scene and rear panes. Keep the expensive
-// eight-sample reflection band narrow.
-const heroSettings = {
-  blurRadius: 5,
-  refThickness: 32,
-  refDistance: 0.055,
-  refFactor: 1.85,
-  refSplay: 55,
-  refDispersion: 7,
-  reflectionWidth: 4,
-  refFresnelFactor: 14,
-};
-
-// A full desktop ray can cross several bevels on the smaller mobile faces.
-const compactHeroSettings = {
-  ...heroSettings,
-  refThickness: 25,
-  refDistance: 0.042,
-  refDispersion: 4,
-  refSplay: 45,
-};
+const navigationSettings = { refSplay: 36 };
+const menuLayers = [{ id: "navigation", settings: navigationSettings }];
 
 export function Playground() {
-  const onFallback = useGlassFallback();
+  const support = useGlassSupport();
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <PageShell>
       <IOSPointer />
       <div className="static-backdrop" aria-hidden />
-      <LiquidGlassStage viewport backdrop={<HomeContent />} onRendererFallback={onFallback}>
-        <SiteNavigation />
+      <LiquidGlassStage
+        viewport
+        layers={menuOpen ? menuLayers : undefined}
+        settings={menuOpen ? popupSettings : navigationSettings}
+        backdrop={<HomeContent />}
+        {...support}
+      >
+        <SiteNavigation menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
       </LiquidGlassStage>
     </PageShell>
   );
 }
 
-function HomeContent() {
-  const onFallback = useGlassFallback();
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    const layout = matchMedia("(max-width: 720px)");
-    const sync = () => setCompact(layout.matches);
-    sync();
-    layout.addEventListener("change", sync);
-    return () => layout.removeEventListener("change", sync);
-  }, []);
+// Opening the mobile menu changes the foreground optics only.
+const HomeContent = memo(function HomeContent() {
+  const support = useGlassSupport();
+  const heroSettings = useHeroGlassSettings();
 
   return (
     <main id="top" data-glass-regions="">
       <section className="hero" id="menu" data-glass-underlay="">
         <LiquidGlassStage
-          onRendererFallback={onFallback}
+          {...support}
           decorativeBackdrop
+          layers={heroLayers}
           maxPixelRatio={1.5}
           style={{ height: "100%" }}
-          settings={compact ? compactHeroSettings : heroSettings}
+          settings={heroSettings}
           backdrop={
             <div className="hero-media" aria-hidden="true">
               <img
                 className="hero-media__scene"
-                src="/images/hero-titanium.webp"
+                src={tahoeWallpaper}
                 alt=""
                 decoding="async"
                 fetchPriority="high"
@@ -106,4 +92,4 @@ function HomeContent() {
       </div>
     </main>
   );
-}
+});

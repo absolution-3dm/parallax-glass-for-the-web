@@ -239,6 +239,7 @@ struct Surface {
   float depth;
   float glow;
   float shade;
+  float rimWeight;
 };
 
 float reflectionWidth(int i) {
@@ -253,9 +254,9 @@ vec4 lightSurface(vec4 through, Surface surface, vec4 scene, vec2 point, int i) 
   through = studioMaterial(through, opticalNormal, surface.depth, i == uDrag ? vec4(0.0) : u_tint);
   through.rgb = clamp(through.rgb, 0.0, through.a);
   float width = reflectionWidth(i);
-  if (u_reflectionStrength > 0.0 && surface.depth < width && through.a > 0.0) {
+  if (u_reflectionStrength > 0.0 && surface.rimWeight > 0.0 && surface.depth < width && through.a > 0.0) {
     vec2 rim = point + surface.normal * surface.depth;
-    vec4 reflection = environmentLight(rim, surface.normal, surface.depth / width, scene);
+    vec4 reflection = environmentLight(rim, surface.normal, surface.depth / width, scene) * surface.rimWeight;
     if (reflection.a > 0.0) {
       vec3 linear = toLinear(through.rgb / through.a);
       through.rgb = through.a * toSRGB(linear * (1.0 - reflection.a) + reflection.rgb);
@@ -307,8 +308,40 @@ struct Intersection {
   float weight;
 };
 
-const Surface emptySurface = Surface(vec2(0.0), 0.0, 0.0, 0.0);
+const Surface emptySurface = Surface(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
 const Intersection miss = Intersection(emptySurface, vec2(0.0), 1.0, 0.0);
+
+// The medial axis is the centre segment and the diagonals running from its
+// endpoints to the corner centres. The nearest edge changes across it.
+float medialClearance(vec2 p, vec2 halfSize, float radius) {
+  vec2 q = abs(p);
+  float shortHalf = min(halfSize.x, halfSize.y);
+  vec2 end = halfSize - shortHalf;
+  vec2 offset = q - end;
+  float along = clamp(0.5 * (offset.x + offset.y), 0.0, shortHalf - radius);
+  vec2 diagonal = offset - along;
+  vec2 centre = q - min(q, end);
+  return sqrt(min(dot(diagonal, diagonal), dot(centre, centre)));
+}
+
+// Convert the local clearance to a screen-space ray length. For a tilted
+// pane, the inverse homography maps a screen displacement to a rational
+// local displacement; bound that length in either direction for dispersion.
+float screenRayLimit(int i, vec2 point, vec2 p, vec2 direction, float clearance) {
+  if (uFaceSizes[i].x == 0.0) return clearance;
+  mat3 inverse = uInverses[i];
+  float w = (inverse * vec3(point - uShells[i].xy, 1.0)).z;
+  vec3 delta = inverse * vec3(direction, 0.0);
+  return clearance * max(w, 0.0) /
+    max(length(delta.xy - p * delta.z) + clearance * abs(delta.z), 0.00001);
+}
+
+// The first half of the range is linear. Above it, ease toward the limit
+// with a continuous slope, leaving room even for the furthest colour ray.
+float limitRay(float requested, float limit) {
+  if (requested <= 0.5 * limit) return requested;
+  return limit * (1.0 - 0.25 * limit / max(requested, 0.00001));
+}
 
 Intersection intersectLayer(int i, vec2 point, float pixel) {
   vec4 shell = uShells[i];
@@ -328,11 +361,18 @@ Intersection intersectLayer(int i, vec2 point, float pixel) {
   if (i != uDrag && (depth >= u_refThickness || u_refFactor <= 1.0) &&
       depth >= u_darkEdgeWidth + max(u_darkEdgeSoftness, 0.5 * pixel) &&
       depth >= reflectionWidth(i)) {
-    return Intersection(Surface(vec2(0.0), depth, 0.0, 0.0), vec2(0.0), 1.0, weight);
+    return Intersection(Surface(vec2(0.0), depth, 0.0, 0.0, 0.0), vec2(0.0), 1.0, weight);
   }
   vec2 arc = max(box + radius, 0.0);
   vec2 normal = dot(arc, arc) > 0.0 ? normalize(arc)
               : (box.x > box.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+  // The bevel becomes flat before the inward normal reaches another edge's
+  // territory. A 44px pill, for example, has at most 22px of bevel depth.
+  vec2 edgeDepths = halfSize - abs(p);
+  float medialDepth = arc.x > 0.0 && arc.y > 0.0 ? radius
+    : normal.x > 0.0 ? min(halfSize.x, edgeDepths.y) : min(halfSize.y, edgeDepths.x);
+  float thickness = min(u_refThickness, max(0.0, medialDepth));
+  float clearance = medialClearance(p, halfSize, radius);
   normal *= sign(p);
   // Project the local position onto the edge tangent. This vanishes at
   // each midpoint and on circles, and varies continuously around corners.
@@ -349,16 +389,29 @@ Intersection intersectLayer(int i, vec2 point, float pixel) {
   }
   // The pressed chip uses the rim normal for light only.
   if (i == uDrag) {
-    return Intersection(Surface(normal, depth, uGlow[i], 0.0), vec2(0.0), 0.0, weight);
+    return Intersection(Surface(normal, depth, uGlow[i], 0.0, 1.0), vec2(0.0), 0.0, weight);
   }
-  float bend = studioRefraction(depth);
-  float travel = u_refDistance * 1414.213562;
+  float bend = studioRefraction(depth, thickness);
   // Only the sampling ray fans out. Keep the lighting normal unchanged.
-  vec2 ray = -normal * (bend * travel);
-  // Sample toward the midpoint so the visible pattern spreads outward.
-  ray -= vec2(-normal.y, normal.x) * (splay * bend * travel);
-  float blur = u_blurEdge > 0 || bend <= 0.0 ? 1.0 : depth / u_refThickness;
-  Surface surface = Surface(normal, depth, uGlow[i], darkEdge(p, halfSize - radius, radius, normal, depth, pixel));
+  vec2 ray = vec2(0.0);
+  if (bend > 0.0 && u_refDistance != 0.0 && clearance > 0.0) {
+    vec2 direction = -normal - vec2(-normal.y, normal.x) * splay;
+    float directionLength = length(direction);
+    direction /= max(directionLength, 0.00001);
+    // The longest RGB ray stays short of the medial axis. Keeping the
+    // original channel ratio avoids discontinuities from clipping each tap.
+    float dispersion = 1.0 + (N_G - N_R) * abs(u_refDispersion);
+    float limit = 0.95 * screenRayLimit(i, point, p, direction, clearance) / dispersion;
+    float requested = bend * abs(u_refDistance) * 1414.213562 * directionLength;
+    ray = direction * (sign(u_refDistance) * limitRay(requested, limit));
+  }
+  float blur = u_blurEdge > 0 || bend <= 0.0 ? 1.0 : depth / thickness;
+  // Remove the directional lighting continuously where edge normals meet.
+  float rimWeight = smoothstep(0.0, 2.0, clearance);
+  float opticalWeight = smoothstep(0.0, 2.0, thickness - depth) * rimWeight;
+  float glow = uGlow[i] * opticalWeight * opticalWeight;
+  float shade = darkEdge(p, halfSize - radius, radius, normal, depth, pixel) * rimWeight;
+  Surface surface = Surface(normal, depth, glow, shade, rimWeight);
   return Intersection(surface, ray, blur, weight);
 }
 
