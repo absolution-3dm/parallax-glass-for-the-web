@@ -86,9 +86,9 @@ It does not model multiple internal reflections or offscreen geometry.
 
 The [customizer](../src/playground/customizer-draggable-glass.tsx) draws
 the preview, toolbar, Dial Kit panel and finally the popup or dialog.
-The panel's inner node owns both the size transition and the glass geometry.
-Only the collapsed button uses Dial Kit's press scale. A quick click and
-a long press therefore start the same expansion. The original root moves
+The panel remains open and draggable. Its inner node owns the glass geometry.
+Image and color pickers wait for their vertical anchor before appearing.
+The original root moves
 with `moveBefore` and returns to the body before teardown.
 
 The sticky header is transparent. A backdrop blur drawn over the transparent
@@ -163,12 +163,28 @@ bounds, shadows and any panes in front that could refract it. Rows above
 the change stay blurred until scrolling or a longer ray needs more rows.
 Losing the shared context restores both original backdrops and CSS paints.
 
-Only the viewport with this animated underlay retains its drawing buffer.
+The viewport with this animated underlay retains its drawing buffer.
 For an underlay-only update, the parent maps the changed rectangle through
 the two backing resolutions and includes a margin for bilinear sampling.
 It also redraws all viewport lenses since they can see the change through
-reflections or refraction. Scrolling, resizing, changed foreground geometry
-and new page uploads still redraw the full viewport.
+reflections or refraction. Scrolling, resizing, changed lens geometry and
+unbounded page uploads still redraw the full viewport.
+
+Standalone stacks with live lower foregrounds also retain their drawing
+buffer. When each intermediate pass has its own texture, unchanged lower
+passes can be skipped. Moving lenses include their old and new shadows.
+Pointer light covers its old and new footprints. Each higher pass expands
+that area for lenses that can sample the change through blur, refraction
+or reflection. A vacant final pass can be omitted. Deeper stacks that
+overwrite intermediate textures, material changes and final shell blur
+use full redraws.
+
+For a transparent foreground or the first section above a shared underlay,
+an optional single descendant with `data-glass-ink="32"` bounds all visible
+DOM paint after WebGL takes over. The number adds padding in CSS pixels on
+all sides for overflow, focus rings and transforms. The renderer updates
+the union of the previous and current rectangles. Omit the marker if other
+content paints outside it. Unmarked drawables use full uploads.
 
 The homepage's five decorative panes send their vertical offsets directly
 to the renderer while lit. Each update uses the original measured top and
@@ -285,8 +301,10 @@ to 160 CSS px away, bounded by the stage.
 [Pointer lighting](../registry/liquid-glass/studio/pointer-light.ts) uses
 screen distance from the contact point. A primary press reaches full
 intensity in 80 ms and spreads over 160 ms. Release fades over 180 ms.
-Reduced motion skips expansion. The pressed chip and its parent share
-the light. Use `pointerHighlight={false}` to disable it on a surface.
+Reduced motion skips expansion. The light follows the same antialiased
+outline as the glass, all the way to the rim. A pressed chip and its
+parent share one light, including where the chip overhangs the parent.
+Use `pointerHighlight={false}` to disable it on a surface.
 
 The shader increases glare chroma along the existing Lab a/b direction,
 equivalent to increasing LCh chroma at fixed hue. White Fresnel light is
@@ -347,21 +365,28 @@ colors. CSS softens the backdrop and leaves straight lines straight.
    the original backdrop remains interactive, the mode returns to `css`
    and neighboring stages keep their own mode.
 
-The local Vite dev server also exposes the renderer source to two
+The local Vite dev server also exposes the renderer source to these
 Playwright CLI probes. Use a dedicated tab with native drawable support.
 
 ```sh
 playwright-cli -s=glass open http://localhost:5173/customize --config=scripts/glass-chrome.json
 playwright-cli -s=glass run-code --filename=scripts/check-dialkit.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
+playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
+playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
 playwright-cli -s=glass close
 ```
 
-The first compares panel and GPU bounds throughout repeated quick clicks
-and long presses, checks the sticky header's blur boundary and opens the
-dropdown. The second compares all four edges of a live striped foreground
+The first checks that the panel stays open, verifies the sticky header's
+blur boundary and checks the dropdown and Wallpaper placement. The second compares all four edges of a live striped foreground
 in both themes, checks the flat centre and forces context loss on that
-synthetic scene.
+synthetic scene. The third checks hover and press brightness just inside
+and outside the glass, behind an overlapping lens and on a raised chip.
+The last probe measures idle, hover entry, stationary hover, pointer motion
+and press on Customize and the homepage. Compare runs at the same viewport
+and device pixel ratio. `drawMP` sums submitted draw rectangles in megapixels
+after scissoring, including intermediate passes. `uploadMP` counts native
+drawable uploads in megapixels. Neither metric measures power consumption.
 
 ## Measuring the homepage
 
@@ -424,3 +449,13 @@ for scene in pointer dispersion reflections refraction splay blur; do
   done
 done
 ```
+
+## Corner profiles
+
+The site uses cubic superellipse corners for rectangular panels in supporting
+browsers. CSS uses `corner-shape: superellipse(1.5849625)` since the exponent
+is 2 raised to the CSS parameter. The opt-in `--glass-corner-power: 3` on
+the measured shell encodes the clamped radius as a negative value for WebGL.
+Refraction, contact, shadows and final blur share the same contour. The
+gradient of the cubic supplies the corner normal. Circular and capsule
+controls and CSS glass with SVG edges retain the circular profile.

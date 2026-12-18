@@ -159,6 +159,53 @@ describe("stage paint lifecycle", () => {
     expect(shells.every(shell => !shell.dataset.glassOptics)).toBe(true);
   });
 
+  it("reuses the rear pass and covers both positions of a moving front lens", () => {
+    const { gl, paint, source, ink, shells, runtime } = setup({ layered: true });
+    paint([source, ink]);
+    gl.drawArrays.mockClear();
+    gl.texElementSubImage2D.mockClear();
+    gl.scissor.mockClear();
+    shells[1].left += 100;
+    window.dispatchEvent(new Event("resize"));
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    expect(gl.scissor).toHaveBeenCalledOnce();
+    const [x, y, width, height] = gl.scissor.mock.calls[0];
+    expect(x).toBeLessThan(300);
+    expect(x + width).toBeGreaterThan(520);
+    expect(y).toBeLessThan(480 - 90);
+    expect(y + height).toBeGreaterThan(480 - 50);
+    expect(width).toBeLessThan(900);
+    expect(height).toBeLessThan(480);
+
+    // Switching materials still invalidates the whole stack.
+    runtime.update({ blurRadius: 1 }, null, null, [{ id: "rear", settings: { blurRadius: 1 } }]);
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(gl.scissor).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it("clears the initial CSS paint before cropping subsequent label uploads", () => {
+    const { gl, paint, source, ink, runtime } = setup({ layered: true });
+    let left = 48;
+    Object.assign(ink, { querySelector: () => ({
+      dataset: { glassInk: "8" },
+      getBoundingClientRect: () => ({ left, right: left + 50, top: 25, bottom: 55, width: 50, height: 30 }),
+    }) });
+    paint([source, ink]);
+    gl.texElementSubImage2D.mockClear();
+    paint([ink]);
+    expect(gl.texElementSubImage2D.mock.calls[0].slice(2)).toEqual([0, 0, ink,
+      { sx: 0, sy: 0, swidth: 900, sheight: 480, width: 900, height: 480 }]);
+    left += 30;
+    paint([ink]);
+    expect(gl.texElementSubImage2D.mock.calls[1].slice(2)).toEqual([38, 15, ink,
+      { sx: 38, sy: 15, swidth: 100, sheight: 50, width: 100, height: 50 }]);
+    runtime.dispose();
+  });
+
   it("alternates two targets for deeper glass and returns to a single draw without reuploading", () => {
     const { gl, paint, source, shells, runtime } = setup();
     for (const [i, shell] of shells.entries()) {

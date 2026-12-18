@@ -16,6 +16,7 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
         '.dialkit-root[data-mode="popover"] > .dialkit-panel .dialkit-panel-inner',
       );
       node?.setAttribute("data-ios-pointer-attraction-disabled", "");
+      if (node && !node.hasAttribute("data-glass-ink")) node.dataset.glassInk = "8";
       setPanel(node);
     };
     syncPanel();
@@ -23,6 +24,24 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
     observer.observe(document.body, { childList: true });
     return () => observer.disconnect();
   }, []);
+
+  // Dial Kit couples floating placement and dragging to a collapsible
+  // root. Disable only the root toggle, leaving folder and toolbar events alone.
+  useLayoutEffect(() => {
+    const header = panel?.querySelector<HTMLElement>(".dialkit-panel-header");
+    const title = header?.querySelector<HTMLElement>(".dialkit-folder-header-top");
+    if (!header || !title) return;
+    for (const attr of ["role", "tabindex", "aria-expanded"]) title.removeAttribute(attr);
+    const keepOpen = (event: Event) => {
+      if (event.target instanceof Element && !event.target.closest(".dialkit-panel-toolbar")) event.stopPropagation();
+    };
+    header.addEventListener("click", keepOpen);
+    title.addEventListener("keydown", keepOpen);
+    return () => {
+      header.removeEventListener("click", keepOpen);
+      title.removeEventListener("keydown", keepOpen);
+    };
+  }, [panel]);
 
   // The transparent WebGL foreground would leave the original text visible
   // through a backdrop-filter. Split the live rows at the sticky header edge
@@ -118,9 +137,10 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
       const flip = below < Math.min(naturalMax, popover.scrollHeight) && above > below;
       const maxHeight = Math.max(0, Math.min(naturalMax, flip ? above : below));
       const left = Math.max(x + gap, Math.min(rect.left, x + width - gap - popover.offsetWidth));
-      const top = flip ? rect.top - gap - Math.min(maxHeight, popover.scrollHeight) : rect.bottom + gap;
+      const bottom = window.innerHeight - rect.top + gap;
       set(popover, "--customizer-popup-left", `${left}px`);
-      set(popover, "--customizer-popup-top", `${top}px`);
+      set(popover, "--customizer-popup-top", flip ? "auto" : `${rect.bottom + gap}px`);
+      set(popover, "--customizer-popup-bottom", flip ? `${bottom}px` : "auto");
       set(popover, "--customizer-popup-max-height", `${maxHeight}px`);
       popover.dataset.customizerPopupPositioned = "";
     };
@@ -142,7 +162,7 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
       window.removeEventListener("scroll", schedule, true);
       window.visualViewport?.removeEventListener("resize", schedule);
       delete popover.dataset.customizerPopupPositioned;
-      for (const name of ["left", "top", "max-height"]) popover.style.removeProperty(`--customizer-popup-${name}`);
+      for (const name of ["left", "top", "bottom", "max-height"]) popover.style.removeProperty(`--customizer-popup-${name}`);
     };
   }, [panel, popover]);
 

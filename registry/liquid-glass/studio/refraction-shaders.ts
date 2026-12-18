@@ -1,5 +1,5 @@
 import { studioOptics } from "./studio-optics";
-import { HOVER_POWER } from "./pointer-light";
+import { CONTACT_REACH, HOVER_POWER } from "./pointer-light";
 import { sampleWindow } from "./texture-window";
 
 // Full-screen triangle. CSS coordinates and the uploaded DOM both start at the top left.
@@ -22,7 +22,17 @@ uniform mat3 uInverses[8];
 uniform float uRadii[8];
 uniform int uCount;
 
-float boxDepth(vec2 box, float radius) {
+// A negative radius selects x³ + y³ = r³ in the corner quadrant.
+// Normalize by the gradient at the rim for pixel-width antialiasing.
+float boxDepth(vec2 box, float encoded) {
+  float radius = abs(encoded);
+  vec2 q = box + radius;
+  if (encoded < 0.0 && min(q.x, q.y) > 0.0) {
+    vec2 square = q * q;
+    float norm = pow(dot(q, square), 1.0 / 3.0);
+    float correction = norm * norm / max(length(square), 0.000001);
+    return (radius - norm) * mix(1.0, correction, min(norm / radius, 1.0));
+  }
   return radius - length(max(box + radius, 0.0)) - min(max(box.x, box.y) + radius, 0.0);
 }
 
@@ -272,7 +282,7 @@ vec4 lightSurface(vec4 through, Surface surface, vec4 scene, vec2 point, int i) 
 vec4 contactLight(vec4 pixel, float coverage) {
   vec2 delta = pagePoint - uContact.xy;
   float d2 = dot(delta, delta);
-  if (d2 >= 144.0 * 144.0) return pixel;
+  if (d2 >= ${CONTACT_REACH}.0 * ${CONTACT_REACH}.0) return pixel;
 
   // Keep the hover footprint during a press. Expand the extra light with
   // a smooth falloff instead of a moving edge.
@@ -350,8 +360,8 @@ Intersection intersectLayer(int i, vec2 point, float pixel) {
   vec2 halfSize;
   vec2 p = facePoint(i, point, halfSize);
   vec2 box = abs(p) - halfSize;
-  float radius = uRadii[i];
-  float inset = boxDepth(box, radius);
+  float radius = abs(uRadii[i]);
+  float inset = boxDepth(box, uRadii[i]);
   if (inset <= -0.5 * pixel) return miss;
 
   float depth = max(0.0, inset);
@@ -364,6 +374,7 @@ Intersection intersectLayer(int i, vec2 point, float pixel) {
     return Intersection(Surface(vec2(0.0), depth, 0.0, 0.0, 0.0), vec2(0.0), 1.0, weight);
   }
   vec2 arc = max(box + radius, 0.0);
+  if (uRadii[i] < 0.0) arc *= arc;
   vec2 normal = dot(arc, arc) > 0.0 ? normalize(arc)
               : (box.x > box.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
   // The bevel becomes flat before the inward normal reaches another edge's
@@ -438,7 +449,10 @@ vec4 paintHit(int i, Hit hit, vec4 through, float pixel) {
   return lit;
 }
 
-vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
+vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background, out float contactCoverage) {
+  // The intersection already includes antialiasing and surface opacity.
+  // Fading again by bevel depth would leave an unlit strip along the rim.
+  contactCoverage = 0.0;
   Hit hits[8];
   int mask = 0;
   vec2 q = point, red = point, blue = point;
@@ -460,9 +474,7 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
     vec4 scene = transmitted(q, red, blue, h.blur);
     vec4 lit = paintHit(0, Hit(point, h.surface, h.weight), scene, pixel);
     vec4 shaded = mix(background, lit, h.weight);
-    if ((uContactMask & 1) != 0 && shaded.a > 0.0) {
-      shaded = contactLight(shaded, h.weight * smoothstep(1.0, 5.0, h.surface.depth));
-    }
+    if ((uContactMask & 1) != 0) contactCoverage = h.weight;
     return shaded;
   }
 
@@ -495,7 +507,6 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
   if (mask == 0) return background;
   vec4 through = transmitted(q, split ? red : q, split ? blue : q, blur);
   float coverage = 0.0;
-  float contactCoverage = 0.0;
   // Return through the same intersections. A clear front face transmits
   // the rear rim and tint at their refracted positions.
   for (int i = 0; i < uCount; ++i) {
@@ -506,17 +517,13 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background) {
     through = mix(through, lit, hit.weight / coverage);
     if (uContactMask != 0) {
       if ((uContactMask & (1 << i)) != 0) {
-        contactCoverage = max(contactCoverage, hit.weight * smoothstep(1.0, 5.0, hit.surface.depth));
+        contactCoverage = max(contactCoverage, hit.weight);
       } else {
         contactCoverage *= 1.0 - hit.weight;
       }
     }
   }
-  vec4 shaded = mix(background, through, coverage);
-  if (contactCoverage > 0.0 && shaded.a > 0.0) {
-    shaded = contactLight(shaded, contactCoverage);
-  }
-  return shaded;
+  return mix(background, through, coverage);
 }
 
 // Fixed sample positions in sixteenths of a device pixel. Each axis
@@ -578,7 +585,8 @@ void main() {
   for (int j = 0; j < count; ++j) {
     vec2 offset = edge ? stepPx * edgeOffsets[j] / 16.0 : vec2(0.0);
     vec2 point = pagePoint + offset;
-    vec4 base = shadeGlass(point, sampleWidth, candidates, color);
+    float contactCoverage;
+    vec4 base = shadeGlass(point, sampleWidth, candidates, color, contactCoverage);
     // Overlay the chip's light on the finished image, including where
     // the chip extends beyond the bar. It never displaces the bar's edge.
     if (uDrag >= 0 && (candidates & (1 << uDrag)) != 0) {
@@ -586,8 +594,11 @@ void main() {
       if (chip.weight > 0.0) {
         vec4 lit = lightSurface(base, chip.surface, base, point, uDrag);
         base = mix(base, lit, chip.weight);
+        // Extend the shared light to the overhang without adding it twice.
+        if ((uContactMask & (1 << uDrag)) != 0) contactCoverage = max(contactCoverage, chip.weight);
       }
     }
+    if (contactCoverage > 0.0 && base.a > 0.0) base = contactLight(base, contactCoverage);
     sum += base;
   }
   color = sum / float(count);

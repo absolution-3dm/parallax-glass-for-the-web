@@ -1,11 +1,14 @@
 import { bindGlassOffset, setGlassOptics } from "../surface";
 import { createGlassBounds } from "./glass-bounds";
-import { createLayerTargets, foregroundFragment, partitionLayers, type GlassLayer } from "./glass-layers";
+import {
+  createLayerTargets, foregroundFragment, inkArea, layerDamage, partitionLayers, pixels, union,
+  type Area, type GlassLayer,
+} from "./glass-layers";
 import { vertexShader, fragmentShader } from "./refraction-shaders";
 import { bindStudioUniforms, siteDefaults, type StudioSettings } from "./studio-settings";
 import { configureTexture, createStudioBlur } from "./studio-blur";
 import { createShellBlur, shellComposite } from "./shell-blur";
-import { watchPointerLight } from "./pointer-light";
+import { CONTACT_REACH, watchPointerLight } from "./pointer-light";
 import { blurWindow, textureBands, textureCapacity, textureWindow, type TextureWindow } from "./texture-window";
 
 // A decorative first section can draw straight into the scrolling stage's
@@ -198,7 +201,8 @@ export function renderGlass(
   const outer = host.parentElement?.closest<HTMLElement>("[data-glass-viewport]");
   if (outer && (scrolling || !drawable.inert)) return prepared?.discard();
   const foregrounds = layers.length ? Array.from(host.querySelectorAll<HTMLElement>(":scope > [data-glass-slot] > [data-glass-layer]"),
-    (node, index) => ({ node, index, dirty: true, slot: node.parentElement as HTMLElement & Pick<DrawableCanvas, "moveBefore"> })) : [];
+    (node, index) => ({ node, index, dirty: true, area: undefined as Area | undefined,
+      slot: node.parentElement as HTMLElement & Pick<DrawableCanvas, "moveBefore"> })) : [];
   // A decorative preview has an inert, detached source. Never move
   // interactive foregrounds into one or into a nested drawable.
   if (outer && foregrounds.length) return prepared?.discard();
@@ -213,13 +217,14 @@ export function renderGlass(
     drawElementImage(node: HTMLElement, x: number, y: number, w: number, h: number): void;
   }) | null : null;
   if (outer && !raster?.drawElementImage) return prepared?.discard();
-  // Only an animated underlay needs to retain the presented viewport.
+  // Retain bounded interactive stacks and the animated hero viewport.
+  const retain = !outer && !scrolling && !prepared && foregrounds.length > 0;
   const regions = scrolling && drawable.querySelector<HTMLElement>(":scope > [data-glass-regions]:only-child");
   const first = regions ? regions.children[0] : null;
   const layer = first?.hasAttribute("data-glass-underlay") ? first : null;
   const context = target?.gl ?? prepared?.gl ?? canvas.getContext("webgl2", {
     ...contextOptions,
-    preserveDrawingBuffer: !!layer,
+    preserveDrawingBuffer: !!layer || retain,
   }) as DrawableGL | null;
   if (!context) return;
   const gl = context;
@@ -298,10 +303,12 @@ export function renderGlass(
   }
   if (layer) gl.uniform1i(uniform("uUnderlay"), 2);
   let child: WebGLTexture | null = null;
-  const previousRects = target ? new Float32Array(bounds.rects.length) : null;
+  let childInk: Area | undefined;
+  const previousRects = target || retain ? new Float32Array(bounds.rects.length) : null;
   let previousCount = 0;
   let pendingRegion: Region | undefined;
   function publish(frame: WebGLTexture | null, region?: Region) {
+    if (child !== frame) childInk = undefined;
     child = frame;
     // A full repaint or multiple child frames before presentation must
     // cover every change, including removal of the previous texture.
@@ -431,6 +438,12 @@ export function renderGlass(
       setGlassOptics(shell);
     }
     for (const shell of next) {
+      // The initial upload can contain CSS glass outside the marked labels.
+      // Clear that paint once when the shader takes over, even if the next
+      // foreground upload happens after the shell has moved.
+      if (!lit.includes(shell)) {
+        for (const item of foregrounds) if (item.node.contains(shell)) item.area = undefined;
+      }
       bindGlassOffset(shell, repaint);
       setGlassOptics(shell, "lit");
     }
@@ -617,6 +630,7 @@ export function renderGlass(
       // without a style mutation or resize. Match that same paint sample.
       const foregroundDirty = foregrounds.some(item => item.dirty);
       const shifted = bounds.measure(shells, stage, geometryDirty || resized || foregroundDirty);
+      const oldX = pointer.x, oldY = pointer.y, oldMask = pointer.mask;
       const lightChanged = pointer.sample(stage);
       geometryDirty = false;
       // On first paint the page cache extends several screens below the
@@ -665,19 +679,36 @@ export function renderGlass(
       cache = plan.window;
       let uploaded = false;
       let firstUpload = Infinity;
+      let inkRegion: Region | undefined;
       if (sections.length && (damaged || plan.bands.length)) {
         const entire = damaged ? textureBands(cache.head, rows) : [];
         for (const section of sections) {
           if (deferred.has(section)) continue;
           const first = Math.round(section.top * scale) - cache.top;
           const end = Math.round(section.bottom * scale) - cache.top;
+          // With the first section's artwork in a separate GPU texture, a
+          // button spring only changes its transparent foreground. A moved
+          // cache window still needs complete rows, including transparent ones.
+          let crop;
+          if (section.node === layer && child && (section.dirty || plan.bands.length)) {
+            const size = section.node.getBoundingClientRect();
+            const area = inkArea(section.node as HTMLElement, size);
+            if (area && childInk && size.width && size.height && end > first &&
+                !resized && !sourceDirty && !plan.bands.length && !offset && !drawnOffset) {
+              crop = pixels(union(childInk, area), size, w, end - first);
+              inkRegion = { left: crop.x / w, right: (crop.x + crop.width) / w,
+                top: crop.y / (end - first), bottom: (crop.y + crop.height) / (end - first) };
+            }
+            childInk = area;
+          }
           for (const band of section.dirty ? entire : plan.bands) {
-            const start = Math.max(first, band.start);
-            const count = Math.min(end, band.start + band.rows) - start;
-            if (count <= 0) continue;
-            gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, band.y + start - band.start, section.node, {
-              sx: 0, sy: (start - first) / scale, swidth: width, sheight: count / scale,
-              width: w, height: count,
+            const start = Math.max(first + (crop?.y ?? 0), band.start);
+            const count = Math.min(crop ? first + crop.y + crop.height : end, band.start + band.rows) - start;
+            if (count <= 0 || crop?.width === 0) continue;
+            if (!crop) inkRegion = undefined;
+            gl.texElementSubImage2D(gl.TEXTURE_2D, 0, crop?.x ?? 0, band.y + start - band.start, section.node, {
+              sx: (crop?.x ?? 0) * width / w, sy: (start - first) / scale, swidth: (crop?.width ?? w) * width / w, sheight: count / scale,
+              width: crop?.width ?? w, height: count,
             });
             uploaded = true;
             firstUpload = Math.min(firstUpload, cache.top + start);
@@ -746,7 +777,13 @@ export function renderGlass(
       // Reuse slot assignments and constant material arrays during the
       // idle wave. No DOM lookup or allocation per moving pane is needed.
       if (stack && (!partition || materialChanged || partitionChanged || (shifted && !bounds.offsetOnly))) {
-        partition = partitionLayers(bounds, layers, popover);
+        const next = partitionLayers(bounds, layers, popover);
+        partitionChanged ||= !partition || next.some((pass, i) => {
+          const prior = partition?.[i];
+          return !prior || prior.slots.length !== pass.slots.length || pass.slots.some((slot, j) =>
+            prior.slots[j] !== slot || prior.bounds.active[j] !== pass.bounds.active[j]);
+        });
+        partition = next;
       } else if (partition && bounds.offsetOnly) {
         for (const pass of partition) {
           for (let j = 0; j < pass.slots.length; j++) {
@@ -759,25 +796,67 @@ export function renderGlass(
       // Both alternating targets contain the unchanged base outside the
       // upper lenses. Refresh every upper footprint so a previous pass can
       // never leak into the next frame, even when only the front pane moves.
-      const canClip = !resized && !uploaded && !materialChanged && !settings.shellBlur;
-      const clipStack = stack && bounds.offsetOnly && layers.every(item => !item.settings);
+      const canClip = !resized && (!uploaded || !!inkRegion) && !materialChanged && !settings.shellBlur;
+      const clipStack = stack && target && !partitionChanged && layers.every(item => !item.settings);
       let first = lightChanged ? 0 : bounds.firstChanged;
       if (clipStack) {
         for (let i = 1; i < passes.length; i++) first = Math.min(first, ...passes[i].slots);
       }
-      const local = canClip && (!stack || clipStack) && previousRects && previousCount === bounds.count && bounds.count > 0
+      const local = canClip && target && (!stack || clipStack) && previousRects && previousCount === bounds.count && bounds.count > 0
         ? lensDamage(bounds, previousRects, settings, first, stage, w, h)
         : null;
-      const damage = canClip && !stack && pendingRegion && child && !shifted && !moved && !sourceDirty && offset === drawnOffset
-        ? viewportDamage(pendingRegion, bounds, stage, w, h, firstRow, layerRows)
-        : local;
-      for (let index = 0; index < passes.length; index++) {
+      const region = inkRegion ? union(pendingRegion, inkRegion) : pendingRegion;
+      let sharedDamage: { x: number; y: number; width: number; height: number } | null = local;
+      if (canClip && !stack && layer && !shifted && !moved && !sourceDirty && offset === drawnOffset) {
+        if (region && child) sharedDamage = viewportDamage(region, bounds, stage, w, h, firstRow, layerRows);
+        else if (!region && lightChanged && bounds.count) sharedDamage = lensDamage(bounds, bounds.rects, settings, 0, stage, w, h);
+      }
+      // A vacant top layer is a copy. Present the last real lens and its
+      // foreground directly until a popover needs to sample that result.
+      let last = passes.length - 1;
+      if (retain && last > 1 && !passes[last].bounds.count) last--;
+      // Only reuse intermediate pixels when each pass has its own target.
+      // Deeper stacks overwrite the first target on their third pass.
+      let partial = retain && canClip && !partitionChanged && last <= 2 &&
+        !materials.some(item => item.shellBlur) && previousCount === bounds.count;
+      let area: Area | undefined;
+      for (let index = 0; index <= last; index++) {
         const { bounds: group, slots } = passes[index];
         const material = materials[index];
-        const intermediate = index < layers.length ? stack!.target(index, w, h) : null;
+        const intermediate = index < last ? stack!.target(index, w, h) : null;
         const destination = intermediate?.framebuffer ?? framebuffer;
-        const soft = index ? stack!.filter(input, group, material.blurRadius,
-          rayReach(material) * Math.hypot(1, material.refSplay / 100), stage) : filtered;
+        const foreground = index < layers.length ? foregrounds.find(({ node }) => node.dataset.glassLayer === layers[index].id) : undefined;
+        let ink: Area | undefined;
+        if (foreground?.dirty || (foreground && resized)) {
+          const current = inkArea(foreground.node, stage);
+          if (current && foreground.area) ink = union(foreground.area, current);
+          foreground.area = current;
+        }
+        const reach = index ? rayReach(material) * Math.hypot(1, material.refSplay / 100) : 0;
+        const stableInput = partial && !area;
+        let damage = sharedDamage;
+        if (partial) {
+          area = layerDamage(area, group, slots, previousRects!, bounds.changedMask, material, reach);
+          if (lightChanged) {
+            const addLight = (mask: number, x: number, y: number) => {
+              if (slots.some(slot => mask & (1 << slot))) area = union(area, {
+                left: x - CONTACT_REACH, top: y - CONTACT_REACH, right: x + CONTACT_REACH, bottom: y + CONTACT_REACH,
+              });
+            };
+            addLight(oldMask, oldX, oldY);
+            addLight(pointer.mask, pointer.x, pointer.y);
+          }
+          if (ink) area = union(area, ink);
+          else if (foreground?.dirty) partial = false;
+          if (partial && area) {
+            const rect = pixels(area, stage, w, h);
+            damage = { ...rect, y: h - rect.y - rect.height };
+          } else if (partial && intermediate) {
+            input = intermediate.texture;
+            continue;
+          }
+        }
+        const soft = index ? stack!.filter(input, group, material.blurRadius, reach, stage, stableInput, partial ? area : undefined) : filtered;
         if (stack) {
           gl.useProgram(program);
           gl.viewport(0, 0, w, h);
@@ -833,33 +912,38 @@ export function renderGlass(
         }
         // One refraction draw per stage, regardless of the lens count.
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        if (damage) gl.disable(gl.SCISSOR_TEST);
         if (soften) {
           shellBlur!.finish(group, stage, material.shellBlur, destination);
           gl.bindTexture(gl.TEXTURE_2D, input);
           gl.useProgram(program);
         }
-        if (intermediate) {
-          const foreground = foregrounds.find(({ node }) => node.dataset.glassLayer === layers[index].id);
-          if (foreground) {
-            stack!.composite(foreground.index, foreground.node, foreground.dirty || resized, () => {
+        if (foreground) {
+          stack!.composite(foreground.index, foreground.node, foreground.dirty || resized, reuse => {
+            if (ink && reuse && !resized) {
+              const r = pixels(ink, stage, w, h);
+              if (r.width && r.height) gl.texElementSubImage2D(gl.TEXTURE_2D, 0, r.x, r.y, foreground.node, {
+                sx: r.x * width / w, sy: r.y * height / h, swidth: r.width * width / w, sheight: r.height * height / h,
+                width: r.width, height: r.height,
+              });
+            } else {
               gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, foreground.node, {
                 sx: 0, sy: 0, swidth: width, sheight: height, width: w, height: h,
               });
-            });
-            foreground.dirty = false;
-          }
-          input = intermediate.texture;
+            }
+          });
+          foreground.dirty = false;
         }
+        if (damage) gl.disable(gl.SCISSOR_TEST);
+        if (intermediate) input = intermediate.texture;
         if (destination) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
       if (stack) gl.bindTexture(gl.TEXTURE_2D, texture);
       drawnOffset = offset;
       if ((resized || stack || (shellBlur && materialChanged)) && gl.getError() !== gl.NO_ERROR) throw new Error("Glass draw failed");
-      if (target && previousRects) {
+      if (previousRects) {
         previousRects.set(bounds.rects);
         previousCount = bounds.count;
-        target.publish(output, local?.region);
+        target?.publish(output, local?.region);
       }
       if ((shifted && !bounds.offsetOnly) || materialChanged) activate(bounds.active);
       pendingRegion = undefined;

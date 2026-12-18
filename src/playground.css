@@ -2143,3 +2143,34 @@ main.content-page {
     font-size: 0.75rem;
   }
 }
+
+/* CSS superellipse(k) uses power 2^k. A cubic joins a straight edge at
+   zero curvature. Keep circles, pills and their selection tracks round. */
+@supports (corner-shape: superellipse(1.5849625)) {
+  :root {
+    --continuous-corner: superellipse(1.5849625);
+  }
+
+  :where(.showcase-card, .component-choice, .code-block, .code-options,
+    .code-options button, .code-block__copy, .content-card-grid article,
+    .content-code, .content-table-wrap, .content-link-grid a,
+    .dialkit-select-trigger, .dialkit-select-option, .dialkit-preset-item,
+    .dialkit-preset-create, .dialkit-image-control, .dialkit-image-option,
+    .dialkit-image-frame, .dialkit-button, .dialkit-slider, .dialkit-color-swatch,
+    .pexels-picker, .pexels-picker input, .pexels-picker button, .pexels-picker img,
+    .pexels-credit, .customizer-code pre) {
+    corner-shape: var(--continuous-corner);
+  }
+
+  /* The renderer reads the power before activation. Retain the original
+     circular masks while the CSS fallback paints its SVG edges. */
+  :is(.hero-orbit__capsule-glass, .customizer-preview__glass,
+    .dialkit-panel-inner, .dialkit-root [popover], .customizer-code > .glass-surface,
+    .pexels-picker > .glass-surface) {
+    --glass-corner-power: 3;
+
+    &[data-glass-optics="lit"] {
+      corner-shape: var(--continuous-corner);
+    }
+  }
+}

@@ -67,7 +67,7 @@ const HomeContent = memo(function HomeContent() {
           }
         >
           <div className="hero-inner">
-            <Appear className="hero-copy">
+            <Appear className="hero-copy" data-glass-ink="64">
               <AppearItem as="h1">Liquid Glass for the Web</AppearItem>
               <AppearItem as="p" className="hero-lede">
                 Build glass buttons, menus and navigation with open-source React

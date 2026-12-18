@@ -544,6 +544,22 @@ export function IOSPointer() {
       controller.pressV += pAcc * dt;
       controller.press += controller.pressV * dt;
 
+      // Velocities are in px/s. Stop once the remaining movement and the
+      // next frame's travel are subpixel, and write the exact resting pose.
+      const settled =
+        Math.abs(controller.x - controller.targetX) < 0.035 &&
+        Math.abs(controller.y - controller.targetY) < 0.035 &&
+        Math.abs(controller.vx) < 1 &&
+        Math.abs(controller.vy) < 1 &&
+        Math.abs(controller.press - controller.pressTarget) < 0.002 &&
+        Math.abs(controller.pressV) < 0.08;
+      if (settled) {
+        controller.x = controller.targetX;
+        controller.y = controller.targetY;
+        controller.press = controller.pressTarget;
+        controller.vx = controller.vy = controller.pressV = 0;
+        if (controller.exiting) return finishController(controller);
+      }
       controller.element.style.setProperty("--ios-pointer-attract-x", `${controller.x}px`);
       controller.element.style.setProperty("--ios-pointer-attract-y", `${controller.y}px`);
 
@@ -559,20 +575,7 @@ export function IOSPointer() {
       controller.element.style.setProperty("--ios-pointer-squish-x", `${squishX}`);
       controller.element.style.setProperty("--ios-pointer-squish-y", `${squishY}`);
 
-      const settled =
-        Math.abs(controller.x - controller.targetX) < 0.02 &&
-        Math.abs(controller.y - controller.targetY) < 0.02 &&
-        Math.abs(controller.vx) < 0.02 &&
-        Math.abs(controller.vy) < 0.02 &&
-        Math.abs(controller.press - controller.pressTarget) < 0.002 &&
-        Math.abs(controller.pressV) < 0.02;
-      if (settled) {
-        controller.x = controller.targetX;
-        controller.y = controller.targetY;
-        controller.press = controller.pressTarget;
-        if (controller.exiting) finishController(controller);
-        return;
-      }
+      if (settled) return;
 
       controller.frame = requestAnimationFrame((nextTime) =>
         tickController(controller, nextTime),

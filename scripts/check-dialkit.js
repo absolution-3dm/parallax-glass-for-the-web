@@ -5,65 +5,16 @@ async page => {
   await page.goto(new URL("/customize", url).href);
   const panel = page.locator(".dialkit-panel-inner");
   await page.waitForSelector('.dialkit-panel-inner[data-glass-optics="lit"]');
-  const icon = panel.locator(".dialkit-panel-icon").first();
-  if (await panel.getAttribute("data-collapsed") === "true") await icon.click();
+  const title = panel.locator(".dialkit-folder-title-root");
+  if (await panel.locator(".dialkit-panel-icon").isVisible()) throw new Error("Unexpected close control");
+  await title.click();
+  await title.click({ delay: 120 });
+  if (await panel.getAttribute("data-collapsed") === "true") throw new Error("Panel collapsed");
   const settle = () => panel.evaluate(async node => {
     await Promise.allSettled(node.getAnimations().map(animation => animation.finished));
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   await settle();
-  await page.evaluate(() => {
-    const canvas = document.querySelector(".customizer-preview canvas[content]");
-    const gl = canvas.getContext("webgl2");
-    const panel = document.querySelector(".dialkit-panel-inner");
-    const uniform = gl.uniform4fv;
-    const samples = [];
-    let submitted;
-    gl.uniform4fv = function (location, values) {
-      // Last nonempty geometry in the closed-menu scene belongs to the
-      // panel. The other vec4 arrays hold normalized colours.
-      if (values.length === 32 && values[2] > 1) submitted = values.slice(0, 4);
-      uniform.call(this, location, values);
-    };
-    function measure() {
-      if (!submitted) return;
-      const rect = panel.getBoundingClientRect(), stage = canvas.getBoundingClientRect();
-      const actual = [rect.x - stage.x, rect.y - stage.y, rect.width, rect.height];
-      samples.push({ width: rect.width, error: Math.max(...actual.map((x, i) => Math.abs(submitted[i] - x))) });
-      submitted = null;
-    }
-    canvas.addEventListener("paint", measure);
-    window.takePanelFrames = () => samples.splice(0);
-    window.finishPanelCheck = () => {
-      canvas.removeEventListener("paint", measure);
-      delete gl.uniform4fv;
-      delete window.takePanelFrames;
-      delete window.finishPanelCheck;
-    };
-  });
-
-  // A whileTap spring alone passes a long-press check but skips quick clicks.
-  const passes = [];
-  try {
-    for (const hold of [0, 120, 0]) {
-      for (const opening of [false, true]) {
-        const box = await icon.boundingBox();
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: opening ? hold : 0 });
-        await settle();
-        const frames = await page.evaluate(() => window.takePanelFrames());
-        const end = frames.at(-1)?.width;
-        const moving = frames.filter(frame => frame.width > 45 && frame.width < 275);
-        if (moving.length < 2 || !(opening ? end >= 279 : end <= 43) || frames.some(frame => frame.error > 0.1)) {
-          throw new Error("Panel animation skipped or lens diverged: " + JSON.stringify({ opening, hold, frames }));
-        }
-        passes.push(frames);
-      }
-    }
-  } finally {
-    await page.evaluate(() => window.finishPanelCheck());
-  }
-  const frames = passes.flat();
-  const error = Math.max(...frames.map(frame => frame.error));
   await panel.evaluate(node => { node.scrollTop = 174; });
   await settle();
   const pinned = await panel.evaluate(node => {
@@ -85,5 +36,25 @@ async page => {
     throw new Error("A CSS filter obscures the GPU lens");
   }
   await page.keyboard.press("Escape");
-  return { passes: passes.length, frames: frames.length, maxErrorPx: error };
+  const trigger = panel.locator(".dialkit-image-control");
+  await trigger.evaluate(node => node.scrollIntoView({ block: "nearest" }));
+  await settle();
+  const positions = await trigger.evaluate(async node => {
+    node.click();
+    const positions = [];
+    for (let i = 0; i < 18; i++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const popup = document.querySelector(".dialkit-image-popover:popover-open");
+      if (!popup || Number(getComputedStyle(popup).opacity) === 0) continue;
+      const rect = popup.getBoundingClientRect(), anchor = node.getBoundingClientRect();
+      const gap = Math.max(rect.top - anchor.bottom, anchor.top - rect.bottom);
+      if (Math.abs(gap - 8) > 1 || rect.right <= anchor.left || rect.left >= anchor.right)
+        throw new Error("Wallpaper appeared off anchor");
+      positions.push([rect.left, rect.top].join(","));
+    }
+    return positions;
+  });
+  if (new Set(positions).size !== 1) throw new Error("Wallpaper drifted or failed to open");
+  await page.keyboard.press("Escape");
+  return { wallpaperFrames: positions.length, position: positions[0] };
 }

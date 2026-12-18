@@ -245,9 +245,9 @@ export function CustomizeShowcase({ backLink }: { backLink: ReactNode }) {
 
   const credit = photos.find(photo => photo.image === values.background.wallpaper);
   const toolbar = (
-    <div className="customizer-toolbar">
+    <div className="customizer-toolbar" data-glass-ink="32">
       {backLink}
-      {credit && <a className="pexels-credit" href={credit.url} target="_blank" rel="noreferrer">{credit.photographer} · Pexels ↗</a>}
+      {credit && <a className="pexels-credit" href={credit.url} target="_blank" rel="noreferrer">{credit.photographer && `${credit.photographer} · `}Pexels ↗</a>}
       <LiquidGlass {...heroSecondarySurface} width={124}>
         <button
           type="button"

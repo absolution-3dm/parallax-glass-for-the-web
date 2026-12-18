@@ -10,6 +10,71 @@ export type GlassLayer = {
 
 type Bounds = ReturnType<typeof createGlassBounds>;
 
+// Stage-local CSS pixels, including the old footprint when an item moves.
+export type Area = { left: number; top: number; right: number; bottom: number };
+
+export function union(a: Area | undefined, b: Area): Area {
+  if (!a) return b;
+  return { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top),
+    right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) };
+}
+
+export function pixels(area: Area, stage: DOMRectReadOnly, w: number, h: number) {
+  const x = Math.min(w, Math.max(0, Math.floor(area.left * w / stage.width) - 2));
+  const y = Math.min(h, Math.max(0, Math.floor(area.top * h / stage.height) - 2));
+  const width = Math.max(0, Math.min(w, Math.ceil(area.right * w / stage.width) + 2) - x);
+  const height = Math.max(0, Math.min(h, Math.ceil(area.bottom * h / stage.height) + 2) - y);
+  return { x, y, width, height };
+}
+
+// Optional bound on all visible ink in a transparent drawable. The declared
+// padding covers overflowing icons, focus rings and magnetic displacement.
+export function inkArea(node: HTMLElement, stage: DOMRectReadOnly): Area | undefined {
+  const marker = node.querySelector?.<HTMLElement>("[data-glass-ink]");
+  if (!marker) return;
+  const pad = Number(marker.dataset.glassInk);
+  const rect = marker.getBoundingClientRect();
+  if (!Number.isFinite(pad) || pad < 0 || !rect.width || !rect.height) return;
+  return { left: rect.left - stage.left - pad, top: rect.top - stage.top - pad,
+    right: rect.right - stage.left + pad, bottom: rect.bottom - stage.top + pad };
+}
+
+// A retained pass forwards changes below it unchanged except where its
+// lenses can sample them. Include the entire group for inter-lens rays.
+export function layerDamage(lower: Area | undefined, group: Bounds, slots: number[], previous: Float32Array,
+  changed: number, material: StudioSettings, reach: number) {
+  if (!slots.length) return lower;
+  const moving = slots.some(slot => changed & (1 << slot));
+  if (!moving && !lower) return;
+  const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  const include = (rects: Float32Array, i: number) => {
+    const left = rects[i], top = rects[i + 1];
+    box.left = Math.min(box.left, left);
+    box.top = Math.min(box.top, top);
+    box.right = Math.max(box.right, left + rects[i + 2]);
+    box.bottom = Math.max(box.bottom, top + rects[i + 3]);
+  };
+  for (let j = 0; j < slots.length; j++) {
+    include(group.rects, j * 4);
+    if (moving) include(previous, slots[j] * 4);
+  }
+  if (moving) {
+    const tail = material.shadowFactor > 0 ? 5 * material.shadowExpand : 0;
+    box.left += Math.min(0, material.shadowX - tail);
+    box.right += Math.max(0, material.shadowX + tail);
+    box.top += Math.min(0, -material.shadowY - tail);
+    box.bottom += Math.max(0, -material.shadowY + tail);
+  } else if (lower) {
+    // Even a multiply refracted ray makes its last bend inside this group.
+    // Exterior reflection taps start on the rim, independent of that bend.
+    const rim = Math.max(material.reflectionWidth, ...group.reflectionWidths);
+    const margin = Math.max(reach + 2 * material.blurRadius, material.reflectionReach + rim) + 16;
+    if (lower.right < box.left - margin || lower.left > box.right + margin ||
+        lower.bottom < box.top - margin || lower.top > box.bottom + margin) return lower;
+  }
+  return union(lower, box);
+}
+
 // Partition the measured arrays rather than measuring a moving surface once
 // per pass. Selection, pointer bits and the pressed chip use stage-local slots.
 export function partitionLayers(bounds: Bounds, layers: readonly GlassLayer[], popover?: HTMLElement | null) {
@@ -62,7 +127,9 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
   // Reuse intermediate Gaussian buffers at each resolution. Switching
   // from e.g. the toolbar to a panel should never resize them every frame.
   const filters = new Map<number, ReturnType<typeof createStudioBlur>>();
-  function filter(input: WebGLTexture, bounds: Bounds, radius: number, reach: number, stage: DOMRectReadOnly) {
+  const cached = new Map<number, { input: WebGLTexture; texture: WebGLTexture; radius: number; box: Area }>();
+  function filter(input: WebGLTexture, bounds: Bounds, radius: number, reach: number, stage: DOMRectReadOnly,
+    stable: boolean, clip?: Area) {
     if (radius <= 1 || !bounds.count) return input;
     const scale = blurScale(radius);
     let blur = filters.get(scale);
@@ -71,17 +138,27 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
       filters.set(scale, blur);
     }
     let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+    let visible = !clip;
     for (let i = 0; i < bounds.count * 4; i += 4) {
       const x = bounds.rects[i], y = stage.height - bounds.rects[i + 1];
+      if (clip && x <= clip.right + 4 && x + bounds.rects[i + 2] >= clip.left - 4 &&
+          bounds.rects[i + 1] <= clip.bottom + 4 && bounds.rects[i + 1] + bounds.rects[i + 3] >= clip.top - 4) visible = true;
       left = Math.min(left, x - reach);
       right = Math.max(right, x + bounds.rects[i + 2] + reach);
       bottom = Math.min(bottom, y - bounds.rects[i + 3] - reach);
       top = Math.max(top, y + reach);
     }
+    const prior = cached.get(scale);
+    if (!stable) cached.delete(scale);
+    if (!visible) return input;
+    if (stable && prior?.input === input && prior.radius === radius && prior.box.left <= left &&
+        prior.box.bottom <= bottom && prior.box.right >= right && prior.box.top >= top) return prior.texture;
     const sx = width / stage.width, sy = height / stage.height;
-    return blur.prepareLayer(input, width, height, radius, {
+    const texture = blur.prepareLayer(input, width, height, radius, {
       x: left * sx, y: bottom * sy, width: (right - left) * sx, height: (top - bottom) * sy,
     });
+    cached.set(scale, { input, texture, radius, box: { left, bottom, right, top } });
+    return texture;
   }
   let overlay: WebGLProgram | undefined;
   // Keep unchanged live controls on the GPU. Above the page texture
@@ -99,6 +176,7 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     ink.length = 0;
     for (const blur of filters.values()) blur.dispose();
     filters.clear();
+    cached.clear();
   }
 
   function allocate() {
@@ -131,7 +209,7 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     return targets[slot];
   }
 
-  function composite(index: number, node: HTMLElement, dirty: boolean, upload: () => void) {
+  function composite(index: number, node: HTMLElement, dirty: boolean, upload: (reuse: boolean) => void) {
     if (!overlay) {
       overlay = compileForeground();
       gl.useProgram(overlay);
@@ -144,7 +222,7 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     gl.bindTexture(gl.TEXTURE_2D, texture);
     if (dirty || image?.node !== node) {
       ink[slot] = { texture, node };
-      upload();
+      upload(image?.node === node);
     }
     gl.useProgram(overlay);
     gl.enable(gl.BLEND);

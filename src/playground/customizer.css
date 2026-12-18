@@ -78,10 +78,6 @@
   display: flex;
 }
 
-.customize-page-active .dialkit-panel-inner[data-collapsed="true"] .dialkit-folder-header-top {
-  min-height: 16px;
-}
-
 /* The glass tracks the same box that Dial Kit sizes and scrolls. */
 .customize-page-active .dialkit-panel-inner.glass-shell {
   position: relative;
@@ -89,47 +85,17 @@
   box-shadow: var(--glass-kit-shadow) !important;
 }
 
-/* Dial Kit's whileTap scale depends on press duration. Keep it on the
-   collapsed button only, so every opening starts at the same size. */
-.customize-page-active .dialkit-panel-inner[data-collapsed="false"] {
+/* Keep the native drag handle and version toolbar, without a collapse action. */
+.customize-page-active .dialkit-panel-inner {
   transform: none !important;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .customize-page-active .dialkit-panel-inner {
-    transition-property: width, height, border-radius;
-    transition-duration: 240ms, 320ms, 240ms;
-    transition-timing-function: cubic-bezier(0.22, 0.85, 0.23, 1);
-  }
-
-  .customize-page-active .dialkit-panel-inner[data-collapsed="true"] {
-    /* Pixel endpoints keep the corners circular throughout the transition. */
-    border-radius: 21px !important;
-    transition-duration: 190ms;
-  }
-
-  /* Keep rows at the expanded width (less two 12px gutters and borders)
-     as the shell reveals them. The close button stays under the pointer. */
-  .customize-page-active .dialkit-panel-inner[data-collapsed="false"] > .dialkit-folder-root {
-    --customizer-row-width: calc(min(280px, 100vw - 32px) - 26px);
-    width: var(--customizer-row-width);
-    margin-left: calc(100% - var(--customizer-row-width));
-  }
-
-  .customize-page-active .dialkit-panel-inner[data-collapsed="false"] > .dialkit-folder-root > .dialkit-folder-content,
-  .customize-page-active .dialkit-panel-header :is(.dialkit-folder-title-row, .dialkit-panel-toolbar) {
-    animation: customizer-rows-in 175ms 95ms ease-out backwards;
-  }
+.customize-page-active .dialkit-panel-header .dialkit-panel-icon {
+  display: none;
 }
 
-@keyframes customizer-rows-in {
-  from { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .customize-page-active .dialkit-panel-inner[data-collapsed="true"] {
-    transform: none !important;
-  }
+.customize-page-active .dialkit-panel-header > .dialkit-folder-header-top {
+  cursor: grab;
 }
 
 .customize-page-active .dialkit-panel-inner:not([data-collapsed="true"]) > .dialkit-folder-root > .dialkit-panel-header,
@@ -168,12 +134,18 @@
   transform: none !important;
 }
 
-/* Only the image and color pickers default to side placement. */
+/* Native showPopover runs before the toggle event. Keep the first frame
+   focusable but invisible until the vertical anchor has been measured. */
+.customize-page-active :is(.dialkit-image-popover, .dialkit-color-popover):not([data-customizer-popup-positioned]) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 .customize-page-active [data-customizer-popup-positioned] {
   left: var(--customizer-popup-left) !important;
-  top: var(--customizer-popup-top) !important;
+  top: var(--customizer-popup-top, auto) !important;
   right: auto !important;
-  bottom: auto !important;
+  bottom: var(--customizer-popup-bottom, auto) !important;
   max-height: var(--customizer-popup-max-height) !important;
 }
 
@@ -515,5 +487,15 @@
   .pexels-credit {
     top: auto;
     bottom: calc(100% + 8px);
+  }
+}
+
+@media (max-width: 480px) {
+  .pexels-picker form {
+    flex-wrap: wrap;
+  }
+
+  .pexels-picker form a {
+    flex-basis: 100%;
   }
 }
