@@ -97,8 +97,9 @@ spring return.
 
 Place `MorphMenu.Trigger` and `MorphMenu.Content` inside
 `MorphMenu.Container`, under `MorphMenu.Root`. Use the container’s
-`backdrop` slot for `GlassShellBackdrop`. It applies the material directly
-to the moving shell as the trigger expands into a panel.
+`backdrop` slot for `GlassShellBackdrop`. It applies the material to both the fixed trigger and the popup panel.
+Click the trigger to toggle the panel. Both surfaces retain their dimensions
+when the pointer moves over them, with `offset` setting the gap.
 
 ```tsx
 import { GlassShellBackdrop } from "@/components/liquid-glass/compositions/glass-shell-backdrop"

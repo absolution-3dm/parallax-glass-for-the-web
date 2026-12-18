@@ -36,6 +36,17 @@ function measurePills(...shells: ReturnType<typeof pill>[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("refraction geometry", () => {
+  it("keeps the clamped radius and records a change of corner profile", () => {
+    const pane = pill(32, 160);
+    const { bounds, measure } = measurePills(pane);
+    measure();
+    expect(bounds.radii[0]).toBe(24);
+    pane.vars.set("--glass-corner-power", "3");
+    expect(measure()).toBe(true);
+    expect(bounds.radii[0]).toBe(-24);
+    expect(measure()).toBe(false);
+  });
+
   it("tracks a decorative lens offset without moving the DOM or adjacent lenses", () => {
     const pane = pill(32, 160);
     const { bounds, measure } = measurePills(pane, pill(220, 160));

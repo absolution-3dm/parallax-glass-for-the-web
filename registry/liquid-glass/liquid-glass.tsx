@@ -6,7 +6,10 @@ import {
   type GlassMaterialInput,
   type GlassMaterialMode,
 } from "./materials/materials";
-import { CssGlassPaint, useCssGlass } from "./paint/glass-paint";
+import { studioFallback, studioShell } from "./paint/studio-fallback";
+import { GlassShadow } from "./paint/edge-highlight-paint";
+import type { StudioSettings } from "./studio/studio-settings";
+import { CssGlassPaint, useCssGlass, useGlassSettings } from "./paint/glass-paint";
 import { bindGlassPointer, glassBackdropFilter, glassSurfaceCssVars } from "./surface";
 import "./liquid-glass.css";
 
@@ -44,6 +47,8 @@ export type LiquidGlassProps = {
   backdrop?: boolean;
   /** Width of the WebGL reflection band in CSS pixels. Defaults to the stage setting. */
   reflectionWidth?: number;
+  /** Use a named lower stage for a material-only surface. */
+  layer?: string;
   pointerAttraction?: boolean;
   /** Drive the light at normalized coordinates instead of following pointer events. */
   pointerHighlightPreview?: PointerHighlightPreview;
@@ -53,6 +58,9 @@ export type LiquidGlassProps = {
   /** Auto enables WebGL inside a supported LiquidGlassStage. */
   renderer?: "auto" | "css";
   material?: GlassMaterialInput;
+  /** Match the stage's material and cubic corners on the CSS path.
+   * An explicit material.blur overrides the converted lens blur. */
+  fallbackSettings?: Partial<StudioSettings>;
   /** CSS expression from 0 to 1 controlling blur and saturation. */
   materialProgress?: string;
   pointerHighlight?: boolean;
@@ -62,12 +70,20 @@ export function LiquidGlass({
   children, stateLayer, overlayLayer, width = 200, height = 80, borderRadius = 20,
   material = "regular", materialMode = "dark", materialProgress, pointerAttraction = true,
   pointerHighlight, pointerHighlightPreview, backdrop = true, className = "", style,
-  renderer, reflectionWidth,
+  renderer, reflectionWidth, layer, fallbackSettings,
 }: LiquidGlassProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const resolved = resolveGlassMaterial(material, materialMode);
   const css = useCssGlass(surfaceRef);
-  const filter = css && backdrop ? glassBackdropFilter(resolved.blur, materialProgress) : "none";
+  const { settings, usePresetBlur } = useGlassSettings(surfaceRef, layer, fallbackSettings);
+  const studio = backdrop && settings;
+  const mode = studio ? (fallbackSettings ? "lens" : "shell") : undefined;
+  const blur = usePresetBlur || (typeof material === "object" && material.blur !== undefined)
+    ? resolved.blur : undefined;
+  const shell = css && studio && !fallbackSettings
+    ? studioShell(studio, materialMode === "light", resolved.fill, resolved.tint, blur, materialProgress)
+    : undefined;
+  const filter = shell?.filter ?? (css && backdrop && !studio ? glassBackdropFilter(resolved.blur, materialProgress) : "none");
   const preview = pointerHighlightPreview;
   const interactive = pointerHighlight !== false && !preview;
   useEffect(() => {
@@ -78,6 +94,8 @@ export function LiquidGlass({
   return (
     <div
       ref={surfaceRef}
+      data-glass-layer={layer}
+      data-glass-studio={mode}
       data-glass-mode={materialMode}
       data-glass-backdrop={backdrop}
       data-glass-reflection-width={reflectionWidth}
@@ -88,12 +106,17 @@ export function LiquidGlass({
       style={{
         ...style, width, height, borderRadius,
         ...glassSurfaceCssVars(resolved),
+        ...(shell?.vars ?? (css && studio && studioFallback(studio, materialMode === "light", blur))),
         backdropFilter: filter,
         WebkitBackdropFilter: filter,
       }}
     >
+      {css && studio && fallbackSettings && <GlassShadow
+        x={studio.shadowX} y={studio.shadowY}
+        spread={studio.shadowExpand} strength={studio.shadowFactor}
+      />}
       <div className="glass-surface__material">
-        {css && <div className="glass-surface__lens" aria-hidden><CssGlassPaint /></div>}
+        {css && <div className="glass-surface__lens" aria-hidden><CssGlassPaint mode={mode} /></div>}
         {stateLayer ? <div className="glass-surface__state">{stateLayer}</div> : null}
         {css && pointerHighlight !== false && (
           <div className="glass-pointer-highlight" aria-hidden style={preview ? {

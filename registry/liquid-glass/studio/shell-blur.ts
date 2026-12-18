@@ -30,7 +30,8 @@ void main() {
     if (uLocal) {
       uv = vec2(0.5) + p * vec2(0.5, -0.5) / size;
       // Project the square pixel footprint onto the corner normal.
-      vec2 arc = max(abs(p) - size + uRadii[i], 0.0);
+      vec2 arc = max(abs(p) - size + abs(uRadii[i]), 0.0);
+      if (uRadii[i] < 0.0) arc *= arc;
       aa *= max(1.0, (arc.x + arc.y) / max(length(arc), 0.00001));
     }
     coverage = max(coverage, clamp(inset / aa + 0.5, 0.0, 1.0));

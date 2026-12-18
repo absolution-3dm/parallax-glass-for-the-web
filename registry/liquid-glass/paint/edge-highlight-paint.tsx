@@ -1,14 +1,53 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { memo, useId, useLayoutEffect, useRef } from "react";
 import {
   buildEdgeHighlightPaths,
   buildInnerShadePaths,
   edgeBandOpacities,
   edgeHighlightRecipe,
   glassLightDirection,
-  innerBandOpacities,
+  innerBandOpacities, outlinePath,
 } from "./edge-highlight";
+import { shadowBands } from "./studio-fallback";
+
+// WebGL subtracts the shadow from each channel. For an opaque backdrop,
+// color-burn with gray (1-a), followed by black of opacity a, gives
+// max(0, (channel-a)/(1-a)) * (1-a). Both use the same contour strokes.
+export const GlassShadow = memo(function GlassShadow({ x, y, spread, strength }: {
+  x: number; y: number; spread: number; strength: number;
+}) {
+  const id = "glass-shadow-" + useId().replace(/:/g, "");
+  const bands = shadowBands(spread, strength);
+  const outside = `url(#${id}-outside)`;
+  const offset = `translate(${x} ${-y})`;
+  const props = { className: "glass-studio-shadow", width: "100%", height: "100%",
+    "aria-hidden": true, focusable: false, fill: "none", strokeLinejoin: "round" } as const;
+
+  // Blend on the SVG root. WebKit isolates internal SVG groups.
+  return <>
+    <svg {...props} style={{ mixBlendMode: "color-burn" }}>
+      <defs>
+        <path data-outline="" id={id} />
+        <clipPath id={id + "-outside"}><path data-outside="" clipRule="evenodd" /></clipPath>
+        <g id={id + "-bands"} stroke="black">
+          {bands.map((band, i) => <use key={i} href={"#" + id} strokeWidth={band.width} strokeOpacity={band.opacity} />)}
+        </g>
+      </defs>
+      {bands.length > 0 && <g className="glass-studio-shadow-burn" clipPath={outside}>
+        <g transform={offset}>
+          <use href={"#" + id} stroke="white" strokeWidth={10 * spread + 2} />
+          <use href={"#" + id + "-bands"} />
+        </g>
+      </g>}
+    </svg>
+    {bands.length > 0 && <svg {...props}>
+      <g clipPath={outside}>
+        <use href={"#" + id + "-bands"} transform={offset} />
+      </g>
+    </svg>}
+  </>;
+});
 
 /** One resize observer maintains all normal-based lighting on this shell. */
 export function GlassLightingPaint() {
@@ -34,18 +73,40 @@ export function GlassLightingPaint() {
       const radius = parseFloat(cssRadius) * (cssRadius.endsWith("%") ? Math.min(width, height) / 100 : 1);
       // A transparent pressed chip uses just the highlight paths.
       const drawShade = getComputedStyle(shade.parentElement!).display !== "none";
-      const key = `${width}:${height}:${radius}:${degrees}:${drawShade}`;
+      const read = (name: string) => {
+        const value = parseFloat(style.getPropertyValue(name));
+        return Number.isFinite(value) ? value : undefined;
+      };
+      const profile = {
+        cubic: read("--glass-corner-power") === 3,
+        width: read("--glass-rim-width"),
+        convergence: read("--glass-rim-convergence"),
+        opposite: read("--glass-rim-opposite"),
+        shadeDepth: read("--glass-shade-depth"),
+        darkRange: read("--glass-dark-range"),
+        darkFade: read("--glass-dark-fade"),
+        darkLighting: read("--glass-dark-lighting"),
+      };
+      const key = [width, height, radius, degrees, drawShade, ...Object.values(profile)].join(":");
       if (key === previous) return;
       previous = key;
+      const shadow = studio?.querySelector<SVGSVGElement>(":scope > .glass-studio-shadow");
+      if (shadow) {
+        const d = outlinePath(width, height, radius, profile.cubic);
+        shadow.querySelector("[data-outline]")!.setAttribute("d", d);
+        // The controls allow a 100px spread and a 20px offset.
+        shadow.querySelector("[data-outside]")!.setAttribute("d",
+          `M-530 -530 H${width + 530} V${height + 530} H-530 Z ${d}`);
+      }
       const light = glassLightDirection(degrees);
       paint.style.setProperty("--glass-kit-light-angle", `${light.cssAngle}deg`);
       paint.style.setProperty("--glass-kit-light-x", String(light.x));
       paint.style.setProperty("--glass-kit-light-y", String(light.y));
-      const edges = buildEdgeHighlightPaths(width, height, radius, degrees);
+      const edges = buildEdgeHighlightPaths(width, height, radius, degrees, profile);
       const viewBox = `0 0 ${width} ${height}`;
       if (drawShade) {
         shade.setAttribute("viewBox", viewBox);
-        buildInnerShadePaths(width, height, radius, degrees)
+        buildInnerShadePaths(width, height, radius, degrees, profile)
           .forEach((d, index) => shadePaths[index].setAttribute("d", d));
       }
       const paths = [...edges.top, ...edges.bottom];
@@ -61,6 +122,16 @@ export function GlassLightingPaint() {
     // build the same masks twice. Hidden WebGL paint needs no paths.
     let width = 0, height = 0;
     const refresh = () => update(width, height);
+    // An unfiltered pressed chip may live inside another Studio lens.
+    const owner = paint.closest<HTMLElement>(".glass-surface, .glass-shell__paint");
+    const studio = owner?.hasAttribute("data-glass-studio") ? owner : null;
+    const sampler = studio?.classList.contains("glass-shell__paint") ? studio.parentElement : studio;
+    const syncDensity = () => sampler?.style.setProperty("--glass-pixel-ratio",
+      String(Math.min(2, window.devicePixelRatio || 1)));
+    if (studio) {
+      syncDensity();
+      window.addEventListener("resize", syncDensity);
+    }
     refreshRef.current = refresh;
     const observer = new ResizeObserver(entries => {
       ({ width, height } = entries[0].contentRect);
@@ -70,6 +141,10 @@ export function GlassLightingPaint() {
     window.addEventListener("glass-lighting-change", refresh);
     return () => {
       observer.disconnect();
+      if (studio) {
+        window.removeEventListener("resize", syncDensity);
+        sampler?.style.removeProperty("--glass-pixel-ratio");
+      }
       refreshRef.current = null;
       window.removeEventListener("glass-lighting-change", refresh);
     };

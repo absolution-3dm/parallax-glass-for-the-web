@@ -1,8 +1,10 @@
+export const tahoeWallpaper = "/images/macos-tahoe-dark.webp";
+
 export const topNavigationItems = [
   { value: "menu", label: "Home", href: "#menu" },
   { value: "customize", label: "Customize", href: "#customize" },
-  { value: "components", label: "Components", href: "#components" },
   { value: "installation", label: "Installation", href: "#installation" },
+  { value: "guides", label: "Guides", href: "#guides" },
 ];
 
 /** Hero Get component CTA — cooler blue glass pill. */
@@ -12,9 +14,11 @@ export const heroCtaMaterial = {
   tint: 0.08,
 };
 
-/** Hero Customize CTA — neutral glass, no tint color. */
-export const heroCustomizeMaterial = {
-  preset: "control" as const,
-  fill: "#080808",
-  tint: 0.28,
-};
+/** Shared by the Hero secondary button and both customizer controls. */
+export const heroSecondarySurface = {
+  height: 44,
+  borderRadius: 22,
+  material: { preset: "control", fill: "#080808", tint: 0.28 },
+  reflectionWidth: 2,
+  className: "hero-cta__glass",
+} as const;

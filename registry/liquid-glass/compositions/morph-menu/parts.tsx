@@ -1,8 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { useEffect, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { useMorphMenu } from "./context";
+import { useMenuShells } from "./container";
 
 type OverlayProps = {
   className?: string;
@@ -66,106 +67,49 @@ export function Trigger({
   style,
   "aria-label": ariaLabel,
 }: TriggerProps) {
-  const {
-    open,
-    setOpen,
-    direction,
-    anchor,
-    visualDuration,
-    animationConfig,
-  } = useMorphMenu();
-  const reduced = useReducedMotion();
-  const triggerBlur = reduced ? "blur(0px)" : `blur(${animationConfig.triggerBlur}px)`;
-  const transition = reduced
-    ? { duration: 0 }
-    : {
-        opacity: {
-          duration: visualDuration * 0.75,
-          ease: [0.4, 0, 0.2, 1] as const,
-        },
-        filter: {
-          duration: visualDuration * 0.9,
-          ease: [0.4, 0, 0.2, 1] as const,
-        },
-      };
-
-  const closedFrameStyle: CSSProperties =
-    direction === "top" || direction === "bottom"
-      ? {
-          top: direction === "bottom" ? 0 : "auto",
-          bottom: direction === "top" ? 0 : "auto",
-          left: anchor === "start" ? 0 : anchor === "center" ? "50%" : "auto",
-          right: anchor === "end" ? 0 : "auto",
-          translate: anchor === "center" ? "-50% 0" : undefined,
-          width: "var(--morph-menu-closed-width)",
-          height: "var(--morph-menu-closed-height)",
-        }
-      : {
-          top: "50%",
-          bottom: "auto",
-          left: direction === "right" ? 0 : "auto",
-          right: direction === "left" ? 0 : "auto",
-          translate: "0 -50%",
-          width: "var(--morph-menu-closed-width)",
-          height: "var(--morph-menu-closed-height)",
-        };
+  const { open, setOpen } = useMorphMenu();
+  const shells = useMenuShells();
 
   return (
-    <motion.button
-      data-ios-pointer-target={disabled || open ? undefined : ""}
-      type="button"
-      disabled={disabled}
-      tabIndex={open ? -1 : undefined}
-      aria-label={ariaLabel}
-      aria-expanded={open}
-      aria-haspopup="menu"
-      initial={false}
-      animate={{
-        opacity: open ? 0 : 1,
-        filter: open ? triggerBlur : "blur(0px)",
-        transition: transition,
-      }}
-      className={className}
-      style={{
-        position: "absolute",
-        // The shell grows into the open panel, but the outgoing trigger must
-        // retain its closed geometry and anchor. Otherwise its children are
-        // re-centered into the full panel on the first expansion frame.
-        ...closedFrameStyle,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: disabled ? "not-allowed" : "pointer",
-        // Keep this layer mounted so it can crossfade with Content in both
-        // directions, but remove it from hit testing while the menu is open.
-        pointerEvents: open ? "none" : "auto",
-        border: 0,
-        background: "transparent",
-        padding: 0,
-        // Avoid 300ms tap delay / gesture ambiguity on mobile WebKit.
-        touchAction: "manipulation",
-        WebkitTapHighlightColor: "transparent",
-        ...style,
-      }}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!disabled) setOpen(true);
-      }}
-      onKeyDown={(e) => {
-        if (disabled) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          setOpen(true);
-        }
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          setOpen(true);
-        }
-      }}
-    >
-      {children}
-    </motion.button>
+    <div className={shells.className} style={shells.triggerStyle} data-ios-pointer-attraction-disabled="">
+      {shells.backdrop}
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className={className}
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          cursor: disabled ? "not-allowed" : "pointer",
+          border: 0,
+          background: "transparent",
+          padding: 0,
+          touchAction: "manipulation",
+          WebkitTapHighlightColor: "transparent",
+          ...style,
+        }}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!disabled) setOpen(!open);
+        }}
+        onKeyDown={(event) => {
+          if (!disabled && event.key === "ArrowDown") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+      >
+        {children}
+      </button>
+    </div>
   );
 }
 
@@ -184,90 +128,31 @@ export function Content({
   onAnimationComplete,
   onPointerLeave,
 }: ContentProps) {
-  const {
-    open,
-    contentRef,
-    animationConfig,
-    direction,
-    visualDuration,
-    bounce,
-    isOpenAnimationCompleteRef,
-  } = useMorphMenu();
-  const reduced = useReducedMotion();
-  const transformTransition = reduced
-    ? { duration: 0 }
-    : { type: "spring" as const, visualDuration: visualDuration * 0.85, bounce };
-  const contentBlur = reduced ? "blur(0px)" : `blur(${animationConfig.contentBlur}px)`;
-  const contentDelay = reduced || !open ? 0 : animationConfig.contentDelay;
-  const opacityTransition = reduced
-    ? { duration: 0 }
-    : {
-        duration: visualDuration * 0.75,
-        ease: [0.4, 0, 0.2, 1] as const,
-        delay: contentDelay,
-      };
-  const blurTransition = reduced
-    ? { duration: 0 }
-    : {
-        duration: visualDuration * 0.9,
-        ease: [0.4, 0, 0.2, 1] as const,
-        delay: contentDelay,
-      };
+  const { open, contentRef, isOpenAnimationCompleteRef } = useMorphMenu();
+  const shells = useMenuShells();
 
-  const closedOffset = (() => {
-    switch (direction) {
-      case "top":
-        return { x: 0, y: 4 };
-      case "bottom":
-        return { x: 0, y: -4 };
-      case "left":
-        return { x: 4, y: 0 };
-      case "right":
-        return { x: -4, y: 0 };
-    }
-  })();
+  useEffect(() => {
+    if (!open) return;
+    isOpenAnimationCompleteRef.current = true;
+    onAnimationComplete?.();
+    return () => { isOpenAnimationCompleteRef.current = false; };
+  }, [open, isOpenAnimationCompleteRef, onAnimationComplete]);
+
+  if (!open) return null;
+
   return (
-    <motion.div
-      ref={(node) => {
-        contentRef.current = node;
-      }}
-      role="menu"
-      aria-hidden={!open}
-      className={className}
-      style={{
-        position: "relative",
-        // Keep the open content in the shell's pointer-event path while it
-        // morphs so GlassShellBackdrop can light the newly revealed panel.
-        // Item-level handlers and pointer attributes remain locked below until
-        // the shell settles, so rows do not hover, attract, or select early.
-        pointerEvents: open ? "auto" : "none",
-        ...style,
-      }}
-      initial={false}
-      animate={{
-        opacity: open ? 1 : 0,
-        filter: open ? "blur(0px)" : contentBlur,
-        scale: open ? 1 : 0.985,
-        x: open ? 0 : closedOffset.x,
-        y: open ? 0 : closedOffset.y,
-        transition: {
-          opacity: opacityTransition,
-          filter: blurTransition,
-          scale: { ...transformTransition, delay: contentDelay },
-          x: { ...transformTransition, delay: contentDelay },
-          y: { ...transformTransition, delay: contentDelay },
-        },
-      }}
-      onAnimationComplete={() => {
-        if (open) {
-          isOpenAnimationCompleteRef.current = true;
-          onAnimationComplete?.();
-        }
-      }}
-      onPointerLeave={onPointerLeave}
-    >
-      {children}
-    </motion.div>
+    <div className={shells.className} style={shells.panelStyle} data-ios-pointer-attraction-disabled="">
+      {shells.backdrop}
+      <div
+        ref={contentRef}
+        role="menu"
+        className={className}
+        style={{ position: "relative", ...style }}
+        onPointerLeave={onPointerLeave}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -290,14 +175,11 @@ export function Item({
   className = "",
   style,
 }: ItemProps) {
-  const { open, setOpen, morphing, isOpenAnimationCompleteRef } = useMorphMenu();
-  const canRespondToHover = () =>
-    !morphing && isOpenAnimationCompleteRef.current && !disabled;
+  const { open, setOpen } = useMorphMenu();
 
   return (
     <div
       role="menuitem"
-      data-ios-pointer-hit-area={disabled || !open || morphing ? undefined : ""}
       aria-disabled={disabled || undefined}
       data-disabled={disabled || undefined}
       style={{
@@ -309,27 +191,18 @@ export function Item({
       }}
       onClick={(e) => {
         e.preventDefault();
-        if (disabled || !open || morphing) return;
+        if (disabled || !open) return;
         onSelect?.();
         if (closeOnSelect) setOpen(false);
       }}
-      onMouseEnter={() => {
-        if (!canRespondToHover()) return;
-      }}
       onPointerEnter={(event) => {
-        if (!canRespondToHover()) return;
-        onPointerEnter?.(event);
+        if (!disabled && open) onPointerEnter?.(event);
       }}
-      // The menu can expand underneath an already-stationary pointer. In that
-      // case no pointerenter is fired for the newly mounted first item, while
-      // pointermove still is. Let the owner initialize its shared hover fill.
       onPointerMove={(event) => {
-        if (!canRespondToHover()) return;
-        onPointerEnter?.(event);
+        if (!disabled && open) onPointerEnter?.(event);
       }}
     >
       <div
-        data-ios-pointer-visual={disabled ? undefined : ""}
         className={`pointer-events-none ${className}`}
       >
         {children}

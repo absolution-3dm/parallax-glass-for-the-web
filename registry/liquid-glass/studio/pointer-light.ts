@@ -11,6 +11,7 @@ function ease(progress: number) {
 }
 
 export const HOVER_POWER = 0.34;
+export const CONTACT_REACH = 144;
 
 /** One primary contact per canvas. The same light reaches a pressed chip
  * and its parent, even though the chip itself never takes pointer events. */

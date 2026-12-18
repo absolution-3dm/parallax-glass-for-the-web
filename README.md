@@ -64,7 +64,7 @@ a cached Gaussian blur of the backdrop. Moving a lens over an unchanged
 scene reuses that texture.
 
 A stage handles up to eight visible glass surfaces and one segmented
-selection. For stacked glass, place the rear surface first in the DOM.
+selection. Within one stage, place the rear surface first in the DOM.
 Each lens refracts the outlines and highlights behind it.
 Additional controls keep their CSS material. Labels, buttons
 and links stay sharp in the foreground. The stage never captures the
@@ -75,6 +75,39 @@ content as its backdrop and position the navigation with `position: fixed`.
 The stage reuses cached rows as you scroll.
 See [scrolling backdrops](docs/glass-refraction.md#scrolling-backdrops)
 for nested stages and decorative artwork.
+
+## Independent glass layers
+
+Use `layers` when a front surface should refract a finished rear panel,
+including its text and controls. Give each lower stage a stable ID in
+back-to-front order. The stage children are on top.
+
+```tsx
+<LiquidGlassStage
+  style={{ height: 300 }}
+  backdrop={<div style={{ height: "100%", background: "linear-gradient(125deg, #183496, #ac61ea)" }} />}
+  layers={[{
+    id: "panel",
+    settings: { blurRadius: 6 },
+    foreground: (
+      <LiquidGlass width={248} height={190} style={{ position: "absolute", top: 24, left: 16 }}>
+        <button>Panel controls</button>
+      </LiquidGlass>
+    ),
+  }]}
+  settings={{ blurRadius: 16 }}
+>
+  <LiquidGlass width={164} height={96} style={{ position: "absolute", top: 100, left: 100 }}>
+    <button>Front controls</button>
+  </LiquidGlass>
+</LiquidGlassStage>
+```
+
+Each stage shares one canvas and renders its own glass in one refraction
+draw. Only the supplied content participates. The original buttons remain
+interactive. For a purely decorative pane, omit `foreground` and assign
+`layer="panel"` on the corresponding surface. See the
+[rendering notes](docs/glass-refraction.md#independent-stages) for costs and limitations.
 
 ## A standalone CSS control
 
@@ -122,6 +155,12 @@ or use `onRendererChange` to read the active mode in a client component.
 
 ## Material and lens settings
 
+Inside a stage, CSS glass inherits the same settings as its WebGL layer.
+An explicit stage or layer blur radius converts to CSS pixels using the
+stage's pixel ratio limit. Without a configured radius, the control keeps
+its preset blur. An explicit `material.blur` overrides either value.
+Standalone controls keep their own presets.
+
 Use `material` for the appearance of one control. The CSS and WebGL paths
 share the same light and dark colors. CSS blur is measured in CSS pixels.
 `fill` takes a `#RRGGBB` color and `tint` sets the opacity of the luminosity
@@ -164,11 +203,13 @@ Both WebGL blurs run on the GPU. A positive `shellBlur` softens the finished
 glass inside its outline. Zero skips that step and its temporary textures.
 Pass percentages as numbers, such as `reflectionStrength: 50` for 50%.
 The [customizer](https://parallax-glass.vercel.app/customize) generates
-React JSX from the preview. Select **View JSX** to copy it. The Dial Kit panel
-marks project-specific optics with **· Site**. Edit opacity in the Fill and Tint
-color pickers. Under **Settings**, choose **Site defaults** to restore the tuned
-lens, **Studio defaults** to try the original settings, or **Export JSON**
-to save the WebGL settings separately.
+React JSX from the preview. Choose **View JSX** in the toolbar or under
+**Settings** to copy the component or download its TSX source and JSON settings.
+**Fallback only** switches the whole preview to CSS. Dial Kit preserves
+WebGL-only values and disables their controls until WebGL resumes.
+Edit opacity in the Fill and Tint color pickers. Under **Settings**, choose
+**Site defaults** to restore the tuned lens or **Studio defaults** to try
+the original settings.
 
 ## Component reference
 
@@ -184,6 +225,7 @@ to save the WebGL settings separately.
 | `materialMode` | `"dark"` | `"dark"` or `"light"` for this surface |
 | `renderer` | `"auto"` | Join the WebGL stage when available, or set `"css"` to keep this surface on CSS |
 | `backdrop` | `true` | Set to `false` to disable this shell’s backdrop filter |
+| `layer` | Enclosing foreground or top | Assign the glass material to a named stage. Use `foreground` to include its contents. |
 | `reflectionWidth` | Inherited from the stage | Width of this surface’s WebGL reflection band in CSS pixels. Set to zero to disable reflections. |
 | `materialProgress` | — | CSS expression from 0 to 1 for the shell’s blur and saturation |
 | `pointerHighlight` | Enabled | Set to `false` to disable hover and press light |
@@ -197,6 +239,7 @@ to save the WebGL settings separately.
 | --- | --- | --- |
 | `backdrop` | Required | React content to draw behind the lenses |
 | `children` | Required | Foreground glass and controls |
+| `layers` | None | Ordered lower stages with an `id`, optional `settings` and optional live `foreground` |
 | `settings` | `siteDefaults` | Partial `StudioSettings` from `studio/studio-settings` |
 | `maxPixelRatio` | 2 | Caps WebGL backing resolution between 1 and 2 without resizing foreground controls. |
 | `renderer` | `"auto"` | Attempt WebGL when supported, or use `"css"` to disable it |
@@ -219,7 +262,7 @@ to [`LiquidGlassStage`](#a-refractive-stage). Standalone surfaces use CSS.
 | `liquid-glass-magnetic-pointer` | No | Attraction toward the native cursor, press deformation and spring return |
 | `liquid-glass-navigation` | Yes | Segmented control with a stretching, draggable selection |
 | `liquid-glass-capsule` | Yes | Free dragging, press deformation and optional leash utilities |
-| `liquid-glass-menu` | Yes | Trigger that expands into a menu with a shared glass shell |
+| `liquid-glass-menu` | Yes | Fixed glass trigger and popup menu |
 
 To install a specific control, replace the registry filename.
 

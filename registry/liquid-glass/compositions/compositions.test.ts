@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { GlassSegmentedControl } from "./glass-segmented-control";
 import { GlassShellBackdrop } from "./glass-shell-backdrop";
+import { MorphMenu } from "./morph-menu";
 import { LiquidGlassCapsule, type LiquidGlassCapsuleProps } from "./liquid-glass-capsule";
 
 const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
@@ -64,6 +65,30 @@ describe("LiquidGlass composition registry", () => {
     expect(html).not.toMatch(/feDisplacementMap|<canvas|backdrop-filter/);
     const css = readFileSync("registry/liquid-glass/compositions/liquid-glass-compositions.css", "utf8");
     expect(css).toMatch(/\.glass-shell\s*\{[^}]*backdrop-filter:\s*blur\(/);
+  });
+
+  it("keeps the menu trigger and popup as separate, non-attracting surfaces", () => {
+    const renderMenu = (open: boolean) => renderToStaticMarkup(
+      createElement(MorphMenu.Root, { open, children:
+        createElement(MorphMenu.Container, { children: [
+          createElement(MorphMenu.Trigger, { key: "trigger", children: "Actions" }),
+          createElement(MorphMenu.Content, { key: "content", children:
+            createElement(MorphMenu.Item, { children: "Save" }),
+          }),
+        ], buttonSize: 48, menuWidth: 180, offset: 8 }),
+      }),
+    );
+    const closed = renderMenu(false);
+    const open = renderMenu(true);
+    const triggerGeometry = "position:relative;width:48px;height:48px;border-radius:24px";
+    expect(closed).toContain(triggerGeometry);
+    expect(open).toContain(triggerGeometry);
+    expect(closed).not.toContain('role="menu"');
+    expect(open).toContain('role="menu"');
+    expect(open).toContain("width:180px;border-radius:24px");
+    expect(open).toContain("top:calc(100% + 8px)");
+    expect(open.match(/data-ios-pointer-attraction-disabled/g)).toHaveLength(2);
+    expect(open).not.toMatch(/data-ios-pointer-(?:target|hit-area|visual)=/);
   });
 
   it("lets the stage track the capsule and keeps the label outside its lens", () => {

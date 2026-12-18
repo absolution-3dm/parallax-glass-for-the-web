@@ -25,7 +25,7 @@ the visible shells relative to the stage. It sends their positions, sizes,
 corner radii and theme colors to the shader. Measurements account for
 movement during a drag, a resize or a menu transition.
 
-- Each stage handles up to eight visible rounded rectangles.
+- The scene shares a budget of eight visible rounded rectangles across its stages.
   Place overlapping controls in DOM order from back to front. A pressed
   navigation chip uses one slot.
 - To tilt a surface, apply a centered transform such as
@@ -35,9 +35,69 @@ movement during a drag, a resize or a menu transition.
 - The shader draws one segmented selection. Additional groups and surfaces
   beyond the eight-lens limit keep their CSS material.
 - The front lens bends the view of each lens behind it. Foreground text
-  and controls stay out of the source texture.
+  and controls stay sharp on their own stage.
 - Set `renderer="css"` on a stage to disable WebGL for the group, or on an
   individual surface to exclude just that control.
+
+For a foreground control rendered by an external UI portal, pass its glass
+shell to `portalSurface`. An open native top-layer popover can also be passed
+to `popover`. The stage measures both in the same draw while the portal
+continues to own its DOM and interactions.
+
+### Independent stages
+
+The `layers` list specifies physical ordering from back to front. CSS
+z-index alone positions DOM elements. Surfaces in a single stage share
+their source and their blur. Use a lower stage when the next surface must
+also filter the previous highlights, shadow, color and live controls.
+
+The [compositor](../registry/liquid-glass/studio/glass-layers.ts)
+partitions the measured lenses once per scene update, mapping navigation,
+selection and pointer indices to their local slots. Each stage computes its
+2D Snell-law displacement, RGB dispersion and lighting in one refraction
+draw. Its `refDistance` controls the optical travel to the preceding plane.
+The result is a screen-space approximation with parallel image planes.
+It does not model multiple internal reflections or offscreen geometry.
+
+- Give each stage a unique `id`. An omitted settings object uses the host
+  settings. Explicit settings merge with the site defaults. The direct
+  children use the host settings on the last stage.
+- Put a lower panel with labels in its `foreground`. That original DOM root
+  becomes an additional transparent drawable of the same canvas. The GPU
+  blends its premultiplied pixels over the completed material before the
+  next Gaussian and refraction. Sharp reflection taps see the same combined
+  image. The final foreground and native top-layer popup remain live above it.
+  The browser updates hit-test geometry in paint order. A changed drawable
+  triggers a new measurement even during compositor-driven transforms.
+- For decorative geometry, `layer` on a surface or `data-glass-layer` on a
+  wrapper assigns the material alone to a named stage. This leaves the DOM
+  layout in place. A nested decorative preview inside a viewport can use
+  these layers. A nested preview with live lower foregrounds retains CSS
+  because its detached source must be inert.
+- Two alternating framebuffer textures bound the intermediate image count.
+  Native textures start at the top, framebuffer textures at the bottom.
+  One UV inversion per boundary keeps the sharp and filtered reads aligned.
+  The base Gaussian remains cached. Later filters reuse targets by resolution
+  and update the reachable region when the lower image changes. Unchanged
+  foreground uploads are cached within an 80 MiB budget, with at least one
+  scratch slot for large canvases. Each additional stage costs a draw plus
+  its filtering and optional foreground blend. Use ordinary same-stage
+  surfaces for controls that share one plane.
+
+The [customizer](../src/playground/customizer-draggable-glass.tsx) draws
+the preview, toolbar, Dial Kit panel and finally the popup or dialog.
+The panel remains open and draggable. Its inner node owns the glass geometry.
+Image and color pickers wait for their vertical anchor before appearing.
+The original root moves
+with `moveBefore` and returns to the body before teardown.
+
+The sticky header is transparent. A backdrop blur drawn over the transparent
+foreground would still show the sharp rows underneath. A local SVG filter
+splits the scrolling controls at the bottom of the header, blurring the
+covered strip and passing the remaining pixels through unchanged. The
+header stays outside that filter. The top-layer dropdown has its own
+material and reads the panel content through the GPU, with CSS backdrop
+filtering active only on fallback.
 
 ### Scrolling backdrops
 
@@ -75,6 +135,14 @@ artwork to a separate source canvas beside the viewport canvas to avoid
 nesting native drawables in Chromium. The inner stage's WebGL output stays
 in place. Nested stages with interactive backdrops keep their CSS material.
 
+When two groups of controls need independent optics over the same artwork,
+use `wrapBackdrop` on a decorative stage inside the viewport. Pass its layer
+once as the backdrop of a second decorative stage. The first stage renders
+against the original artwork and the second samples that result. Keep both
+sets of controls in their respective foregrounds and keep the wrapper mounted
+when settings change. The shared-context `layers` API above is preferable
+for an ordered stack of panes at the same resolution.
+
 A nested decorative preview can start up to 1.5 viewport heights ahead.
 The renderer starts one such context per frame and polls for parallel
 shader completion when available. A viewport with an animated underlay
@@ -95,12 +163,28 @@ bounds, shadows and any panes in front that could refract it. Rows above
 the change stay blurred until scrolling or a longer ray needs more rows.
 Losing the shared context restores both original backdrops and CSS paints.
 
-Only the viewport with this animated underlay retains its drawing buffer.
+The viewport with this animated underlay retains its drawing buffer.
 For an underlay-only update, the parent maps the changed rectangle through
 the two backing resolutions and includes a margin for bilinear sampling.
 It also redraws all viewport lenses since they can see the change through
-reflections or refraction. Scrolling, resizing, changed foreground geometry
-and new page uploads still redraw the full viewport.
+reflections or refraction. Scrolling, resizing, changed lens geometry and
+unbounded page uploads still redraw the full viewport.
+
+Standalone stacks with live lower foregrounds also retain their drawing
+buffer. When each intermediate pass has its own texture, unchanged lower
+passes can be skipped. Moving lenses include their old and new shadows.
+Pointer light covers its old and new footprints. Each higher pass expands
+that area for lenses that can sample the change through blur, refraction
+or reflection. A vacant final pass can be omitted. Deeper stacks that
+overwrite intermediate textures, material changes and final shell blur
+use full redraws.
+
+For a transparent foreground or the first section above a shared underlay,
+an optional single descendant with `data-glass-ink="32"` bounds all visible
+DOM paint after WebGL takes over. The number adds padding in CSS pixels on
+all sides for overflow, focus rings and transforms. The renderer updates
+the union of the previous and current rectangles. Omit the marker if other
+content paints outside it. Unmarked drawables use full uploads.
 
 The homepage's five decorative panes send their vertical offsets directly
 to the renderer while lit. Each update uses the original measured top and
@@ -113,7 +197,7 @@ never catches up after a stall. A 5 px amplitude over
 5.6 seconds limits a step to 0.187 CSS px. Hover springs and drag feedback
 continue at display cadence.
 
-## One WebGL draw for all active lenses
+## One WebGL draw for all active lenses in each stage
 
 On each redraw, the stage passes the full set of measured shells to the
 [fragment shader](../registry/liquid-glass/studio/refraction-shaders.ts).
@@ -171,6 +255,14 @@ transmitted angle and samples the scene along the inward normal. The bend
 fades toward the flat face. Site defaults use a thickness of 20.3, a
 distance of 0.05 and a refractive index of 1.76.
 
+Every measured face limits its bevel before the nearest edge normal changes.
+The maximum depth on a 44px pill is 22px. A smooth distance limit keeps the
+entire RGB ray inside the same region of the face, using the rounded
+rectangle's medial axis in local coordinates. Tilted panes convert the
+limit through their inverse projection. This keeps refraction continuous
+at the centre and along diagonals, even at high distance, thickness and
+dispersion settings.
+
 The site adds `refSplay` to the Studio lens controls. It projects the local
 point onto the edge tangent and divides by the longer half-size. This signed
 fraction scales the existing bend along the screen tangent. Increasing splay
@@ -194,8 +286,8 @@ radius is 12 backing pixels. The final `shellBlur` defaults to 0 CSS px.
 Positive values run an optional [WebGL post-process](../registry/liquid-glass/studio/shell-blur.ts)
 on the finished frame. It converts the CSS-pixel sigma to a backing-pixel
 kernel, then mixes the result only inside the projected lens outlines.
-The pressed chip adds no blur outside the bar. Intersecting lenses share
-one final blur. The Gaussian and mask can differ along the rim from a
+The pressed chip adds no blur outside the bar. Intersecting lenses in a single stage share
+one final blur. Independent stages apply their own final blur before foreground composition. The Gaussian and mask can differ along the rim from a
 browser's CSS filter. At zero no post-process resources are allocated.
 
 ### Lighting and press feedback
@@ -209,8 +301,10 @@ to 160 CSS px away, bounded by the stage.
 [Pointer lighting](../registry/liquid-glass/studio/pointer-light.ts) uses
 screen distance from the contact point. A primary press reaches full
 intensity in 80 ms and spreads over 160 ms. Release fades over 180 ms.
-Reduced motion skips expansion. The pressed chip and its parent share
-the light. Use `pointerHighlight={false}` to disable it on a surface.
+Reduced motion skips expansion. The light follows the same antialiased
+outline as the glass, all the way to the rim. A pressed chip and its
+parent share one light, including where the chip overhangs the parent.
+Use `pointerHighlight={false}` to disable it on a surface.
 
 The shader increases glare chroma along the existing Lab a/b direction,
 equivalent to increasing LCh chroma at fixed hue. White Fresnel light is
@@ -252,6 +346,28 @@ background color. Resizing updates these paths in place. Keep the paint
 wrappers free of isolation so that color dodge and burn see the sampled
 colors. CSS softens the backdrop and leaves straight lines straight.
 
+Stage controls inherit the settings of their named layer, or the stage
+settings when the layer has no overrides. A nested stage starts a new
+scope. The supplying stage leaves its backdrop content alone. Transformed
+controls sample the backdrop on their outer shell. Without a configured
+blur radius they keep the material preset.
+
+Customize and its exported example use `fallbackSettings={settings}` for a
+free-standing lens with cubic corners and an exterior SVG shadow. A configured
+blur radius converts to CSS pixels by dividing by three times the renderer
+pixel ratio. An explicit fallback blur overrides that conversion. Tint, saturation,
+edge lights and shade follow the same controls. Offset SVG strokes approximate
+the shader's exponential shadow around the measured contour. Keep the
+shadow in the backdrop's blending group so color burn can sample it.
+CSS omits ray displacement and environment reflections. Dial Kit disables
+unsupported controls while preserving their values for WebGL.
+
+Dial Kit passes each layer's settings to `GlassShellBackdrop`. The scrolling
+panel and popovers filter the stationary shell because the translated paint
+layer may have an isolated backdrop. The sampler and masked fill share the
+dimming for dark neutral materials. A box shadow follows the shell outside
+the scroll clip. The sticky header uses native backdrop blur in CSS mode.
+
 ## Visual checks
 
 1. Use [the striped example](../README.md#a-refractive-stage). Inspect
@@ -271,6 +387,30 @@ colors. CSS softens the backdrop and leaves straight lines straight.
    the original backdrop remains interactive, the mode returns to `css`
    and neighboring stages keep their own mode.
 
+The local Vite dev server also exposes the renderer source to these
+Playwright CLI probes. Use a dedicated tab with native drawable support.
+
+```sh
+playwright-cli -s=glass open http://localhost:5173/customize --config=scripts/glass-chrome.json
+playwright-cli -s=glass run-code --filename=scripts/check-dialkit.js
+playwright-cli -s=glass run-code --filename=scripts/check-fallback.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
+playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
+playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
+playwright-cli -s=glass close
+```
+
+The first checks that the panel stays open, verifies the sticky header's
+blur boundary and checks the dropdown and Wallpaper placement. The second compares all four edges of a live striped foreground
+in both themes, checks the flat centre and forces context loss on that
+synthetic scene. The third checks hover and press brightness just inside
+and outside the glass, behind an overlapping lens and on a raised chip.
+The last probe measures idle, hover entry, stationary hover, pointer motion
+and press on Customize and the homepage. Compare runs at the same viewport
+and device pixel ratio. `drawMP` sums submitted draw rectangles in megapixels
+after scissoring, including intermediate passes. `uploadMP` counts native
+drawable uploads in megapixels. Neither metric measures power consumption.
+
 ## Measuring the homepage
 
 Use a production preview and a dedicated Chrome session with GPU acceleration
@@ -289,8 +429,8 @@ The [probe](../scripts/measure-glass.js) measures one 5.6 s wave, a simulated
 hover sweep and one second of settled reduced motion. At 1440 × 900 and
 2× DPR, expect about 168 geometry updates per wave, a maximum idle step
 below 0.19 CSS px, zero backdrop uploads at rest and zero draws during
-settled reduced motion. Each normal update draws the underlay and viewport
-once. Additional draws prepare blur when changed rows enter sampling range.
+settled reduced motion. Each normal update draws the five hero stages
+and the viewport once each. Additional draws prepare their Gaussian inputs.
 The seven active hero shells should have zero CSS paint layers and zero
 backdrop filters. `viewportRedrawPercent` reports the average area submitted
 to the final viewport draw as a percentage of its full backing resolution.
@@ -310,11 +450,11 @@ measures rendering independently of production image delivery.
 
 ## Homepage material previews
 
-Only Pointer highlight and the switchable Components demo need live glass
-below the hero. The five fixed examples use [offline artwork](../scripts/material-previews/render.tsx)
-with HTML headings on every browser. A wider crop covers the largest phone
-and two-column cards. The interactive customizer still renders the material
-and its CSS fallback live.
+All six material cards use [offline artwork](../scripts/material-previews/render.tsx)
+with HTML headings. The pointer illustration freezes a soft light at the tip
+of a simulated cursor. Cards scale the artwork uniformly, using a wider crop
+for large phones and two-column layouts. The switchable installation demo
+and the customizer still render live glass.
 
 To refresh the artwork, start the Vite development server with `pnpm dev`.
 Run these commands from the checkout using Chrome with drawable support,
@@ -326,9 +466,20 @@ mkdir -p output/playwright
 playwright-cli -s=art open http://localhost:5173/scripts/material-previews/ --config=scripts/glass-chrome.json
 playwright-cli -s=art run-code --filename=scripts/material-previews/export.js
 playwright-cli -s=art close
-for scene in dispersion reflections refraction splay blur; do
+for scene in pointer dispersion reflections refraction splay blur; do
   for suffix in '' -wide; do
     cwebp -quiet -q 96 -sharp_yuv -m 6 "output/playwright/$scene$suffix.png" -o "public/images/materials/$scene$suffix.webp"
   done
 done
 ```
+
+## Corner profiles
+
+The site uses cubic superellipse corners for rectangular panels in supporting
+browsers. CSS uses `corner-shape: superellipse(1.5849625)` since the exponent
+is 2 raised to the CSS parameter. The opt-in `--glass-corner-power: 3` on
+the measured shell encodes the clamped radius as a negative value for WebGL.
+Refraction, contact, shadows and final blur share the same contour. The
+gradient of the cubic supplies the corner normal. The SVG edges and shadow
+follow the same profile in fallback mode. Browsers without corner-shape
+support use circular arcs, as do circular and capsule controls.

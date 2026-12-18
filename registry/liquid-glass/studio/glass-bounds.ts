@@ -67,7 +67,7 @@ export function createGlassBounds() {
   const origins = new Float64Array(MAX_SHELLS);
   const bounds = {
     rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active,
-    count: 0, firstChanged: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, offsetOnly: false, measure,
+    count: 0, firstChanged: 0, changedMask: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, offsetOnly: false, measure,
   };
   let lastLeft = NaN, lastTop = NaN;
 
@@ -125,7 +125,10 @@ export function createGlassBounds() {
       const bottom = top + rects[index + 2];
       // Repack the array if a shell leaves the stage.
       if (bottom <= 0 || top >= height) return;
-      if (top !== rects[index]) first = Math.min(first, i);
+      if (top !== rects[index]) {
+        first = Math.min(first, i);
+        bounds.changedMask |= 1 << i;
+      }
       if (top < height / 2) topEnd = Math.max(topEnd, bottom);
       else bottomStart = Math.min(bottomStart, top);
     }
@@ -143,6 +146,7 @@ export function createGlassBounds() {
 
   function measure(shells: HTMLElement[], viewport: DOMRectReadOnly, controlsChanged = true) {
     bounds.offsetOnly = false;
+    bounds.changedMask = 0;
     // Preserve the stage-local transform as the viewport moves.
     if (!controlsChanged && viewport.left === lastLeft && viewport.top === lastTop) {
       const moved = translate(viewport.height);
@@ -152,7 +156,7 @@ export function createGlassBounds() {
     lastTop = viewport.top;
     let count = 0, topEnd = 0, bottomStart = viewport.height;
     let navigationIndex = -1, dragIndex = -1;
-    let changed = false;
+    bounds.changedMask = 0;
     bounds.firstChanged = 0;
     let navigation: HTMLElement | null = null;
     for (const shell of shells) {
@@ -174,7 +178,8 @@ export function createGlassBounds() {
           (!navigation || !navigation.contains(shell))) continue;
       const strength = materialStrength(style);
       if (!strength) continue;
-      if (!changed) bounds.firstChanged = count;
+      if (!bounds.changedMask) bounds.firstChanged = count;
+      let changed = false;
       // Use the measured scale for magnetic presses, auto-height previews
       // and toolbar transitions. A rounded-full value clamps to half height.
       if (measureFace(style, count)) changed = true;
@@ -182,7 +187,9 @@ export function createGlassBounds() {
       const halfHeight = faceSizes[count * 2 + 1] || height / 2;
       const scale = faceSizes[count * 2] ? 1 : height / (shell.offsetHeight || height);
       const corner = parseFloat(style.borderTopLeftRadius) * scale;
-      const radius = Math.min(halfWidth, halfHeight, Number.isFinite(corner) ? corner : Infinity);
+      // Encode cubic corners in the sign so all passes share one shape array.
+      const extent = Math.min(halfWidth, halfHeight, Number.isFinite(corner) ? corner : Infinity);
+      const radius = style.getPropertyValue("--glass-corner-power").trim() === "3" ? -extent : extent;
       const i = count * 4;
       origins[count] = rect.top - viewport.top;
       if (active[count] !== shell) {
@@ -213,6 +220,7 @@ export function createGlassBounds() {
         strengths[count] = strength;
         changed = true;
       }
+      if (changed) bounds.changedMask |= 1 << count;
       if (top < viewport.height / 2) topEnd = Math.max(topEnd, top + height);
       else bottomStart = Math.min(bottomStart, top);
       if (++count === MAX_SHELLS) break;
@@ -232,21 +240,21 @@ export function createGlassBounds() {
           selectionFill[0] !== Math.fround(gray) || selectionFill[1] !== Math.fround(alpha)) {
         selection.set([x, y, rect.width, rect.height]);
         selectionFill.set([gray, alpha]);
-        changed = true;
+        bounds.changedMask |= 1 << navigationIndex;
       }
     } else if (selectionFill[1]) {
       selectionFill[1] = 0;
-      changed = true;
+      if (navigationIndex >= 0) bounds.changedMask |= 1 << navigationIndex;
     }
     const repacked = count !== bounds.count || navigationIndex !== bounds.navigationIndex || dragIndex !== bounds.dragIndex;
     if (repacked || navigation) bounds.firstChanged = 0;
-    changed ||= repacked;
+    if (repacked) bounds.changedMask = (1 << count) - 1;
     bounds.navigationIndex = navigationIndex;
     bounds.dragIndex = dragIndex;
     bounds.count = count;
     bounds.topEnd = topEnd;
     bounds.bottomStart = bottomStart;
-    return changed;
+    return repacked || bounds.changedMask !== 0;
   }
 
   return bounds;

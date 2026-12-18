@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Copy01Icon, Tick01Icon } from "@hugeicons/core-free-icons";
 import { highlightCode } from "./highlight-code";
@@ -11,26 +11,41 @@ export function CodeBlock({
   code,
   language = "tsx",
   headerControl,
+  headerEnd,
+  copyLabel = "Copy",
+  showMeta = language !== "bash",
 }: {
   label: string;
   code: string;
   language?: "bash" | "tsx";
   headerControl?: ReactNode;
+  headerEnd?: ReactNode;
+  copyLabel?: string;
+  showMeta?: boolean;
 }) {
   const { copied, copy } = useClipboard(code);
+  const source = useRef<HTMLPreElement>(null);
+
+  async function copyCode() {
+    const block = source.current;
+    if (!await copy() && block && block === source.current) {
+      // Leave the full snippet selected for manual copy if the browser denies clipboard access.
+      window.getSelection()?.selectAllChildren(block);
+    }
+  }
 
   return (
     <div className="code-block">
       <div className="code-block__header">
         <div className="code-block__meta">
-          {language !== "bash" && <span className="code-block__label">{label}</span>}
+          {showMeta && <span className="code-block__label">{label}</span>}
           {headerControl}
-          {language !== "bash" && <span className="code-block__language">{language}</span>}
+          {showMeta && <span className="code-block__language">{language}</span>}
         </div>
         <button
           type="button"
           className={`code-block__copy${copied ? " is-copied" : ""}`}
-          onClick={() => void copy()}
+          onClick={copyCode}
           aria-label={copied ? "Copied" : `Copy ${label}`}
         >
           <HugeiconsIcon
@@ -40,10 +55,11 @@ export function CodeBlock({
             strokeWidth={1.75}
             aria-hidden
           />
-          <span>{copied ? "Copied" : "Copy"}</span>
+          <span aria-live="polite">{copied ? "Copied" : copyLabel}</span>
         </button>
+        {headerEnd}
       </div>
-      <pre>
+      <pre ref={source} key={code}>
         <code
           dangerouslySetInnerHTML={{ __html: highlightCode(code, language) }}
         />

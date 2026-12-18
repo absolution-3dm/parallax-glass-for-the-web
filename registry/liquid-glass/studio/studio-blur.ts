@@ -2,7 +2,7 @@
 // See LIQUID-GLASS-STUDIO-LICENSE.txt. Radii are in framebuffer pixels.
 import { sampleWindow } from "./texture-window";
 
-type BlurCrop = { x: number; y: number; width: number; height: number };
+export type BlurCrop = { x: number; y: number; width: number; height: number };
 
 export function configureTexture(gl: WebGL2RenderingContext, texture: WebGLTexture, scrolling = false) {
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -89,6 +89,10 @@ function kernel(radius: number) {
   return result;
 }
 
+export function blurScale(radius: number) {
+  return 2 ** Math.max(0, Math.ceil(Math.log2(radius / 8)));
+}
+
 function compile(gl: WebGL2RenderingContext, shell: boolean) {
   const program = gl.createProgram();
   if (!program) throw new Error("Blur program unavailable");
@@ -146,7 +150,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext, mode: "backdrop" | 
   }
 
   function prepare(source: WebGLTexture, width: number, height: number, radius: number, dirty: boolean, head = 0, rows = height,
-    layerHeight = 0, top = 0, crop?: BlurCrop) {
+    layerHeight = 0, top = 0, crop?: BlurCrop, area?: BlurCrop) {
     // Release both full-size intermediates when returning to the inline
     // preset. They can otherwise outlive the tuner for the entire page.
     if (radius <= (mode === "backdrop" ? 1 : 0)) {
@@ -162,7 +166,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext, mode: "backdrop" | 
 
       // Larger radii approximate the original Gaussian on a box-filtered
       // grid. Keep its support within 8 texels (9 reads per axis).
-      const scale = 2 ** Math.max(0, Math.ceil(Math.log2(radius / 8)));
+      const scale = blurScale(radius);
       const nextW = Math.ceil(width / scale), nextH = Math.ceil(height / scale);
       pass ??= compile(gl, mode === "shell");
       framebuffer ??= gl.createFramebuffer();
@@ -191,7 +195,18 @@ export function createStudioBlur(gl: WebGL2RenderingContext, mode: "backdrop" | 
       // Keep the full UV grid. Cover the vertical kernel and bilinear reads
       // below the last visible sample, including on odd-sized targets.
       const end = Math.ceil(rows * h / height) + Math.ceil(radius / scale) + 2;
-      if (end < h) {
+      if (area) {
+        // Input is the full, bottom-up preceding frame. A scissor keeps the
+        // same UV grid and leaves room for the kernel on both passes.
+        const pad = Math.ceil(radius / scale) + 3;
+        const x = Math.max(0, Math.floor(area.x * w / width) - pad);
+        const y = Math.max(0, Math.floor(area.y * h / height) - pad);
+        const right = Math.min(w, Math.ceil((area.x + area.width) * w / width) + pad);
+        const top = Math.min(h, Math.ceil((area.y + area.height) * h / height) + pad);
+        gl.enable(gl.SCISSOR_TEST);
+        clipped = true;
+        gl.scissor(x, y, right - x, top - y);
+      } else if (end < h) {
         gl.enable(gl.SCISSOR_TEST);
         clipped = true;
         gl.scissor(0, 0, w, end);
@@ -224,7 +239,7 @@ export function createStudioBlur(gl: WebGL2RenderingContext, mode: "backdrop" | 
       lastHeight = height;
       lastRadius = radius;
       lastHead = head;
-      lastRows = clipped ? rows : height;
+      lastRows = area ? 0 : clipped ? rows : height;
       return targets[1];
     } catch (error) {
       dispose();
@@ -250,5 +265,9 @@ export function createStudioBlur(gl: WebGL2RenderingContext, mode: "backdrop" | 
     return prepare(source, w, h, radius, true, 0, h, 0, 0, crop);
   }
 
-  return { prepare, prepareShell, dispose, invalidateFrom };
+  function prepareLayer(source: WebGLTexture, width: number, height: number, radius: number, area: BlurCrop) {
+    return prepare(source, width, height, radius, true, 0, height, 0, 0, undefined, area);
+  }
+
+  return { prepare, prepareShell, prepareLayer, dispose, invalidateFrom };
 }

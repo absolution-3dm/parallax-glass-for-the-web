@@ -82,8 +82,8 @@ async page => {
       images: [...document.querySelectorAll(".showcase-card__scene")].map(img => img.naturalWidth),
       dpr: devicePixelRatio,
     }));
-    if (cards.liveMaterials !== 1 || cards.staticMaterials !== 5 || cards.webgl !== 2 ||
-        cards.images.length !== 2 || cards.images.includes(0)) {
+    if (cards.liveMaterials !== 0 || cards.staticMaterials !== 6 || cards.webgl !== 1 ||
+        cards.images.length !== 1 || cards.images.includes(0)) {
       throw new Error("Incomplete card rendering " + JSON.stringify(cards));
     }
     return { cards, results };

@@ -55,6 +55,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -83,6 +88,11 @@
           "path": "registry/liquid-glass/studio/glass-bounds.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
         },
         {
           "path": "registry/liquid-glass/studio/pointer-light.ts",
@@ -173,6 +183,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -201,6 +216,11 @@
           "path": "registry/liquid-glass/studio/glass-bounds.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
         },
         {
           "path": "registry/liquid-glass/studio/pointer-light.ts",
@@ -322,6 +342,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -350,6 +375,11 @@
           "path": "registry/liquid-glass/studio/glass-bounds.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
         },
         {
           "path": "registry/liquid-glass/studio/pointer-light.ts",
@@ -453,6 +483,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -481,6 +516,11 @@
           "path": "registry/liquid-glass/studio/glass-bounds.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
         },
         {
           "path": "registry/liquid-glass/studio/pointer-light.ts",
@@ -543,7 +583,7 @@
       "name": "liquid-glass-menu",
       "type": "registry:ui",
       "title": "Parallax Glass Morph Menu",
-      "description": "A glass trigger that expands into a menu with continuous edge lighting, hover feedback and outside dismissal.",
+      "description": "A fixed glass trigger and popup menu with edge lighting, hover feedback and outside dismissal.",
       "dependencies": [
         "motion"
       ],
@@ -594,6 +634,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -622,6 +667,11 @@
           "path": "registry/liquid-glass/studio/glass-bounds.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
         },
         {
           "path": "registry/liquid-glass/studio/pointer-light.ts",

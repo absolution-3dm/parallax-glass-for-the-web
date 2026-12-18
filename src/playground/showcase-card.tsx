@@ -65,6 +65,7 @@ type ShowcaseCardProps = {
   children: ReactNode;
   className?: string;
   stageClassName?: string;
+  stageSettings?: ComponentProps<typeof LiquidGlassStage>["settings"];
   /** Remount only the stage (demos), not the scene image. */
   stageKey?: string | number;
   loading?: "lazy" | "eager";
@@ -77,6 +78,7 @@ export function ShowcaseCard({
   children,
   className,
   stageClassName,
+  stageSettings,
   stageKey,
   loading = "lazy",
   ...props
@@ -86,6 +88,7 @@ export function ShowcaseCard({
     <article className={cn("showcase-card", className)} {...props}>
       <LiquidGlassStage
         decorativeBackdrop
+        settings={stageSettings}
         style={{ position: "absolute", inset: 0, padding: 22 }}
         onRendererChange={setActive}
         backdrop={

@@ -1,5 +1,6 @@
-// Offline artwork for the five non-interactive examples. Only Vite's
+// Offline artwork for the material examples. Only Vite's
 // development server loads this scene. The website ships just the images.
+import { MousePointer2 } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import { LiquidGlass, type GlassMaterialInput } from "../../registry/liquid-glass/liquid-glass";
 import { LiquidGlassStage } from "../../registry/liquid-glass/liquid-glass-stage";
@@ -11,7 +12,13 @@ const scenes: Record<string, {
   material: GlassMaterialInput;
   settings: Partial<StudioSettings>;
   radius?: number;
+  background?: string;
 }> = {
+  pointer: {
+    material: { preset: "control", tint: 0.32 },
+    settings: {},
+    background: "03-edge.png",
+  },
   dispersion: {
     material: "thin",
     settings: { refThickness: 38, refDispersion: 26, blurRadius: 1, reflectionStrength: 0, glareFactor: 62 },
@@ -32,13 +39,14 @@ const scenes: Record<string, {
   blur: {
     material: { preset: "panel", blur: 8, tint: 0.5, fill: "#15233d" },
     settings: { blurRadius: 32, tintOpacity: 18, tintColor: "#487aff" },
+    background: "06-blur.png",
   },
 };
 
 const name = location.search.slice(1) || "dispersion";
 const scene = scenes[name];
-const background = name === "blur" ? (
-  <img className="showcase-card__scene" src="/images/Carousel Background/06-blur.png" alt="" />
+const background = scene.background ? (
+  <img className="showcase-card__scene" src={`/images/Carousel Background/${scene.background}`} alt="" />
 ) : (
   <div className={`optics-scene optics-scene--${name}`} />
 );
@@ -52,7 +60,13 @@ createRoot(document.getElementById("art")!).render(
   >
     <div className="showcase-card__stage">
       <LiquidGlass width={250} height={128} borderRadius={scene.radius ?? 64}
-        material={scene.material} pointerHighlight={false} />
+        material={scene.material} pointerHighlight={false}>
+        {name === "pointer" && (
+          <div className="optics-hover">
+            <MousePointer2 className="showcase-card__mock-pointer" strokeWidth={1.6} />
+          </div>
+        )}
+      </LiquidGlass>
     </div>
   </LiquidGlassStage>,
 );

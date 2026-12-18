@@ -29,7 +29,7 @@ export type MorphMenuContextValue = {
   shellRef: RefObject<HTMLDivElement | null>;
   contentRef: RefObject<HTMLDivElement | null>;
   isOpenAnimationCompleteRef: RefObject<boolean>;
-  /** True while width/height spring is running. */
+  /** Legacy transition state retained for consumers of the context. */
   morphing: boolean;
   setMorphing: (morphing: boolean) => void;
 };
@@ -84,11 +84,6 @@ export function MorphMenuProvider({
   const requestOpen = useCallback(
     (next: boolean) => {
       if (next === open) return;
-      // Set the interaction lock in the same event as the open-state change.
-      // Container's layout effect remains as a fallback for externally
-      // controlled changes that bypass this function.
-      isOpenAnimationCompleteRef.current = false;
-      setMorphing(true);
       setOpen(next);
     },
     [open, setOpen],

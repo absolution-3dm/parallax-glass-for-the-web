@@ -1,10 +1,37 @@
 "use client";
 
-import { useCallback, useId, useSyncExternalStore, type RefObject } from "react";
+import {
+  createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useState,
+  useSyncExternalStore, type RefObject,
+} from "react";
 import { watchGlassPaint } from "../surface";
+import type { GlassLayer } from "../studio/glass-layers";
+import { resolveSettings, type StudioSettings } from "../studio/studio-settings";
 import { edgeBandOpacities } from "./edge-highlight";
 import { GlassLightingPaint } from "./edge-highlight-paint";
 import "./glass-paint.css";
+
+type StageMaterial = { layer?: string; settings?: Partial<StudioSettings>; layers?: readonly GlassLayer[] };
+export const GlassMaterialContext = createContext<StageMaterial | null>(null);
+
+// Match partitionLayers: an explicit layer replaces the stage overrides,
+// and both resolve against the same defaults as the WebGL passes.
+export function useGlassSettings(ref: RefObject<HTMLElement | null>, layer?: string, override?: Partial<StudioSettings>) {
+  const stage = useContext(GlassMaterialContext);
+  const [ancestor, setAncestor] = useState<string>();
+  const layers = stage?.layers;
+  useLayoutEffect(() => {
+    if (layers?.length && !layer) {
+      setAncestor(ref.current?.closest<HTMLElement>("[data-glass-layer]")?.dataset.glassLayer);
+    }
+  }, [ref, layers, layer]);
+  const settings = layers?.find(item => item.id === (layer ?? ancestor ?? stage?.layer))?.settings ?? stage?.settings;
+  const enabled = !!stage || !!override;
+  const resolved = useMemo(() => {
+    if (enabled) return resolveSettings(override ? { ...settings, ...override } : settings);
+  }, [enabled, settings, override]);
+  return { settings: resolved, usePresetBlur: !override && settings?.blurRadius === undefined };
+}
 
 // Keep SSR and the first frame usable before the stage loads. Subscribe to
 // the one shell that owns this paint, even when the shell is a menu parent.
@@ -36,9 +63,9 @@ function GlassFillPaint({ className }: { className: string }) {
 }
 
 /** CSS material only. Keep text and controls outside this paint stack. */
-export function CssGlassPaint() {
+export function CssGlassPaint({ mode }: { mode?: "shell" | "lens" }) {
   return (
-    <span className="glass-kit-paint" aria-hidden="true">
+    <span className="glass-kit-paint" data-glass-paint={mode} aria-hidden="true">
       <GlassFillPaint className="glass-kit-base" />
       <GlassFillPaint className="glass-kit-luminosity" />
       <GlassLightingPaint />

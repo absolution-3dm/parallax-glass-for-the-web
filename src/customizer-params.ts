@@ -8,7 +8,6 @@ type StudioSliderKey = Exclude<
 
 type StudioSection = {
   label: string;
-  siteOnly?: boolean;
   sliders: [key: StudioSliderKey, label: string, min?: number, max?: number, step?: number][];
 };
 
@@ -17,69 +16,67 @@ export const studioSections: StudioSection[] = [
   {
     label: "Lens",
     sliders: [
-      ["refThickness", "Thickness", 1, 80, 0.01],
-      ["refDistance", "Distance", 0, 0.2, 0.001],
-      ["refFactor", "Refraction", 1, 4, 0.01],
-      ["refSplay", "Splay (%) · Site", 0, 100, 1],
-      ["refDispersion", "Dispersion", 0, 50, 0.01],
-      ["blurRadius", "Blur radius (px)", 0, 200],
-      ["shellBlur", "Shell blur (px) · Site", 0, 8, 0.05],
+      ["refThickness", "Bevel depth (px)", 1, 80, 0.01],
+      ["refDistance", "Backdrop distance", 0, 0.2, 0.001],
+      ["refFactor", "Refractive index", 1, 4, 0.01],
+      ["refSplay", "Ray spread (%)", 0, 100, 1],
+      ["refDispersion", "Color separation", 0, 50, 0.01],
+      ["blurRadius", "Background blur (px)", 0, 200],
+      ["shellBlur", "Glass softness (px)", 0, 8, 0.05],
     ],
   },
   {
-    label: "Environment",
-    siteOnly: true,
+    label: "Reflections",
     sliders: [
       ["extraBrightness", "Extra brightness", 0, 4, 0.01],
-      ["reflectionStrength", "Reflection (%)"],
-      ["reflectionWidth", "Width (px)", 0, 12, 0.05],
-      ["reflectionReach", "Reach (px)", 0, 160],
+      ["reflectionStrength", "Strength (%)"],
+      ["reflectionWidth", "Rim width (px)", 0, 12, 0.05],
+      ["reflectionReach", "Sample distance (px)", 0, 160],
     ],
   },
   {
-    label: "Lighting",
+    label: "Highlights",
     sliders: [
-      ["glareAngle", "Angle (°)", -180, 180, 0.01],
-      ["glareFactor", "Glare (%)", 0, 120, 0.01],
-      ["glareRange", "Range (%)", 0, 100, 0.01],
-      ["glareHardness", "Hardness (%)", 0, 100, 0.01],
-      ["glareConvergence", "Convergence (%)", 0, 100, 0.01],
-      ["glareOppositeFactor", "Opposite (%)", 0, 100, 0.01],
+      ["glareAngle", "Light angle (°)", -180, 180, 0.01],
+      ["glareFactor", "Brightness (%)", 0, 120, 0.01],
+      ["glareRange", "Width (%)", 0, 100, 0.01],
+      ["glareHardness", "Focus (%)", 0, 100, 0.01],
+      ["glareConvergence", "Concentration (%)", 0, 100, 0.01],
+      ["glareOppositeFactor", "Opposite light (%)", 0, 100, 0.01],
     ],
   },
   {
-    label: "Fresnel",
+    label: "Edge glow",
     sliders: [
       ["refFresnelFactor", "Strength (%)", 0, 100, 0.01],
-      ["refFresnelRange", "Range (%)", 0, 100, 0.01],
-      ["refFresnelHardness", "Hardness (%)", 0, 100, 0.01],
+      ["refFresnelRange", "Width (%)", 0, 100, 0.01],
+      ["refFresnelHardness", "Focus (%)", 0, 100, 0.01],
     ],
   },
   {
     label: "Dark edge",
     sliders: [
-      ["darkEdgeFactor", "Strength (%)"],
+      ["darkEdgeFactor", "Darkness (%)"],
       ["darkEdgeWidth", "Width (px)", 0, 10, 0.1],
-      ["darkEdgeRange", "Range (%)"],
+      ["darkEdgeRange", "Coverage (%)"],
       ["darkEdgeFade", "Fade (%)"],
-      ["darkEdgeSoftness", "Softness", 0, 5, 0.1],
-      ["darkEdgeLighting", "Lighting (%)"],
+      ["darkEdgeSoftness", "Softness (px)", 0, 5, 0.1],
+      ["darkEdgeLighting", "Light influence (%)"],
     ],
   },
   {
     label: "Shadow",
     sliders: [
       ["shadowFactor", "Strength (%)", 0, 100, 0.01],
-      ["shadowExpand", "Spread", 2, 100, 0.01],
-      ["shadowX", "Horizontal", -20, 20],
-      ["shadowY", "Vertical", -20, 20],
+      ["shadowExpand", "Spread (px)", 2, 100, 0.01],
+      ["shadowX", "Offset X (px)", -20, 20],
+      ["shadowY", "Offset Y (px)", -20, 20],
     ],
   },
   {
-    label: "Theme",
-    siteOnly: true,
+    label: "Color",
     sliders: [
-      ["themeFill", "Theme fill (%)"],
+      ["themeFill", "Material fill (%)"],
       ["saturation", "Saturation (%)", 0, 200],
     ],
   },
@@ -94,9 +91,9 @@ export type PreviewSettings = {
   renderer: "auto" | "css";
 };
 
-function jsxObject(values: Record<string, string | number | boolean>, indent: string) {
+function objectLiteral(values: Record<string, string | number | boolean>, indent: string) {
   const lines = Object.entries(values).map(([key, value]) => `${indent}  ${key}: ${JSON.stringify(value)},`);
-  return `{{\n${lines.join("\n")}\n${indent}}}`;
+  return `{\n${lines.join("\n")}\n${indent}}`;
 }
 
 export function previewCode({
@@ -107,21 +104,24 @@ export function previewCode({
   );
   const stageProps = [];
   if (renderer === "css") stageProps.push('renderer="css"');
-  else if (Object.keys(overrides).length) stageProps.push(`settings=${jsxObject(overrides, "      ")}`);
+  else stageProps.push("settings={settings}");
 
   const glassProps = [
     'width="min(340px, calc(100% - 32px))"',
     "height={180}",
     `borderRadius={${borderRadius}}`,
+    "fallbackSettings={settings}",
     `materialMode="${materialMode}"`,
     Object.keys(material).length === 1
       ? `material="${material.preset}"`
-      : `material=${jsxObject(material, "        ")}`,
+      : `material={${objectLiteral(material, "        ")}}`,
   ];
   if (!pointerHighlight) glassProps.push("pointerHighlight={false}");
 
   return `import { LiquidGlass } from "@/components/liquid-glass/liquid-glass";
 import { LiquidGlassStage } from "@/components/liquid-glass/liquid-glass-stage";
+
+const settings = ${Object.keys(overrides).length ? objectLiteral(overrides, "") : "{}"};
 
 export function GlassPreview() {
   return (
@@ -130,7 +130,8 @@ export function GlassPreview() {
       backdrop={
         <div style={{
           height: "100%",
-          background: "repeating-linear-gradient(125deg, #151035, #716be9 68px, #fda77a 90px, #151035 128px)",
+          background: "repeating-linear-gradient(125deg, #151035, " +
+            "#716be9 68px, #fda77a 90px, #151035 128px)",
         }} />
       }
     >
@@ -142,12 +143,12 @@ export function GlassPreview() {
 }`;
 }
 
-export function exportStudioSettings(settings: StudioSettings) {
-  const file = new Blob([JSON.stringify(settings, null, 2) + "\n"], { type: "application/json" });
+export function downloadPreview(filename: "GlassPreview.tsx" | "glass-studio.json", content: string) {
+  const file = new Blob([content + "\n"], { type: filename.endsWith(".json") ? "application/json" : "text/plain" });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "glass-studio.json";
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

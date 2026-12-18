@@ -1,13 +1,12 @@
 "use client";
 
-import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { Link } from "./router";
-import { ShowcaseCard } from "./showcase-card";
 
 // Rendered from the original lens settings in scripts/material-previews.
 const previews = [
+  ["pointer", "Pointer highlight", "A soft glow lights up the glass under the tip of a mouse pointer."],
   ["dispersion", "Dispersion", "A white curve splits into red, green and blue at the lens edge."],
   ["reflections", "Edge reflections", "Blue and amber light reflects along opposite sides of a glass pill."],
   ["refraction", "Refraction", "Black and white stripes bend as they pass beneath the glass."],
@@ -39,21 +38,6 @@ export function MaterialAttributesGrid() {
       </div>
 
       <div className="material-grid">
-        <ShowcaseCard
-          title="Pointer highlight"
-          fallbackTitle="Pointer highlight · CSS"
-          background="/images/Carousel Background/03-edge.png"
-        >
-          <LiquidGlass
-            width="min(250px, calc(100% - 32px))"
-            height={128}
-            borderRadius={64}
-            material={{ preset: "control", tint: 0.32 }}
-            pointerHighlight
-          >
-            <span className="installation-preview__label">Hover or press</span>
-          </LiquidGlass>
-        </ShowcaseCard>
         {previews.map(([name, title, description]) => (
           <article key={name} className="showcase-card material-preview">
             <picture>
