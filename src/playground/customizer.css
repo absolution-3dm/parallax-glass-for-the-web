@@ -50,6 +50,71 @@
   width: 100% !important;
 }
 
+/* Only the fallback preview lives beside the wallpaper. Keep its paint in
+   that stacking context so luminosity can blend with the filtered image. */
+.customizer-preview__scene + .customizer-preview__glass-wrap {
+  z-index: auto;
+}
+
+.customizer-preview__scene + .customizer-preview__glass-wrap .customizer-preview__glass {
+  transform: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  --glass-kit-saturation: 1.1;
+  --glass-kit-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.13),
+    0 3px 9px rgb(0 0 0 / 0.12), 0 8px 20px -6px rgb(0 0 0 / 0.1);
+  --glass-kit-shade: rgb(7 12 24 / 0.16);
+  --glass-kit-glow: rgb(235 244 255 / 0.18);
+  --glass-kit-glow-offset: 2px;
+  --glass-kit-glow-blur: 8px;
+  --glass-kit-glow-spread: -2px;
+  --glass-kit-glow-opposite-strength: 0.72;
+  --glass-kit-top-edge: rgb(255 255 255 / 0.7);
+  --glass-kit-bottom-edge: rgb(236 244 255 / 0.55);
+
+  & .glass-surface__lens::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-kit-saturation));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-kit-saturation));
+  }
+
+  &[data-glass-mode="light"] {
+    --glass-kit-shade: rgb(10 19 38 / 0.08);
+    --glass-kit-glow: rgb(255 255 255 / 0.32);
+    --glass-kit-top-edge: rgb(255 255 255 / 0.46);
+    --glass-kit-bottom-edge: rgb(255 255 255 / 0.36);
+  }
+
+  & .glass-kit-shade {
+    mix-blend-mode: multiply;
+  }
+
+  & .glass-kit-glow-top,
+  & .glass-kit-glow-bottom {
+    mix-blend-mode: screen;
+  }
+
+  /* A soft grazing reflection continues around the sides where the
+     narrow directional SVG highlights taper to zero. */
+  & .glass-kit-lighting::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24),
+      inset 0 0 6px rgb(255 255 255 / 0.14);
+    mix-blend-mode: soft-light;
+  }
+
+  & .glass-kit-edges {
+    mix-blend-mode: screen;
+    mix-blend-mode: plus-lighter;
+  }
+}
+
 /* Keep Dial Kit's own floating panel sizing, scrolling and drag handle. */
 .customize-page-active .dialkit-root[data-mode="popover"] {
   --dial-glass-bg: rgb(24 24 28 / 0.6);
