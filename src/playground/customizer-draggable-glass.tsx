@@ -7,10 +7,9 @@ import type { PreviewSettings } from "../customizer-params";
 import { tahoeWallpaper } from "./data";
 import { useGlassSupport } from "./glass-support";
 import { useHeroGlassSettings } from "./hero-glass";
-import { popupSettings } from "./popup-glass";
+import { panelSettings, popupSettings } from "./popup-glass";
 
 type Point = { x: number; y: number };
-const panelSettings = { ...popupSettings, blurRadius: 20 };
 
 export function CustomizerDraggableGlass({
   borderRadius,
@@ -119,6 +118,7 @@ export function CustomizerDraggableGlass({
     >
       <LiquidGlass
         layer="preview"
+        fallbackSettings={settings}
         renderer={renderer}
         width="100%"
         height="100%"
@@ -133,8 +133,11 @@ export function CustomizerDraggableGlass({
 
   return (
     <div className="customizer-preview" ref={previewRef}>
+      {/* A CSS lens inside an HTML-in-Canvas drawable loses backdrop filtering.
+          Switch the entire stage so the browser can sample the wallpaper. */}
       <LiquidGlassStage
         {...support}
+        renderer={renderer}
         layers={[
           { id: "preview", settings },
           { id: "toolbar", settings: toolbarSettings, foreground: <>{renderer !== "css" && lens}{toolbar}</> },

@@ -55,6 +55,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -176,6 +181,11 @@
           "path": "registry/liquid-glass/paint/glass-paint.css",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
         },
         {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
@@ -332,6 +342,11 @@
           "target": "components/liquid-glass/paint/glass-paint.css"
         },
         {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/edge-highlight.ts"
@@ -466,6 +481,11 @@
           "path": "registry/liquid-glass/paint/glass-paint.css",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
         },
         {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",
@@ -612,6 +632,11 @@
           "path": "registry/liquid-glass/paint/glass-paint.css",
           "type": "registry:ui",
           "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
         },
         {
           "path": "registry/liquid-glass/paint/edge-highlight.ts",

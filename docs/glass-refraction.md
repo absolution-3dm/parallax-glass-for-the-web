@@ -346,6 +346,28 @@ background color. Resizing updates these paths in place. Keep the paint
 wrappers free of isolation so that color dodge and burn see the sampled
 colors. CSS softens the backdrop and leaves straight lines straight.
 
+Stage controls inherit the settings of their named layer, or the stage
+settings when the layer has no overrides. A nested stage starts a new
+scope. The supplying stage leaves its backdrop content alone. Transformed
+controls sample the backdrop on their outer shell. Without a configured
+blur radius they keep the material preset.
+
+Customize and its exported example use `fallbackSettings={settings}` for a
+free-standing lens with cubic corners and an exterior SVG shadow. A configured
+blur radius converts to CSS pixels by dividing by three times the renderer
+pixel ratio. An explicit fallback blur overrides that conversion. Tint, saturation,
+edge lights and shade follow the same controls. Offset SVG strokes approximate
+the shader's exponential shadow around the measured contour. Keep the
+shadow in the backdrop's blending group so color burn can sample it.
+CSS omits ray displacement and environment reflections. Dial Kit disables
+unsupported controls while preserving their values for WebGL.
+
+Dial Kit passes each layer's settings to `GlassShellBackdrop`. The scrolling
+panel and popovers filter the stationary shell because the translated paint
+layer may have an isolated backdrop. The sampler and masked fill share the
+dimming for dark neutral materials. A box shadow follows the shell outside
+the scroll clip. The sticky header uses native backdrop blur in CSS mode.
+
 ## Visual checks
 
 1. Use [the striped example](../README.md#a-refractive-stage). Inspect
@@ -371,6 +393,7 @@ Playwright CLI probes. Use a dedicated tab with native drawable support.
 ```sh
 playwright-cli -s=glass open http://localhost:5173/customize --config=scripts/glass-chrome.json
 playwright-cli -s=glass run-code --filename=scripts/check-dialkit.js
+playwright-cli -s=glass run-code --filename=scripts/check-fallback.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
 playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
@@ -457,5 +480,6 @@ browsers. CSS uses `corner-shape: superellipse(1.5849625)` since the exponent
 is 2 raised to the CSS parameter. The opt-in `--glass-corner-power: 3` on
 the measured shell encodes the clamped radius as a negative value for WebGL.
 Refraction, contact, shadows and final blur share the same contour. The
-gradient of the cubic supplies the corner normal. Circular and capsule
-controls and CSS glass with SVG edges retain the circular profile.
+gradient of the cubic supplies the corner normal. The SVG edges and shadow
+follow the same profile in fallback mode. Browsers without corner-shape
+support use circular arcs, as do circular and capsule controls.

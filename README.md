@@ -155,6 +155,12 @@ or use `onRendererChange` to read the active mode in a client component.
 
 ## Material and lens settings
 
+Inside a stage, CSS glass inherits the same settings as its WebGL layer.
+An explicit stage or layer blur radius converts to CSS pixels using the
+stage's pixel ratio limit. Without a configured radius, the control keeps
+its preset blur. An explicit `material.blur` overrides either value.
+Standalone controls keep their own presets.
+
 Use `material` for the appearance of one control. The CSS and WebGL paths
 share the same light and dark colors. CSS blur is measured in CSS pixels.
 `fill` takes a `#RRGGBB` color and `tint` sets the opacity of the luminosity
@@ -197,11 +203,13 @@ Both WebGL blurs run on the GPU. A positive `shellBlur` softens the finished
 glass inside its outline. Zero skips that step and its temporary textures.
 Pass percentages as numbers, such as `reflectionStrength: 50` for 50%.
 The [customizer](https://parallax-glass.vercel.app/customize) generates
-React JSX from the preview. Select **View JSX** to copy it. The Dial Kit panel
-marks project-specific optics with **· Site**. Edit opacity in the Fill and Tint
-color pickers. Under **Settings**, choose **Site defaults** to restore the tuned
-lens, **Studio defaults** to try the original settings, or **Export JSON**
-to save the WebGL settings separately.
+React JSX from the preview. Choose **View JSX** in the toolbar or under
+**Settings** to copy the component or download its TSX source and JSON settings.
+**Fallback only** switches the whole preview to CSS. Dial Kit preserves
+WebGL-only values and disables their controls until WebGL resumes.
+Edit opacity in the Fill and Tint color pickers. Under **Settings**, choose
+**Site defaults** to restore the tuned lens or **Studio defaults** to try
+the original settings.
 
 ## Component reference
 

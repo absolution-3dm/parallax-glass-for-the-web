@@ -15,7 +15,7 @@ import { observeNearViewport } from "../../registry/liquid-glass/viewport-visibi
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
 import { setGlassOffsetY } from "../../registry/liquid-glass/surface";
 
-const heroStackMaterial = { preset: "navigation" as const, blur: 6, tint: 0.15 };
+const heroStackMaterial = { preset: "navigation" as const, tint: 0.15 };
 
 /** Staggered hero capsule stack — front-left to back-right. */
 const HERO_CAPSULE_COUNT = 5;

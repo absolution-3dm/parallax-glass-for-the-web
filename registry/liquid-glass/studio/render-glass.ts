@@ -5,7 +5,7 @@ import {
   type Area, type GlassLayer,
 } from "./glass-layers";
 import { vertexShader, fragmentShader } from "./refraction-shaders";
-import { bindStudioUniforms, siteDefaults, type StudioSettings } from "./studio-settings";
+import { bindStudioUniforms, resolveSettings, pixelRatioLimit, type StudioSettings } from "./studio-settings";
 import { configureTexture, createStudioBlur } from "./studio-blur";
 import { createShellBlur, shellComposite } from "./shell-blur";
 import { CONTACT_REACH, watchPointerLight } from "./pointer-light";
@@ -19,6 +19,7 @@ type Underlay = {
   gl: DrawableGL;
   signal: AbortSignal;
   repaint: () => void;
+  refreshForeground: () => void;
   publish: (frame: WebGLTexture | null, region?: Region) => void;
 };
 const underlays = new WeakMap<Element, Underlay>();
@@ -159,14 +160,6 @@ export type GlassRenderer = {
   dispose: () => void;
 };
 
-function resolveSettings(overrides?: Partial<StudioSettings>) {
-  const settings = { ...siteDefaults, ...overrides };
-  // Bound the Gaussian grid even when settings come from a text input.
-  settings.blurRadius = Math.round(Math.min(200, Math.max(0, settings.blurRadius)));
-  settings.shellBlur = Math.max(0, settings.shellBlur);
-  return settings;
-}
-
 // At grazing incidence the maximum slope is cot(asin(1 / n)). Include
 // the furthest dispersed colour. This bound assumes zero tangential splay.
 function rayReach(settings: StudioSettings) {
@@ -228,7 +221,7 @@ export function renderGlass(
   }) as DrawableGL | null;
   if (!context) return;
   const gl = context;
-  const pixelLimit = Number.isFinite(maxPixelRatio) ? Math.min(2, Math.max(1, maxPixelRatio)) : 2;
+  const pixelLimit = pixelRatioLimit(maxPixelRatio);
   const program = prepared?.program ?? makeProgram(gl, fragmentShader(scrolling));
   const texture = gl.createTexture();
   if (!texture) {
@@ -304,6 +297,19 @@ export function renderGlass(
   if (layer) gl.uniform1i(uniform("uUnderlay"), 2);
   let child: WebGLTexture | null = null;
   let childInk: Area | undefined;
+  // The current native paint can still include CSS lenses outside the ink
+  // marker. Refresh the entire foreground after the handoff has painted.
+  let foregroundFrame = 0;
+  function refreshForeground() {
+    if (foregroundFrame || signal.aborted) return;
+    foregroundFrame = requestAnimationFrame(() => {
+      foregroundFrame = 0;
+      if (signal.aborted) return;
+      childInk = undefined;
+      sections[0].dirty = true;
+      repaint();
+    });
+  }
   const previousRects = target || retain ? new Float32Array(bounds.rects.length) : null;
   let previousCount = 0;
   let pendingRegion: Region | undefined;
@@ -448,6 +454,7 @@ export function renderGlass(
       setGlassOptics(shell, "lit");
     }
     lit = next.slice();
+    target?.refreshForeground();
   }
 
   function dispose(reason: StopReason = "teardown") {
@@ -455,6 +462,7 @@ export function renderGlass(
     // A shared underlay also receives this abort during a normal page unmount.
     events.abort(reason);
     cancelAnimationFrame(animationFrame);
+    cancelAnimationFrame(foregroundFrame);
     clearTimeout(firstPaintTimer);
     clearTimeout(warmTimer);
     changes.disconnect();
@@ -972,7 +980,7 @@ export function renderGlass(
     host.addEventListener("scroll", invalidate, { signal, capture: true, passive: true });
     const previousY = window.scrollY;
     if (scrolling) {
-      if (layer) underlays.set(layer, { gl, signal, repaint, publish });
+      if (layer) underlays.set(layer, { gl, signal, repaint, publish, refreshForeground });
       sizePage();
       window.addEventListener("scroll", scroll, { passive: true, signal });
       window.addEventListener("beforeprint", () => restoreCss("teardown"), { signal });

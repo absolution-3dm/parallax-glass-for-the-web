@@ -42,6 +42,42 @@ describe("portfolio glass surface", () => {
     expect(html).toContain("</div></div><button>Preview</button></div><button>Toolbar</button>");
   });
 
+  it("inherits stage optics per layer while preserving the original backdrop and local blur", () => {
+    const html = renderToStaticMarkup(h(LiquidGlassStage, {
+      renderer: "css",
+      maxPixelRatio: 1.5,
+      settings: { saturation: 120, blurRadius: 15 },
+      backdrop: h(LiquidGlass, { material: "navigation" }),
+      layers: [{ id: "rear", settings: { saturation: 70, blurRadius: 9 },
+        foreground: h(LiquidGlass, { material: "panel" }) }],
+      children: [
+        h(LiquidGlass, { key: "rear", layer: "rear" }),
+        h(LiquidGlass, { key: "front" }),
+        h(LiquidGlass, { key: "local", material: { blur: 0 } }),
+        h(LiquidGlass, { key: "chip", backdrop: false }),
+      ],
+    }));
+    expect(html).toContain("--glass-max-pixel-ratio:1.5");
+    expect(html.match(/data-glass-paint="shell"/g)).toHaveLength(4);
+    expect(html.match(/--glass-studio-saturation:0\.7;/g)).toHaveLength(2);
+    expect(html.match(/--glass-studio-saturation:1\.2;/g)).toHaveLength(2);
+    expect(html.match(/--glass-studio-blur:calc\(3px/g)).toHaveLength(2);
+    expect(html).toContain("--glass-studio-blur:calc(5px");
+    expect(html).toContain("--glass-studio-blur:0px");
+  });
+
+  it("resets the outer material when entering a nested stage", () => {
+    const html = renderToStaticMarkup(h(LiquidGlassStage, {
+      settings: { tintColor: "#aa1122" }, backdrop: null,
+      children: h(LiquidGlassStage, {
+        settings: { tintColor: "#bb3344" }, backdrop: null,
+        children: h(LiquidGlass, { material: "panel" }),
+      }),
+    }));
+    expect(html).toContain("--glass-studio-tint:#bb3344");
+    expect(html).not.toContain("#aa1122");
+  });
+
   it("leaves backdrop-free controls sharp with independent attraction and lighting", () => {
     const html = renderToStaticMarkup(h(LiquidGlass, { backdrop: false, pointerAttraction: false }));
     expect(html).toContain('data-glass-backdrop="false"');

@@ -11,6 +11,8 @@
 }
 
 .customizer-preview__scene {
+  /* Keep the shadow's color-burn backdrop opaque before image decode. */
+  background: var(--canvas);
   display: block;
   width: 100%;
   height: 100%;
@@ -19,7 +21,6 @@
 
 .customizer-preview__glass-wrap {
   position: absolute;
-  z-index: 1;
   top: 50%;
   left: 50%;
   width: min(340px, calc(100% - 32px));
@@ -50,73 +51,18 @@
   width: 100% !important;
 }
 
-/* Only the fallback preview lives beside the wallpaper. Keep its paint in
-   that stacking context so luminosity can blend with the filtered image. */
-.customizer-preview__scene + .customizer-preview__glass-wrap {
-  z-index: auto;
-}
-
-.customizer-preview__scene + .customizer-preview__glass-wrap .customizer-preview__glass {
-  transform: none;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  --glass-kit-saturation: 1.1;
-  --glass-kit-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.13),
-    0 3px 9px rgb(0 0 0 / 0.12), 0 8px 20px -6px rgb(0 0 0 / 0.1);
-  --glass-kit-shade: rgb(7 12 24 / 0.16);
-  --glass-kit-glow: rgb(235 244 255 / 0.18);
-  --glass-kit-glow-offset: 2px;
-  --glass-kit-glow-blur: 8px;
-  --glass-kit-glow-spread: -2px;
-  --glass-kit-glow-opposite-strength: 0.72;
-  --glass-kit-top-edge: rgb(255 255 255 / 0.7);
-  --glass-kit-bottom-edge: rgb(236 244 255 / 0.55);
-
-  & .glass-surface__lens::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-kit-saturation));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-kit-saturation));
-  }
-
-  &[data-glass-mode="light"] {
-    --glass-kit-shade: rgb(10 19 38 / 0.08);
-    --glass-kit-glow: rgb(255 255 255 / 0.32);
-    --glass-kit-top-edge: rgb(255 255 255 / 0.46);
-    --glass-kit-bottom-edge: rgb(255 255 255 / 0.36);
-  }
-
-  & .glass-kit-shade {
-    mix-blend-mode: multiply;
-  }
-
-  & .glass-kit-glow-top,
-  & .glass-kit-glow-bottom {
-    mix-blend-mode: screen;
-  }
-
-  /* A soft grazing reflection continues around the sides where the
-     narrow directional SVG highlights taper to zero. */
-  & .glass-kit-lighting::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24),
-      inset 0 0 6px rgb(255 255 255 / 0.14);
-    mix-blend-mode: soft-light;
-  }
-
-  & .glass-kit-edges {
-    mix-blend-mode: screen;
-    mix-blend-mode: plus-lighter;
-  }
+/* Both forced and automatic fallback need to blend with the wallpaper.
+   Only raise the hit target after WebGL has actually drawn the glass. */
+.customizer-preview__glass-wrap:has(> [data-glass-optics="lit"]) {
+  z-index: 1;
 }
 
 /* Keep Dial Kit's own floating panel sizing, scrolling and drag handle. */
 .customize-page-active .dialkit-root[data-mode="popover"] {
+  --dial-radius: 14px;
+  --dial-row-height: 38px;
+  --dial-row-gap: 7px;
+  --panel-gutter: 14px;
   --dial-glass-bg: rgb(24 24 28 / 0.6);
   --dial-surface: rgb(255 255 255 / 0.07);
   --dial-surface-hover: rgb(255 255 255 / 0.12);
@@ -137,6 +83,41 @@
 .customize-page-active .dialkit-panel[data-mode="popover"] .dialkit-panel-inner {
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - var(--banner-height) - 32px);
+  /* Dial Kit sets its animated radius inline. Keep the glass and clip in sync. */
+  border-radius: calc(var(--dial-radius) + var(--panel-gutter)) !important;
+  padding-inline: var(--panel-gutter);
+  padding-bottom: 4px;
+}
+
+.customize-page-active .dialkit-panel-inner:not([data-collapsed="true"]) > .dialkit-folder-root > .dialkit-panel-header {
+  padding-top: var(--panel-gutter);
+}
+
+.customize-page-active .dialkit-folder:not(.dialkit-folder-root) > .dialkit-folder-content > .dialkit-folder-inner {
+  padding-bottom: 12px;
+}
+
+.customize-page-active .dialkit-panel-inner .dialkit-segmented-pill {
+  border-radius: calc(var(--dial-radius) - 3px);
+}
+
+.customize-page-active .dialkit-panel-toolbar {
+  gap: var(--dial-row-gap);
+}
+
+.customize-page-active .dialkit-slider-label {
+  left: 12px;
+}
+
+.customize-page-active .dialkit-panel-inner :is(.dialkit-image-thumbnail, .dialkit-color-swatch) {
+  border-radius: 8px;
+}
+
+@supports (corner-shape: superellipse(1.5849625)) {
+  .customize-page-active .dialkit-panel-inner :is(.dialkit-preset-trigger, .dialkit-toolbar-add,
+    .dialkit-labeled-control, .dialkit-segmented-pill, .dialkit-color-control) {
+    corner-shape: var(--continuous-corner);
+  }
 }
 
 .customize-page-active .dialkit-panel[data-mode="popover"] .dialkit-panel-wrapper {
@@ -146,6 +127,7 @@
 /* The glass tracks the same box that Dial Kit sizes and scrolls. */
 .customize-page-active .dialkit-panel-inner.glass-shell {
   position: relative;
+  z-index: 0;
   border-color: transparent;
   box-shadow: var(--glass-kit-shadow) !important;
 }
@@ -168,8 +150,18 @@
   background: transparent;
 }
 
-.customize-page-active .dialkit-panel-inner[data-scrolled] > .dialkit-folder-root > .dialkit-folder-content {
+.customize-page-active .dialkit-panel-inner[data-scrolled][data-glass-optics="lit"] > .dialkit-folder-root > .dialkit-folder-content {
   filter: url("#customizer-header-blur");
+}
+
+.customize-page-active .dialkit-panel-inner[data-scrolled]:not([data-glass-optics]) .dialkit-panel-header::before {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* Keep labels legible when a browser skips nested backdrop filtering. */
+.customize-page-active .dialkit-panel-inner[data-scrolled]:not([data-glass-optics]) > .dialkit-folder-root > .dialkit-folder-content {
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / .08) var(--header-edge), black calc(var(--header-edge) + 8px));
 }
 
 .customize-page-active .dialkit-panel-inner.glass-shell > [aria-hidden="true"] {
@@ -188,7 +180,7 @@
   --dial-surface-active: rgb(255 255 255 / 0.14);
   padding: 6px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #171717cc;
   backdrop-filter: blur(8px);
   overflow-y: auto;
@@ -242,12 +234,12 @@
 }
 
 .customize-page-active :is(.dialkit-select-option, .dialkit-preset-item) {
-  border-radius: 8px;
+  border-radius: 10px;
   padding-inline: 10px;
 }
 
 .customize-page-active .dialkit-preset-create {
-  border-radius: 8px;
+  border-radius: 10px;
   padding-inline: 10px;
   white-space: nowrap;
 }
@@ -392,6 +384,16 @@
   color: #07543b;
 }
 
+.customizer-code__download {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 12px;
+  font-size: 13px;
+  background: rgb(255 255 255 / 0.12);
+  color: white;
+}
+
 .customizer-code__close {
   display: grid;
   place-items: center;
@@ -405,7 +407,7 @@
     background: white;
   }
 
-  .customizer-code__close:hover {
+  .customizer-code__download:hover, .customizer-code__close:hover {
     background: rgb(255 255 255 / 0.2);
   }
 }
@@ -435,8 +437,17 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 600px) {
+  .customizer-code__download {
+    padding-inline: 8px;
+  }
+
+  .customizer-code .code-block__meta span {
+    display: none;
+  }
+
   .customizer-code .code-block__header {
+    gap: 4px;
     padding-left: 12px;
     font-size: 0.875rem;
   }
@@ -563,4 +574,92 @@
   .pexels-picker form a {
     flex-basis: 100%;
   }
+}
+
+.customizer-info {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 100%;
+  color: #c4d2ebaa;
+  cursor: help;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.dialkit-folder-header:has(> .customizer-info) {
+  position: relative;
+}
+
+.dialkit-folder-header > .customizer-info,
+.dialkit-slider-wrapper > .customizer-info {
+  position: absolute;
+  top: 0;
+  left: var(--label-end);
+}
+
+.dialkit-labeled-control > .customizer-info {
+  margin-left: -12px;
+}
+
+.dialkit-labeled-control:has(> .customizer-info) > .dialkit-segmented {
+  order: 1;
+  margin-left: auto;
+}
+
+.customizer-info:is(:hover, :focus-visible) {
+  color: white;
+  background: #ffffff14;
+}
+
+[data-glass-disabled] {
+  cursor: not-allowed;
+}
+
+[data-glass-disabled] > :not(.customizer-info) {
+  opacity: 0.45;
+}
+
+[data-auto-fallback] .dialkit-segmented {
+  display: none;
+}
+
+[data-auto-fallback]::after {
+  content: "CSS active";
+  font-size: 12px;
+  margin-left: auto;
+}
+
+.customizer-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(254px, 100vw - 16px);
+  padding: 13px 15px;
+  border: 0;
+  border-radius: 18px;
+  color: #ebedf3;
+  background: transparent;
+  font: 13px/1.45 system-ui, sans-serif;
+  pointer-events: auto;
+  z-index: 10003;
+}
+
+.customizer-tip > [aria-hidden] {
+  z-index: -1;
+}
+
+.customizer-tip strong, .customizer-tip small {
+  display: block;
+}
+
+.customizer-tip strong {
+  margin-bottom: 4px;
+  color: white;
+}
+
+.customizer-tip small {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #c4d9ff;
 }

@@ -5,7 +5,7 @@ import type { StudioSettings } from "../../registry/liquid-glass/studio/studio-s
 export const popupSurface = {
   borderRadius: 43,
   materialMode: "dark",
-  material: { preset: "navigation", fill: "#171717", tint: 0.8, blur: 8 },
+  material: { preset: "navigation", fill: "#171717", tint: 0.8 },
   pointerHighlight: true,
 } as const satisfies LiquidGlassProps;
 
@@ -48,3 +48,5 @@ export const popupSettings: StudioSettings = {
   saturation: 110,
   selectionStrength: 100,
 };
+
+export const panelSettings = { ...popupSettings, blurRadius: 20 };

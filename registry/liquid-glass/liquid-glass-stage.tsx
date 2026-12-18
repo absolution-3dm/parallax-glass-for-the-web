@@ -1,11 +1,12 @@
 "use client";
 
 import {
-  useLayoutEffect, useRef, type CSSProperties, type ReactNode,
+  useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode,
 } from "react";
 import { supportsGlassStage } from "./browser-support";
 import { isElementNearViewport, observeNearViewport } from "./viewport-visibility";
-import type { StudioSettings } from "./studio/studio-settings";
+import { GlassMaterialContext } from "./paint/glass-paint";
+import { pixelRatioLimit, type StudioSettings } from "./studio/studio-settings";
 import type { GlassLayer } from "./studio/glass-layers";
 import type { GlassRenderer } from "./studio/render-glass";
 
@@ -126,27 +127,29 @@ export function LiquidGlassStage({
     };
   }, [renderer, viewport, decorativeBackdrop, maxPixelRatio, wrapped, structure]);
 
+  const material = useMemo(() => ({ settings, layers }), [settings, layers]);
+  const controls = <GlassMaterialContext.Provider value={material}>{children}</GlassMaterialContext.Provider>;
   const layer = (
     <div style={viewport ? undefined : { position: "absolute", inset: 0, zIndex: -1, overflow: "hidden", borderRadius: "inherit" }}>
       <div ref={source} inert={decorativeBackdrop}
         style={{ position: "relative", width: "100%", height: viewport ? "auto" : "100%" }}>
-        {backdrop}
+        <GlassMaterialContext.Provider value={null}>{backdrop}</GlassMaterialContext.Provider>
       </div>
     </div>
   );
   return (
     <div ref={host} data-glass-renderer="css" data-glass-viewport={viewport ? "" : undefined} className={className}
-      style={{ position: "relative", isolation: "isolate", ...style }}>
+      style={{ position: "relative", isolation: "isolate", "--glass-max-pixel-ratio": pixelRatioLimit(maxPixelRatio), ...style } as CSSProperties}>
       {layers?.map(item => item.foreground == null ? null : (
         <div key={item.id} data-glass-slot="" style={{ display: "contents" }}>
           <div data-glass-layer={item.id} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
-            {item.foreground}
+            <GlassMaterialContext.Provider value={{ ...material, layer: item.id }}>{item.foreground}</GlassMaterialContext.Provider>
           </div>
         </div>
       ))}
-      {viewport && children}
+      {viewport && controls}
       {wrapped ? wrapBackdrop(layer) : layer}
-      {!viewport && children}
+      {!viewport && controls}
     </div>
   );
 }

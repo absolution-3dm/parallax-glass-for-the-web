@@ -50,6 +50,7 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
     if (!panel) return;
     const paint = renderer === "css" && panel.querySelector<HTMLElement>(':scope > div[aria-hidden="true"]');
     const header = panel.querySelector<HTMLElement>(".dialkit-panel-header");
+    const rows = panel.querySelector<HTMLElement>(".dialkit-folder-root > .dialkit-folder-content");
     const blur = panel.querySelector("#customizer-header-blur feGaussianBlur");
     const sharp = panel.querySelector("#customizer-header-blur feOffset");
     const pin = () => {
@@ -59,6 +60,10 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
       const edge = top - parseFloat(getComputedStyle(header).marginBottom);
       panel.toggleAttribute("data-scrolled", edge > 0);
       if (edge <= 0) return;
+      if (paint) {
+        rows?.style.setProperty("--header-edge", `${edge}px`);
+        return;
+      }
       const height = header.offsetHeight;
       blur.setAttribute("y", String(edge - height));
       blur.setAttribute("height", String(height));
@@ -69,6 +74,7 @@ export function useDialKitPopover(renderer: "webgl" | "css") {
     return () => {
       panel.removeEventListener("scroll", pin);
       panel.removeAttribute("data-scrolled");
+      rows?.style.removeProperty("--header-edge");
       if (paint) paint.style.removeProperty("translate");
     };
   }, [panel, renderer]);

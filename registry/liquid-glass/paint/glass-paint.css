@@ -58,6 +58,7 @@
   --glass-kit-shadow: none;
   box-shadow: none;
 }
+[data-glass-optics="lit"] > .glass-studio-shadow,
 [data-glass-optics="lit"] > .glass-kit-paint,
 [data-glass-optics="lit"] > * > .glass-pointer-highlight,
 [data-glass-optics="lit"] > * > .glass-surface__lens > .glass-kit-paint {
@@ -129,3 +130,115 @@
 .glass-kit-edge-light { display: block; overflow: hidden; }
 .glass-kit-edge-light--top { fill: var(--glass-kit-top-edge); }
 .glass-kit-edge-light--bottom { fill: var(--glass-kit-bottom-edge); }
+
+/* Keep the clipping boxes, pointer layer, backdrop and SVG masks on the
+   same contour. Browsers without corner-shape keep circular geometry. */
+@supports (corner-shape: superellipse(1.5849625)) {
+  .glass-surface[data-glass-studio="lens"] {
+    --glass-corner-power: 3;
+    corner-shape: superellipse(1.5849625);
+  }
+
+  .glass-shell > [aria-hidden="true"],
+  .glass-surface__material, .glass-surface__lens, .glass-pointer-highlight,
+  .glass-kit-paint, .glass-kit-paint > *, .glass-kit-lighting > *,
+  .glass-kit-lighting::before, .glass-kit-lighting::after, .glass-kit-paint::before {
+    corner-shape: inherit;
+  }
+}
+
+/* The first foreground upload still contains CSS paint. Its transparent
+   drawable has no wallpaper for color-burn, so the white backing stroke
+   would become an opaque halo. Keep the ordinary black shadow and its defs. */
+canvas > [data-glass-layer][drawable] .glass-studio-shadow-burn {
+  display: none;
+}
+
+/* Keep the backdrop and luminosity in the same stacking context. This
+   opt-in profile leaves standalone controls and preset blur values alone. */
+.glass-surface[data-glass-studio="lens"]:not([data-glass-optics]) {
+  transform: none;
+  box-shadow: none;
+  overflow: visible;
+
+  & > .glass-surface__content {
+    overflow: hidden;
+    corner-shape: inherit;
+  }
+
+  & > .glass-studio-shadow {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+}
+
+.glass-kit-paint[data-glass-paint] {
+  &[data-glass-paint="lens"]::before,
+  & .glass-kit-lighting::before,
+  & .glass-kit-lighting::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+
+  &[data-glass-paint="lens"]::before {
+    --glass-sample: blur(var(--glass-studio-blur)) saturate(var(--glass-studio-saturation))
+      blur(var(--glass-shell-softness));
+    -webkit-backdrop-filter: var(--glass-sample);
+    backdrop-filter: var(--glass-sample);
+  }
+
+  & .glass-kit-base,
+  & .glass-kit-luminosity {
+    opacity: var(--glass-theme-strength);
+  }
+
+  &[data-glass-paint="shell"] .glass-kit-luminosity {
+    opacity: var(--glass-shell-opacity, var(--glass-theme-strength));
+    fill: var(--glass-shell-fill, rgb(var(--glass-kit-luminosity-rgb) / var(--glass-kit-luminosity-alpha)));
+  }
+
+  & .glass-kit-lighting::before {
+    background: var(--glass-studio-tint);
+    opacity: var(--glass-studio-tint-opacity);
+  }
+
+  & .glass-kit-shade {
+    mix-blend-mode: multiply;
+  }
+
+  & .glass-kit-glow-top, & .glass-kit-glow-bottom {
+    mix-blend-mode: screen;
+  }
+
+  & .glass-kit-lighting::after {
+    box-shadow: inset 0 0 var(--glass-fresnel-width) white;
+    opacity: var(--glass-fresnel-strength);
+    mix-blend-mode: screen;
+  }
+
+  & .glass-kit-edges {
+    mix-blend-mode: screen;
+    mix-blend-mode: plus-lighter;
+  }
+}
+
+:is(.glass-surface[data-glass-studio] > .glass-surface__material, .glass-shell__paint[data-glass-studio]) {
+  /* Gaussian half-power radii from contactLight, sampled at 16px intervals. */
+  & > .glass-pointer-highlight {
+    background: radial-gradient(circle at var(--glass-pointer-x) var(--glass-pointer-y),
+      rgb(255 255 255 / .16), rgb(255 255 255 / .135) 16px, rgb(255 255 255 / .08) 32px,
+      rgb(255 255 255 / .034) 48px, rgb(255 255 255 / .01) 64px, transparent 96px);
+  }
+
+  [data-glass-pressed] > & > .glass-pointer-highlight {
+    opacity: 1;
+    background: radial-gradient(circle at var(--glass-pointer-x) var(--glass-pointer-y),
+      rgb(255 255 255 / .16), rgb(255 255 255 / .142) 16px, rgb(255 255 255 / .1) 32px,
+      rgb(255 255 255 / .058) 48px, rgb(255 255 255 / .028) 64px,
+      rgb(255 255 255 / .004) 96px, transparent 144px);
+  }
+}

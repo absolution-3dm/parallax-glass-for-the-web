@@ -113,6 +113,8 @@ function setup({
 }
 
 function setupUnderlay() {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (tick: FrameRequestCallback) => frames.push(tick));
   const page = setup({ scrolling: true, sectioned: true, underlay: true });
   const art = setup({ nested: true, decorative: true, maxPixelRatio: 1.5 }, page.sections[0]);
   window.devicePixelRatio = 2;
@@ -121,7 +123,7 @@ function setupUnderlay() {
   art.runtime.update({ blurRadius: 5 });
   art.paint([art.source]);
   page.paint([page.source]);
-  return { page, art, gl: page.gl };
+  return { page, art, gl: page.gl, frames };
 }
 
 describe("stage paint lifecycle", () => {
@@ -536,6 +538,25 @@ describe("stage paint lifecycle", () => {
     expect(gl.uniform4f).toHaveBeenCalledWith("uSource", -30, 720, 470, 720);
     expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
     runtime.dispose();
+  });
+
+  it("clears cached CSS panes outside the foreground ink once after the WebGL handoff", () => {
+    const { page, gl, frames } = setupUnderlay();
+    const hero = page.sections[0];
+    Object.assign(hero, {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 480 }),
+      querySelector: () => ({ dataset: { glassInk: "0" },
+        getBoundingClientRect: () => ({ left: 10, top: 20, right: 200, bottom: 90, width: 190, height: 70 }) }),
+    });
+    page.paint([hero]);
+    gl.texElementSubImage2D.mockClear();
+    frames.splice(0).forEach(tick => tick(16));
+    page.paint();
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.texElementSubImage2D.mock.calls[0][5].width).toBe(1800);
+    page.paint([hero]);
+    expect(gl.texElementSubImage2D.mock.calls[1][5].width).toBeLessThan(1800);
+    page.runtime.dispose();
   });
 
   it("draws moving underlay lenses in the viewport context without uploading either backdrop again", () => {

@@ -82,6 +82,18 @@ export const siteDefaults: StudioSettings = {
   selectionStrength: 100,
 };
 
+export function resolveSettings(overrides?: Partial<StudioSettings>) {
+  const settings = { ...siteDefaults, ...overrides };
+  // Bound the Gaussian grid even when settings come from a text input.
+  settings.blurRadius = Math.round(Math.min(200, Math.max(0, settings.blurRadius)));
+  settings.shellBlur = Math.max(0, settings.shellBlur);
+  return settings;
+}
+
+export function pixelRatioLimit(max = 2) {
+  return Number.isFinite(max) ? Math.min(2, Math.max(1, max)) : 2;
+}
+
 /** The GLSL uses fractions and radians. Range, radius and distance keep
  * their Studio units. In particular, zero extra brightness is neutral. */
 export function studioFloats(s: StudioSettings) {

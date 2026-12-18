@@ -197,7 +197,7 @@ a {
   white-space: nowrap;
 }
 
-.refraction-banner button {
+.refraction-banner :is(button, a) {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -208,13 +208,31 @@ a {
 }
 
 .refraction-banner__copy {
-  flex: 0 0 104px;
+  background: transparent;
+}
+
+.refraction-banner__copy,
+.refraction-banner__download {
+  flex: none;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.refraction-banner__copy:hover,
+.refraction-banner__download:hover {
+  color: white;
+}
+
+.refraction-banner__open {
+  flex: none;
+  padding-inline: 14px;
   background: #e3e6ff;
   color: #191b2b;
   font-weight: 550;
 }
 
-.refraction-banner__copy:hover {
+.refraction-banner__open:hover {
   background: white;
 }
 
@@ -229,14 +247,21 @@ a {
   background: var(--line-strong);
 }
 
-@media (max-width: 620px) {
+@media (max-width: 800px) {
   .refraction-banner {
+    flex-wrap: wrap;
     gap: 8px;
     padding-inline: 14px 44px;
     font-size: 0.75rem;
   }
 
+  .refraction-banner p {
+    flex-basis: 100%;
+    text-align: center;
+  }
+
   .refraction-banner__dismiss {
+    top: max(8px, env(safe-area-inset-top));
     right: 5px;
   }
 }
@@ -552,11 +577,6 @@ main[data-glass-regions] {
   will-change: transform, translate;
 }
 
-/* Keep saturation from compounding across the stacked CSS backdrops. */
-.hero-orbit__capsule-glass {
-  --glass-kit-source-saturation: 1.08;
-}
-
 h1,
 h2,
 h3,
@@ -618,22 +638,13 @@ h1 {
 }
 
 .hero-cta__glass {
-  --glass-kit-glow-strength: 0.32;
   min-width: 0;
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.05) inset,
-    0 10px 24px rgb(0 0 0 / 0.22),
-    0 28px 48px rgb(0 0 0 / 0.28);
 }
 
 /* Tint the base before the glass rim, reflections and pointer light. */
 .hero-cta__glass--blue {
   --glass-kit-base-rgb: var(--glass-kit-luminosity-rgb);
   --glass-kit-base-alpha: 0.82;
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.05) inset,
-    0 10px 24px rgb(11 47 107 / 0.42),
-    0 28px 48px rgb(6 22 52 / 0.34);
 }
 
 .hero-cta__glass .glass-surface__content {
@@ -2162,15 +2173,13 @@ main.content-page {
     corner-shape: var(--continuous-corner);
   }
 
-  /* The renderer reads the power before activation. Retain the original
-     circular masks while the CSS fallback paints its SVG edges. */
-  :is(.hero-orbit__capsule-glass, .customizer-preview__glass,
-    .dialkit-panel-inner, .dialkit-root [popover], .customizer-code > .glass-surface,
+  /* The shader and the CSS edge paths read the same corner profile. */
+  :is(.hero-orbit__capsule-glass,
+    .dialkit-panel-inner, .dialkit-root [popover], .dialkit-root[popover], .customizer-tip,
+    .customizer-code > .glass-surface,
     .pexels-picker > .glass-surface) {
     --glass-corner-power: 3;
 
-    &[data-glass-optics="lit"] {
-      corner-shape: var(--continuous-corner);
-    }
+    corner-shape: var(--continuous-corner);
   }
 }
