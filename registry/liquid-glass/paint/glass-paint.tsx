@@ -11,7 +11,9 @@ import { edgeBandOpacities } from "./edge-highlight";
 import { GlassLightingPaint } from "./edge-highlight-paint";
 import "./glass-paint.css";
 
-type StageMaterial = { layer?: string; settings?: Partial<StudioSettings>; layers?: readonly GlassLayer[] };
+type StageMaterial = {
+  register?: (surface: HTMLElement) => () => void;
+  layer?: string; settings?: Partial<StudioSettings>; layers?: readonly GlassLayer[] };
 export const GlassMaterialContext = createContext<StageMaterial | null>(null);
 
 // Match partitionLayers: an explicit layer replaces the stage overrides,
@@ -20,6 +22,13 @@ export function useGlassSettings(ref: RefObject<HTMLElement | null>, layer?: str
   const stage = useContext(GlassMaterialContext);
   const [ancestor, setAncestor] = useState<string>();
   const layers = stage?.layers;
+  // Context follows React portals. Only mounted controls from this tree
+  // can register, even when their DOM is attached directly to the body.
+  const register = stage?.register;
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (node && register) return register(node.closest<HTMLElement>(".glass-shell") ?? node);
+  }, [ref, register]);
   useLayoutEffect(() => {
     if (layers?.length && !layer) {
       setAncestor(ref.current?.closest<HTMLElement>("[data-glass-layer]")?.dataset.glassLayer);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GlassSegmentedControl } from "../../registry/liquid-glass/compositions/glass-segmented-control";
 import { topNavigationItems } from "./data";
 import { Appear, AppearItem } from "./page-motion";
@@ -17,25 +17,6 @@ function visibleSection() {
     if (section && section.getBoundingClientRect().top <= line) value = item.value;
   }
   return value;
-}
-
-function handleNavigationKeys(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
-  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>('[role="tab"]'));
-  const index = tabs.findIndex(tab => tab === event.target);
-  if (index === -1) return;
-  let next = index;
-  switch (event.key) {
-    case "ArrowLeft": next = (index - 1 + tabs.length) % tabs.length; break;
-    case "ArrowRight": next = (index + 1) % tabs.length; break;
-    case "Home": next = 0; break;
-    case "End": next = tabs.length - 1; break;
-    case " ": break;
-    default: return;
-  }
-  event.preventDefault();
-  tabs[next].focus({ preventScroll: true });
-  tabs[next].click();
 }
 
 export function SiteNavigation({ menuOpen, onMenuOpenChange }: {
@@ -102,15 +83,14 @@ export function SiteNavigation({ menuOpen, onMenuOpenChange }: {
           className="site-nav-links"
           role="navigation"
           aria-label="Primary"
-          onKeyDown={handleNavigationKeys}
         >
           <GlassSegmentedControl
+            aria-label="Primary"
             items={topNavigationItems.map(item => ({
               ...item,
               itemProps: {
                 "aria-controls": item.value,
                 "aria-current": item.value === activeValue ? "location" : undefined,
-                tabIndex: item.value === activeValue ? 0 : -1,
               },
             }))}
             value={activeValue}

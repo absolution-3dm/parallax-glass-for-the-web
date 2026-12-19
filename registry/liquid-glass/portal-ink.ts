@@ -1,0 +1,114 @@
+type DrawableCanvas = HTMLCanvasElement & {
+  requestPaint(): void;
+  updateElementGeometry(element: Element, options: { canvasTransform: DOMMatrix }): void;
+};
+type DrawableContext = CanvasRenderingContext2D & {
+  drawElementImage(element: HTMLElement, x: number, y: number, width: number, height: number): void;
+};
+
+const owned = new WeakMap<ShadowRoot, HTMLSlotElement>();
+
+// Native uploads are scoped to the nearest canvas. A lower portal needs
+// its own small 2D source for the sharp content sampled by higher glass.
+// Keep the original content in the portal so focus and React events survive.
+export function createPortalInk(shell: HTMLElement, invalidate: () => void, failure: (error: unknown) => void) {
+  const label = shell.querySelector<HTMLElement>(":scope > .glass-surface__content");
+  if (!label || shell.querySelector(":scope > [slot]") || label.querySelector("canvas, [drawable]")) {
+    throw new Error("Unsupported portal content");
+  }
+  const canvas = document.createElement("canvas") as DrawableCanvas;
+  canvas.setAttribute("content", "drawable");
+  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;z-index:2";
+  const context = canvas.getContext("2d") as DrawableContext | null;
+  if (!context?.drawElementImage) throw new Error("Portal drawing unavailable");
+  const wrapper = document.createElement("div");
+  wrapper.setAttribute("drawable", "");
+  wrapper.style.cssText = "position:relative;width:100%;height:100%;border-radius:inherit;overflow:hidden";
+  const slot = document.createElement("slot");
+  slot.name = "pg-portal-content";
+  wrapper.append(slot);
+  canvas.append(wrapper);
+
+  const existing = shell.shadowRoot;
+  const shadow = existing ?? shell.attachShadow({ mode: "open" });
+  if (existing) {
+    if (shadow.childNodes.length !== 1 || shadow.firstChild !== owned.get(shadow)) {
+      throw new Error("Existing shadow tree");
+    }
+  } else {
+    const pass = document.createElement("slot");
+    shadow.append(pass);
+    owned.set(shadow, pass);
+  }
+
+  let ready = false, disposed = false, ratio = 1, timer = 0;
+  const resize = new ResizeObserver(request);
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    ready = false;
+    clearTimeout(timer);
+    resize.disconnect();
+    canvas.removeEventListener("paint", paint);
+    canvas.removeEventListener("contextlost", fail);
+    if (label!.slot === slot.name) label!.removeAttribute("slot");
+    canvas.remove();
+  }
+  function fail(error: unknown) {
+    if (disposed) return;
+    dispose();
+    failure(error);
+  }
+  function request() {
+    if (disposed) return;
+    try { canvas.requestPaint(); } catch (error) { fail(error); }
+  }
+  function paint(event: Event) {
+    if (disposed || !canvas.clientWidth || !canvas.clientHeight) return;
+    try {
+      const w = Math.max(1, Math.round(canvas.clientWidth * ratio));
+      const h = Math.max(1, Math.round(canvas.clientHeight * ratio));
+      const resized = w !== canvas.width || h !== canvas.height;
+      const changed = (event as Event & { changedElements?: Element[] }).changedElements;
+      if (ready && !resized && changed?.length === 0) return;
+      if (resized) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      context!.clearRect(0, 0, w, h);
+      context!.drawElementImage(wrapper, 0, 0, w, h);
+      if (!ready || resized) canvas.updateElementGeometry(wrapper, { canvasTransform: new DOMMatrix() });
+      clearTimeout(timer);
+      ready = true;
+      invalidate();
+    } catch (error) { fail(error); }
+  }
+
+  try {
+    shadow.append(canvas);
+    label.slot = slot.name;
+    canvas.addEventListener("paint", paint);
+    canvas.addEventListener("contextlost", fail);
+    resize.observe(canvas);
+    timer = window.setTimeout(() => fail(new Error("No portal paint")), 2000);
+    canvas.requestPaint();
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return {
+    canvas,
+    get ready() { return ready; },
+    setRatio(value: number) {
+      if (ratio === value) return;
+      ratio = value;
+      request();
+    },
+    // An opacity-zero drawable still routes hit tests to its live controls.
+    present(visibleInWebGL: boolean) {
+      const opacity = visibleInWebGL && ready ? "0" : "1";
+      if (canvas.style.opacity !== opacity) canvas.style.opacity = opacity;
+    },
+    dispose,
+  };
+}

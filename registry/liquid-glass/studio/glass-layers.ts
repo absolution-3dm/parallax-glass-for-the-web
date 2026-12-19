@@ -77,15 +77,17 @@ export function layerDamage(lower: Area | undefined, group: Bounds, slots: numbe
 
 // Partition the measured arrays rather than measuring a moving surface once
 // per pass. Selection, pointer bits and the pressed chip use stage-local slots.
-export function partitionLayers(bounds: Bounds, layers: readonly GlassLayer[], popover?: HTMLElement | null) {
+export function partitionLayers(bounds: Bounds, layers: readonly GlassLayer[], popover?: HTMLElement | null,
+  plane?: (node: HTMLElement) => number) {
   const passes = Array.from({ length: layers.length + 1 }, () => ({
     bounds: createGlassBounds(), slots: [] as number[],
   }));
   for (let i = 0; i < bounds.count; i++) {
     const node = bounds.active[i];
-    const name = node === popover ? undefined : node.closest<HTMLElement>("[data-glass-layer]")?.dataset?.glassLayer;
-    const index = layers.findIndex(layer => layer.id === name);
+    const name = plane || node === popover ? undefined : node.closest<HTMLElement>("[data-glass-layer]")?.dataset?.glassLayer;
+    const index = plane ? plane(node) : layers.findIndex(layer => layer.id === name);
     const { bounds: group, slots } = passes[index < 0 ? layers.length : index];
+    if (group.count >= group.radii.length) throw new Error("Glass pass exceeds the shader capacity");
     const j = group.count++;
     slots.push(i);
     group.active.push(node);
@@ -163,7 +165,7 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
   let overlay: WebGLProgram | undefined;
   // Keep unchanged live controls on the GPU. Above the page texture
   // budget share slots and upload the current drawable on demand.
-  const ink: { texture: WebGLTexture; node: HTMLElement }[] = [];
+  const ink: { texture: WebGLTexture; node: HTMLElement; w: number; h: number }[] = [];
   let width = 0, height = 0;
 
   function release() {
@@ -179,20 +181,23 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     cached.clear();
   }
 
-  function allocate() {
+  function allocate(w = width, h = height) {
     const texture = gl.createTexture();
     if (!texture) throw new Error("Layer texture unavailable");
     configureTexture(gl, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     return texture;
   }
 
-  function target(index: number, w: number, h: number) {
+  function resize(w: number, h: number) {
     if (width !== w || height !== h) {
       release();
       width = w;
       height = h;
     }
+  }
+
+  function target(index: number) {
     const slot = index % 2;
     if (!targets[slot]) {
       const texture = allocate();
@@ -209,20 +214,25 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     return targets[slot];
   }
 
-  function composite(index: number, node: HTMLElement, dirty: boolean, upload: (reuse: boolean) => void) {
+  function composite(index: number, node: HTMLElement, dirty: boolean, upload: (reuse: boolean) => void,
+    w = width, h = height) {
     if (!overlay) {
       overlay = compileForeground();
       gl.useProgram(overlay);
       gl.uniform2f(gl.getUniformLocation(overlay, "uViewport"), 1, 1);
     }
     const slots = Math.max(1, Math.floor(20 * 1024 * 1024 / (width * height)));
-    const slot = index % slots;
+    // A small nested label must not evict the full-viewport foreground
+    // and force both textures to be reallocated on every pointer move.
+    const slot = w === width && h === height ? index % slots : slots + index;
     const image = ink[slot];
-    const texture = image?.texture ?? allocate();
+    const fits = image?.w === w && image.h === h;
+    if (image && !fits) gl.deleteTexture(image.texture);
+    const texture = fits ? image.texture : allocate(w, h);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    if (dirty || image?.node !== node) {
-      ink[slot] = { texture, node };
-      upload(image?.node === node);
+    if (dirty || !fits || image.node !== node) {
+      ink[slot] = { texture, node, w, h };
+      upload(fits && image.node === node);
     }
     gl.useProgram(overlay);
     gl.enable(gl.BLEND);
@@ -231,9 +241,18 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     gl.disable(gl.BLEND);
   }
 
+  function prune(nodes: Set<HTMLElement>) {
+    for (const [slot, image] of ink.entries()) {
+      if (image && !nodes.has(image.node)) {
+        gl.deleteTexture(image.texture);
+        delete ink[slot];
+      }
+    }
+  }
+
   function dispose() {
     release();
     if (overlay) gl.deleteProgram(overlay);
   }
-  return { target, composite, filter, dispose };
+  return { resize, target, composite, filter, prune, dispose };
 }

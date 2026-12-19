@@ -34,6 +34,7 @@ type MotionCssVars<T extends Record<`--${string}`, MotionValue<number> | number 
 export type GlassSegmentedItem = {
   value: string;
   label: ReactNode;
+  disabled?: boolean;
   /** Renders the item as an anchor. Plain click still resolves through `onValueChange`; modifier-clicks (cmd/ctrl/shift/alt) fall through to native link behavior. */
   href?: string;
   /** Extra DOM attributes spread onto the rendered item (e.g. data-* hooks for unrelated systems like a magnetic-hover cursor). */
@@ -42,9 +43,12 @@ export type GlassSegmentedItem = {
 
 export type GlassSegmentedControlProps = {
   items: GlassSegmentedItem[];
-  /** Selected item's `value`. Controlled — the consumer owns selection state. */
-  value: string;
-  onValueChange: (value: string) => void;
+  value?: string;
+  defaultValue?: string;
+  disabled?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  onValueChange?: (value: string) => void;
   /** Resting width of one item, px. */
   itemWidth?: number;
   /** Resting height of one item, px. */
@@ -96,7 +100,7 @@ const CHIP_BODY_SPRING = { stiffness: 320, damping: 28, mass: 0.8 } as const;
  * releasing snaps to the nearest one. While held, the glass grows from its
  * resting footprint and stretches horizontally with drag speed.
  *
- * Controlled only: pass `value`/`onValueChange`, same shape as Radix `Tabs`.
+ * Pass `defaultValue` or control selection with `value` and `onValueChange`.
  * This component owns geometry, drag physics, and glass material only — it
  * has no opinion on what selecting an item *does* (scroll, route, filter…),
  * that lives entirely in `onValueChange`.
@@ -104,7 +108,11 @@ const CHIP_BODY_SPRING = { stiffness: 320, damping: 28, mass: 0.8 } as const;
 export function GlassSegmentedControl({
   items,
   value,
-  onValueChange,
+  defaultValue,
+  disabled = false,
+  "aria-label": label,
+  "aria-labelledby": labelledBy,
+  onValueChange: onChange,
   itemWidth = 76,
   itemHeight = 40,
   padding = 4,
@@ -124,14 +132,23 @@ export function GlassSegmentedControl({
   const chipFinalHeight = itemHeight + radialExpansion * 2;
   const chipFinalRadius = chipFinalHeight / 2;
 
-  const activeIndex = Math.max(0, items.findIndex((item) => item.value === value));
+  const [selected, setSelected] = useState(defaultValue);
+  const index = items.findIndex(item => item.value === (value ?? selected));
+  const activeIndex = index >= 0 ? index : Math.max(0, items.findIndex(item => !item.disabled));
+  const onValueChange = useCallback((next: string) => {
+    if (disabled) return;
+    if (value === undefined) setSelected(next);
+    onChange?.(next);
+  }, [disabled, value, onChange]);
+  const initialX = padding + activeIndex * itemWidth;
+  const focusIndex = items[activeIndex]?.disabled ? items.findIndex(item => !item.disabled) : activeIndex;
 
   // The resting fill tracks its snap position. The pressed layer animates independently.
-  const [pillX, setPillX] = useState(padding);
+  const [pillX, setPillX] = useState(initialX);
   const navRef = useRef<HTMLElement>(null);
   const itemRefs = useRef<Array<HTMLElement | null>>([]);
 
-  const chipX = useMotionValue<number>(padding);
+  const chipX = useMotionValue<number>(initialX);
   const chipPress = useMotionValue(0); // eased 0→1 press amount (pop while held)
   const chipBodyX = useSpring(chipX, CHIP_BODY_SPRING);
   const chipDrag = useMotionValue(0);
@@ -209,6 +226,7 @@ export function GlassSegmentedControl({
     let best = 0;
     let bestDist = Infinity;
     snaps.forEach((snap, index) => {
+      if (items[index]?.disabled) return;
       const dist = Math.abs(snap - x);
       if (dist < bestDist) {
         bestDist = dist;
@@ -216,7 +234,7 @@ export function GlassSegmentedControl({
       }
     });
     return best;
-  }, []);
+  }, [items]);
 
   // Single measurement pass: refreshes both the drag-snap positions and the
   // resting pill's target (one DOM read instead of two separate ones).
@@ -234,7 +252,7 @@ export function GlassSegmentedControl({
     snapsRef.current = lefts;
     const activeLeft = lefts[activeIndex];
     if (activeLeft !== undefined) setPillX(activeLeft);
-  }, [items.length, activeIndex]);
+  }, [items.length, activeIndex, itemWidth, padding]);
 
   // Press-drag of the active chip. Handlers are stable and read the latest
   // active index / snaps via refs so add/removeEventListener pair up cleanly.
@@ -298,7 +316,7 @@ export function GlassSegmentedControl({
       suppressClickRef.current = event.type === "pointerup" && drag.moved > CHIP_DRAG_CLICK_CANCEL_PX;
 
       const targetIndex = nearestSnapIndex(chipX.get());
-      if (targetIndex !== activeIndexRef.current) {
+      if (event.type === "pointerup" && targetIndex !== activeIndexRef.current) {
         onValueChange(items[targetIndex].value);
       } else {
         animate(chipX, snapsRef.current[activeIndexRef.current], CHIP_SNAP_SPRING);
@@ -487,6 +505,10 @@ export function GlassSegmentedControl({
       <nav
         ref={navRef}
         role="tablist"
+        data-slot="segmented-control"
+        aria-label={label}
+        aria-labelledby={labelledBy}
+        aria-disabled={disabled || undefined}
         className="relative flex h-full w-full items-center rounded-full"
         // Matches each item's own `touch-action: none` (see below) across the
         // whole pill, not just the pressed item's small hit box: dragging the
@@ -506,11 +528,39 @@ export function GlassSegmentedControl({
       >
         {items.map((item, index) => {
           const isActive = index === activeIndex;
+          const unavailable = disabled || item.disabled;
           const commonProps = {
+            "data-slot": "segmented-control-item",
+            "data-state": isActive ? "active" : "inactive",
+            "aria-disabled": unavailable || undefined,
+            tabIndex: !unavailable && focusIndex === index ? 0 : -1,
+            onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+              if (unavailable || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              if (event.key === " " && item.href) {
+                event.preventDefault();
+                event.currentTarget.click();
+                return;
+              }
+              const enabled = items.map((_, i) => i).filter(i => !items[i].disabled);
+              const current = enabled.indexOf(index);
+              const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+              let next: number;
+              switch (event.key) {
+                case "Home": next = 0; break;
+                case "End": next = enabled.length - 1; break;
+                case "ArrowRight": next = current + (rtl ? -1 : 1); break;
+                case "ArrowLeft": next = current + (rtl ? 1 : -1); break;
+                default: return;
+              }
+              event.preventDefault();
+              const target = enabled[(next + enabled.length) % enabled.length];
+              itemRefs.current[target]?.focus({ preventScroll: true });
+              if (target !== activeIndex) void switchToIndex(target);
+            },
             ref: (node: HTMLElement | null) => {
               itemRefs.current[index] = node;
             },
-            onPointerDown: handleChipPointerDown(index),
+            onPointerDown: unavailable ? undefined : handleChipPointerDown(index),
             // A long-press-and-hold is exactly how a touch drag starts, which
             // is indistinguishable (to the browser) from a long-press asking
             // for the native link/selection context menu. Swallowing
@@ -546,7 +596,7 @@ export function GlassSegmentedControl({
           };
 
           const onSelect = (event: { preventDefault: () => void }) => {
-            if (suppressClickRef.current) {
+            if (unavailable || suppressClickRef.current) {
               suppressClickRef.current = false;
               event.preventDefault();
               return;
@@ -564,7 +614,7 @@ export function GlassSegmentedControl({
                 key={item.value}
                 {...item.itemProps}
                 {...commonProps}
-                href={item.href}
+                href={unavailable ? undefined : item.href}
                 // Suppress the browser's native HTML5 drag-and-drop of the
                 // link itself (its own separate mechanism from our pointer
                 // drag) so grabbing the chip never turns into dragging a URL.
@@ -588,6 +638,7 @@ export function GlassSegmentedControl({
               {...item.itemProps}
               {...commonProps}
               type="button"
+              disabled={unavailable}
               onClick={(event) => onSelect(event)}
             >
               {item.label}

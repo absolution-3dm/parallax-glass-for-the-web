@@ -1,0 +1,103 @@
+.av-document, .av-portal {
+  font: 500 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -.02em;
+  color: white;
+  color-scheme: dark;
+}
+:is(.av-document, .av-portal) button, .av-portal select { cursor: pointer; }
+:is(.av-document, .av-portal) :focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.av-header, .av-footer {
+  position: fixed;
+  z-index: 10;
+  inset-inline: 0;
+  margin: auto;
+  text-shadow: 0 1px 5px #090d2860;
+}
+.av-header { top: max(22px, env(safe-area-inset-top)); width: min(880px, 92vw); height: 68px; }
+.av-footer { padding: 0; color: white; bottom: max(25px, env(safe-area-inset-bottom)); width: min(365px, 96vw); }
+.av-bar > .glass-surface__content { padding: 10px 11px 10px 28px; justify-content: space-between; }
+.av-bar .ag-brand { font-size: 17px; gap: 10px; }
+.av-bar nav { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; }
+.av-bar nav a { padding: 10px 20px; border-radius: 22px; }
+.av-bar nav a[aria-current], .av-bar nav a:hover { background: #ffffff30; }
+.av-track { position: relative; width: 114px; height: 100%; }
+.av-track::before {
+  content: "";
+  position: absolute;
+  inset: 5px 45% 5px -35px;
+  background: repeating-linear-gradient(90deg, #fff9 0 1px, transparent 1px 6px);
+  mask-image: linear-gradient(90deg, transparent, black 30%, transparent 80%);
+}
+.av-nested > .glass-surface__content { padding: 0; }
+.av-nested button, .av-dock button, .av-portal button, .av-options label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 24px;
+}
+.av-nested button { width: 100%; height: 100%; }
+.av-dock button:hover, .av-nested button:hover, .av-close:hover { background: #fff2; }
+.av-dock > .glass-surface__content { padding: 7px 10px; justify-content: space-between; }
+.av-dock button svg, .av-portal button svg, .av-options svg { width: 18px; height: 18px; }
+.av-count { font: 12px var(--font-mono); }
+.av-status { display: flex; align-items: center; gap: 8px; border-left: 1px solid #fff5; padding-left: 18px; font-size: 13px; }
+.av-status i { width: 6px; height: 6px; border-radius: 50%; background: #89ffc3; box-shadow: 0 0 7px #6fffab80; }
+.av-portal {
+  position: fixed;
+  z-index: 1000;
+  width: min(325px, 95vw);
+  height: 266px;
+  max-height: calc(100dvh - 16px);
+  border-radius: 30px;
+  outline: 0;
+  text-shadow: 0 1px 4px #100a2770;
+}
+.av-panel > .glass-surface__content {
+  padding: 18px 22px;
+  display: block;
+  overflow: auto;
+  background: #100c264a;
+}
+.av-handle { display: flex; align-items: center; gap: 10px; width: calc(100% - 38px); height: 34px; font-size: 19px; user-select: none; touch-action: none; cursor: grab; }
+.av-handle:active { cursor: grabbing; }
+.av-close { position: absolute; top: 15px; right: 15px; background: #ffffff20; }
+.av-panel p { margin: 12px 0 16px; line-height: 1.5; text-wrap: pretty; }
+.av-works, .av-options { display: flex; gap: 10px; }
+.av-works button { flex: 1; height: 54px; background-size: cover; background-position: center; border-radius: 12px; }
+.av-works button[aria-pressed="true"] { outline: 2px solid white; outline-offset: 2px; }
+.av-works [data-work="1"] { background-image: url("/images/macos-tahoe-dark.webp"); }
+.av-works [data-work="2"] { background-image: url("/images/hero-titanium.webp"); }
+.av-works [data-work="3"] { background-image: repeating-linear-gradient(45deg,#161120 0 9px,white 9px 18px); }
+.av-options { margin-top: 20px; }
+.av-options > * { flex: 1; background: #05051238; font-size: 14px; }
+.av-options select { background: transparent; }
+.av-options option { color: white; background: #21212a; }
+.av-document .glass-surface[data-glass-mode="light"], .av-panel[data-glass-mode="light"] {
+  color: #111427;
+  text-shadow: none;
+  color-scheme: light;
+}
+.av-bar[data-glass-mode="light"] .ag-brand i { border-color: currentColor; }
+.av-bar[data-glass-mode="light"] .ag-brand i::before,
+.av-bar[data-glass-mode="light"] .ag-brand i::after { border-color: currentColor; }
+.av-dock[data-glass-mode="light"] .av-status { border-color: #19183040; }
+.av-dock[data-glass-mode="light"] .av-status i { background: #047e51; }
+.av-panel[data-glass-mode="light"] > .glass-surface__content { background: #ffffff30; }
+.av-panel[data-glass-mode="light"] .av-options > * { background: #ffffff65; }
+.av-panel[data-glass-mode="light"] .av-works button[aria-pressed="true"] { outline-color: currentColor; }
+@media (max-width: 760px) {
+  .av-header { width: calc(100vw - 24px); top: 14px; height: 58px; }
+  .av-bar > .glass-surface__content { padding: 7px 7px 7px 18px; }
+  .av-bar .ag-brand span, .av-nested button span { display: none; }
+  .av-track { width: 44px; }
+  .av-bar nav a { padding: 9px min(1.95vw, 15px); font-size: 13px; }
+  .av-footer { bottom: max(14px, env(safe-area-inset-bottom)); }
+  .av-status { font-size: 12px; padding-left: 10px; }
+}
+
+@media (max-width: 380px) {
+  .av-bar nav a { padding-inline: 5px; font-size: 12px; }
+}

@@ -1,9 +1,11 @@
 // Use Studio's UI units here. Convert percentages, degrees and sRGB once
 // when uploading uniforms, never in the scroll loop or the slider widgets.
+export const defaultRefSplay = 36;
+
 export const studioDefaults = {
   refThickness: 20,
   refDistance: 0.05,
-  refSplay: 0,
+  refSplay: defaultRefSplay,
   refFactor: 1.4,
   refDispersion: 7,
   tintColor: "#ffffff",
@@ -50,7 +52,7 @@ export const siteDefaults: StudioSettings = {
   reflectionReach: 160,
   refThickness: 20.3,
   refDistance: 0.05,
-  refSplay: 0,
+  refSplay: defaultRefSplay,
   refFactor: 1.76,
   refDispersion: 7.92,
   tintColor: "#ffffff",
@@ -94,13 +96,23 @@ export function pixelRatioLimit(max = 2) {
   return Number.isFinite(max) ? Math.min(2, Math.max(1, max)) : 2;
 }
 
+/** Limit automatic supersampling to roughly two million backing pixels.
+ * Native CSS resolution is the floor, even on large desktop displays. */
+export function stackPixelRatio(width: number, height: number) {
+  return pixelRatioLimit(Math.sqrt(2_000_000 / (width * height)));
+}
+
+export function splayFraction(percent: number) {
+  return Math.min(100, Math.max(0, percent)) / 100;
+}
+
 /** The GLSL uses fractions and radians. Range, radius and distance keep
  * their Studio units. In particular, zero extra brightness is neutral. */
 export function studioFloats(s: StudioSettings) {
   return {
     refThickness: s.refThickness,
     refDistance: s.refDistance,
-    refSplay: Math.min(100, Math.max(0, s.refSplay)) / 100,
+    refSplay: splayFraction(s.refSplay),
     refFactor: s.refFactor,
     refDispersion: s.refDispersion,
     refFresnelRange: s.refFresnelRange,

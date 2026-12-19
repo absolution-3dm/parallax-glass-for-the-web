@@ -5,7 +5,6 @@ const heroSettings = {
   refThickness: 32,
   refDistance: 0.055,
   refFactor: 1.85,
-  refSplay: 36,
   refDispersion: 7,
   reflectionWidth: 4,
   refFresnelFactor: 14,

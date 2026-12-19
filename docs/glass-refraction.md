@@ -6,6 +6,124 @@ A standalone [`LiquidGlass`](../registry/liquid-glass/liquid-glass.tsx)
 uses the same CSS material that a stage shows before its first frame and
 when native drawing is unavailable.
 
+## Automatic DOM layers in the MVP
+
+The [root observer](../registry/liquid-glass/glass-root.tsx) discovers
+local scenes inside one application boundary. The [planner](../registry/liquid-glass/root-planes.ts)
+sorts positioned branches by numeric z-index and stable DOM order. It
+groups the ordinary siblings before any glass into a live source. Each
+glass-bearing branch opens a plane. Ordinary siblings after that branch
+composite with its sharp foreground before the next refraction draw.
+
+The root projects these branches through named slots in each scene's
+shadow tree. Only renderer-owned wrappers move into the drawable canvas.
+The renderer maps each measured shell to its assigned branch. In a bounded
+overlay scene, reordering a heading reassigns a slot and changing the
+number of planes recreates the drawable. A default slot restores unslotted
+children on teardown. Each scene draws only its own content. See the
+[MVP restrictions](../README.md#automatic-glass).
+
+### Normal flow and local scrolling
+
+Auto-height cards project all ordinary siblings through the same slot.
+A spacer follows the intrinsic block height via ResizeObserver. The
+absolute canvas stays aligned while the parent and following siblings
+continue to respond to text wrapping and expanding articles.
+
+A vertical scrollport keeps its original sticky header and footer outside
+the drawable. The wrapper reserves their measured heights with matching
+padding and negative margins. Its canvas is sticky and sized to the
+scrollport. Both bars share one pass. The same texture window used by
+the page viewport now also follows the local scroll event. Hit-test
+geometry updates in the capture phase. Removing the last bar tears the
+renderer down. The original scroll element and article nodes remain live.
+
+### Fixed navigation, nested glass and portals
+
+In `/auto#page` and `/auto#depth`, one sticky WebGL canvas follows the
+window. The page block supplies the scrolling content. Fixed bars share
+a viewport-sized foreground. The root can find the page inside ordinary
+wrappers when it has a direct fixed child. It also accepts a group of
+fixed bars inside `display: contents` directly beneath the page block.
+Keep each such group separate from the scrolling content.
+
+The [page planner](../registry/liquid-glass/page-order.ts) walks from
+each lens to the page block, collecting stacking contexts. These include
+positioned elements with a z-index, indexed flex and grid items, fixed
+and sticky elements, and isolated or transformed ancestors. At the first
+different context, the lower z-index paints first. DOM order breaks ties.
+A large child z-index stays inside its ancestor's context.
+
+A fixed `LiquidGlass` goes one pass above the highest earlier surface
+that contains it or overlaps its client rectangle. Disjoint siblings can
+share a pass. For example, the Depth demo's bar and dock can share the
+first pass, the panel selector reads the bar, and the reset button reads
+the selector. Each nested surface's own content becomes a native drawable
+and blends after its glass, keeping labels sharp and hit targets live.
+Composite controls with labels outside the material shell keep their
+base plane. This model approximates CSS painting with rectangular bounds.
+It does not reproduce arbitrary clipping, 3D transforms or native top layers.
+
+React context identifies portal surfaces belonging to the same root.
+The observer tracks attributes on registered mounts and checks direct
+body reorders for those mounts when multiple portals are registered. Each eligible fixed mount sits
+directly under `document.body` above the bars. Portals use the same
+stacking comparison and each selected portal gets a separate pass after
+the fixed surfaces. Changing the portal order or count keeps the viewport
+canvas mounted. Keep visible content inside a standard `LiquidGlass` div.
+Avoid custom slots, shadow trees, embedded canvases, iframes and videos
+in the panel.
+
+Native element uploads are scoped to the nearest canvas. For each lower
+portal, the [portal helper](../registry/liquid-glass/portal-ink.ts)
+projects the original content through a shadow slot into a panel-sized
+2D canvas. WebGL blends that canvas over the panel before the next lens
+samples it. Once presented, the transparent 2D canvas continues to route
+input to the same controls. The front portal keeps its foreground in
+ordinary DOM. The page uses one WebGL context across all of these passes.
+
+During a drag, a front portal can move in the DOM one frame before the
+native canvas paint becomes visible. The renderer coalesces style changes
+on the portal into one animation frame and draws the moving lens against
+the cached lower passes before composition. Native paint still handles
+changes to the backdrop, labels, viewport size and stacking order. Both
+callbacks share the same press highlight sample.
+
+### Viewport budget
+
+Automatic viewport rendering has three limits. The shader accepts eight
+lenses per pass. The planner allows up to eight stacked passes. A 32-bit
+change mask tracks up to 32 measured lenses across the viewport. The
+planner prioritizes interactive controls over decorations and preserves
+paint order among the selected surfaces. Excess lenses keep CSS paint.
+
+For example, on a wide screen in Depth, open **Details** and enable
+**Stress test**. The five sample lenses can share a pass with the bar
+and dock. Two nested surfaces and three portals each need their own
+pass. This layout fits twelve lenses into six refraction passes.
+Choose **Overlap** to reverse the local and ancestor z-indices and
+stack the five samples across five passes. The page then uses eight
+refraction passes. Filtering and foreground blending add separate draws.
+
+With `quality="auto"`, the [budget controller](../registry/liquid-glass/studio/viewport-budget.ts)
+sets a render scale from device pixel ratio, viewport area and planned
+passes. Deeper stacks have a smaller pixel allowance. During active
+painting the controller samples intervals between redraws, ignoring idle
+gaps and duplicate notifications. Slow intervals lower the scale. The
+controller waits for sustained smooth painting before raising it again.
+After a gesture settles, one redraw restores the normal scale if needed.
+The manual quality caps bypass this adjustment. The Depth dock reads
+`data-glass-planes`, `data-glass-active`, `data-glass-total` and
+`data-glass-ratio` on the page block. These describe the plan, measured
+active lenses, eligible candidates and current scale. Paint cadence is
+a scheduling signal and cannot establish GPU time or power consumption.
+
+The renderer alternates between two intermediate textures. If only the
+front panel changes, it can start from the most recent completed lower
+image. A change to the next panel down can reuse the other texture.
+Earlier changes require redrawing from the base, as do scrolling, changes
+in order and resizes. A scale change reallocates the affected textures.
+
 ## What the stage draws
 
 Pass the background scene to `backdrop` once. Its absolute layer fills the
@@ -25,9 +143,9 @@ the visible shells relative to the stage. It sends their positions, sizes,
 corner radii and theme colors to the shader. Measurements account for
 movement during a drag, a resize or a menu transition.
 
-- The scene shares a budget of eight visible rounded rectangles across its stages.
-  Place overlapping controls in DOM order from back to front. A pressed
-  navigation chip uses one slot.
+- An explicit `LiquidGlassStage` shares a budget of eight visible rounded
+  rectangles across its layers. Place overlapping controls in DOM order
+  from back to front. A pressed navigation chip uses one slot.
 - To tilt a surface, apply a centered transform such as
   `perspective(2200px) rotateX(-22deg) rotateY(-28deg)` to `LiquidGlass`
   itself. A wrapper may translate it. The renderer reads the surface's
@@ -123,9 +241,10 @@ refreshes only its cached rows. The renderer can cache up to 3.5 viewports,
 subject to an 80 MiB page texture budget and the device's texture size
 limit. Gaussian blur reads a smaller window of this cache. Its targets and
 pages without sections use the viewport plus at most 384 CSS pixels of
-vertical padding. When all viewport lenses are near the top and splay is
-zero, a scissor rectangle limits the blur passes to reachable rows. It
-includes the maximum dispersed ray, scroll slack and kernel support. The
+vertical padding. When all viewport lenses are near the top, a scissor
+rectangle limits the blur passes to reachable rows. The maximum dispersed
+ray includes the tangential spread factor `hypot(1, refSplay / 100)`.
+The window also accounts for scroll slack and kernel support. The
 full sharp texture stays available for reflections and page content.
 
 Inside this scrolling content, a stage with static artwork can opt into
@@ -263,7 +382,8 @@ limit through their inverse projection. This keeps refraction continuous
 at the centre and along diagonals, even at high distance, thickness and
 dispersion settings.
 
-The site adds `refSplay` to the Studio lens controls. It projects the local
+All presets default to 36% splay. Set `settings={{ refSplay: 0 }}` on
+`GlassRoot` or `LiquidGlassStage` to disable it. The shader projects the local
 point onto the edge tangent and divides by the longer half-size. This signed
 fraction scales the existing bend along the screen tangent. Increasing splay
 from 0% to 100% moves samples toward the midpoint, making the visible
@@ -397,16 +517,48 @@ playwright-cli -s=glass run-code --filename=scripts/check-fallback.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
 playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-root.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-flow.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-page.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-depth.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-drag.js
+playwright-cli -s=glass run-code --filename=scripts/measure-glass-depth.js
 playwright-cli -s=glass close
 ```
 
-The first checks that the panel stays open, verifies the sticky header's
-blur boundary and checks the dropdown and Wallpaper placement. The second compares all four edges of a live striped foreground
+The root probe compares pixel changes inside each lens as the title moves
+through both planes. It then exercises CSS, resize, drag, dynamic removal
+and forced context loss. The flow probe verifies viewport sizing, sticky
+positions, dynamic document height, clicks, focus, text selection,
+switching CSS and restoring content on context loss. The page probe
+compares a line behind the nested lens and text behind the portal.
+It checks the same canvas across popup changes, keyboard focus, scrolling,
+dragging after a resize and CSS recovery.
+
+Use `check-glass-depth.js` for the nested controls and overlapping portals
+on `/auto#depth`. In the demo, use **Stress test** to compare the dock's
+active and total counts with five additional lenses. Change portal order
+while watching a lower panel's text through the foreground glass.
+Check that each panel still takes clicks. In a separate tab,
+`check-glass-drag.js` compares a marker in the live panel with one drawn
+using its shader coordinates. It samples composited strips while dragging
+in both directions and checks alignment within one CSS pixel.
+
+`measure-glass-depth.js` compares Auto and High with three panels and
+the extra lenses at the same viewport size and device pixel ratio. It
+moves the front panel, scrolls the document and checks idle drawing.
+Compare the render scale range, upload count, draw calls and submitted
+pixel area per update. The p50 and p95 intervals describe animation frame
+callback cadence. They do not measure frames presented on screen.
+
+The Dial Kit probe checks that the panel stays open, verifies the sticky
+header's blur boundary and checks the dropdown and Wallpaper placement.
+The glass layers probe compares all four edges of a live striped foreground
 in both themes, checks the flat centre and forces context loss on that
-synthetic scene. The third checks hover and press brightness just inside
-and outside the glass, behind an overlapping lens and on a raised chip.
-The last probe measures idle, hover entry, stationary hover, pointer motion
-and press on Customize and the homepage. Compare runs at the same viewport
+synthetic scene. The pointer light probe checks hover and press brightness
+just inside and outside the glass, behind an overlapping lens and on a
+raised chip. `measure-pointer.js` measures idle, hover entry, stationary
+hover, pointer motion and press on Customize and the homepage. Compare runs at the same viewport
 and device pixel ratio. `drawMP` sums submitted draw rectangles in megapixels
 after scissoring, including intermediate passes. `uploadMP` counts native
 drawable uploads in megapixels. Neither metric measures power consumption.

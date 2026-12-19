@@ -1,5 +1,5 @@
 import type { LiquidGlassProps } from "../../registry/liquid-glass/liquid-glass";
-import type { StudioSettings } from "../../registry/liquid-glass/studio/studio-settings";
+import { defaultRefSplay, type StudioSettings } from "../../registry/liquid-glass/studio/studio-settings";
 
 // The surface fill (#171717cc) is independent of the transparent lens tint.
 export const popupSurface = {
@@ -9,12 +9,12 @@ export const popupSurface = {
   pointerHighlight: true,
 } as const satisfies LiquidGlassProps;
 
-// Keep the site's popups independent of both the live controls and registry defaults.
+// Popups share the preset splay but keep their own blur and lighting.
 export const popupSettings: StudioSettings = {
   refThickness: 36.78,
   refDistance: 0.074,
   refFactor: 1.77,
-  refSplay: 39,
+  refSplay: defaultRefSplay,
   refDispersion: 7.92,
   blurRadius: 38,
   shellBlur: 0,

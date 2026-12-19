@@ -24,8 +24,15 @@ export const seoRoutes = [
     path: "/liquid-glass-shadcn",
     title: "Install Liquid Glass with shadcn/ui | Parallax Glass",
     description:
-      "Add Liquid Glass to your React project with the shadcn CLI. Compare six registry items, copy install commands and see which components need Motion.",
+      "Add Liquid Glass to your React project with the shadcn CLI. Try the controls, copy install commands and see which components need Motion.",
     heading: "Liquid Glass for shadcn/ui",
+  },
+  {
+    path: "/auto",
+    title: "Automatic Liquid Glass Rendering for React | Parallax Glass",
+    description:
+      "Try a live React layout that groups glass controls automatically. See how they share a background for WebGL refraction and fall back to CSS glass.",
+    heading: "Automatic glass",
   },
   {
     path: "/customize",

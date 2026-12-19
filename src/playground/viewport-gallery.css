@@ -1,0 +1,122 @@
+main.av-gallery {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  display: flow-root;
+  background: #070811;
+  color: white;
+  font-family: "Helvetica Neue", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+}
+
+.av-gallery .av-chapter {
+  --shade: linear-gradient(90deg, #05061388, #05061325 56%, transparent 78%),
+    linear-gradient(0deg, #05051266, transparent 20%, transparent 80%, #05051233);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 100dvh;
+  padding: max(128px, 15vh) 7.6vw max(110px, 14vh);
+  margin: 0;
+  background-color: #070811;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+}
+
+.av-chapter[data-artwork="0"], .av-works [data-work="0"] {
+  background-image:
+    var(--shade, linear-gradient(transparent, transparent)),
+    linear-gradient(122deg, #613aea 8%, #4280ff 31%, #8ae9ff 45%, #f8d8ff 57%, #ff9955 67%, #fc415d 76%, #854fff 91%),
+    radial-gradient(ellipse at 70% 57%, #d4665538, transparent 46%),
+    radial-gradient(ellipse at 39% 37%, #4344ed66, transparent 58%),
+    url("/images/Carousel Background/04-refraction.png");
+  background-blend-mode: normal, normal, multiply, screen, screen, normal;
+}
+.av-chapter[data-artwork="1"] {
+  background-image: var(--shade), url("/images/macos-tahoe-dark.webp");
+}
+.av-chapter[data-artwork="2"] {
+  background-image: var(--shade), url("/images/hero-titanium.webp");
+}
+.av-chapter[data-artwork="3"] {
+  background-image: linear-gradient(90deg, #070815ed, #08081999 48%, #08081816 83%),
+    repeating-linear-gradient(45deg, #0d0f1b 0 26px, #fff 26px 52px);
+}
+.av-label {
+  justify-self: start;
+  min-width: 0;
+}
+.av-figure {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font: 500 clamp(11px, .9vw, 15px)/1.5 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+.av-figure i { width: clamp(28px, 4vw, 65px); height: 1px; background: #fffb; }
+.av-label :is(h1, h2) {
+  margin: clamp(24px, 3vh, 42px) 0 0 -.048em;
+  font-family: inherit;
+  font-weight: 400;
+  font-size: clamp(84px, min(15vw, 27vh), 320px);
+  line-height: .95;
+  letter-spacing: -.061em;
+  max-width: none;
+  text-shadow: 0 5px 45px #05041921;
+}
+.av-caption {
+  margin: clamp(20px, 3vh, 32px) 0 0;
+  font-size: clamp(18px, 1.75vw, 32px);
+  line-height: 1.3;
+  letter-spacing: -.038em;
+  text-wrap: balance;
+}
+.av-note {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 24px;
+  padding: 10px 0;
+  border-bottom: 1px solid #fff8;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -.015em;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.av-note:hover { border-color: white; }
+.av-note:focus-visible { outline: 2px solid white; outline-offset: 5px; }
+.av-comment {
+  max-width: min(31em, 85vw);
+  margin: 20px 0 0;
+  font-size: clamp(16px, 1.1vw, 21px);
+  line-height: 1.55;
+  text-shadow: 0 1px 9px #0009;
+}
+.av-palette {
+  align-self: end;
+  display: flex;
+  gap: 5px;
+  padding-bottom: 1vh;
+}
+.av-palette i {
+  width: clamp(12px, 1.1vw, 22px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff30;
+}
+@media (max-width: 650px) {
+  .av-gallery .av-chapter {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 42px;
+    padding-inline: 7vw;
+  }
+  .av-label :is(h1, h2) { font-size: 23vw; }
+  .av-caption { max-width: 20ch; font-size: 20px; }
+  .av-palette { padding: 0; }
+}

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1200" viewBox="0 0 1440 1200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2=".8" y2=".76">
+      <stop stop-color="#131243"/>
+      <stop offset=".35" stop-color="#3433d0"/>
+      <stop offset=".63" stop-color="#b69bfc"/>
+      <stop offset="1" stop-color="#ffb49a"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".14" y1=".04" x2=".74" y2=".7">
+      <stop stop-color="#160a42"/>
+      <stop offset=".25" stop-color="#312ab0"/>
+      <stop offset=".51" stop-color="#6152e5"/>
+      <stop offset=".7" stop-color="#9e91ff"/>
+      <stop offset=".89" stop-color="#edc2f5"/>
+      <stop offset="1" stop-color="#ff8967"/>
+    </linearGradient>
+    <linearGradient id="depth" x1=".49" y1=".69" x2=".2" y2=".21">
+      <stop stop-color="#171150"/>
+      <stop offset=".48" stop-color="#5a28c4"/>
+      <stop offset=".72" stop-color="#9669ff"/>
+      <stop offset=".91" stop-color="#9aafff"/>
+      <stop offset="1" stop-color="#e6d4ff"/>
+    </linearGradient>
+    <linearGradient id="ember" x1=".19" y1=".88" x2=".68" y2=".14">
+      <stop stop-color="#251169"/>
+      <stop offset=".34" stop-color="#8128bb"/>
+      <stop offset=".56" stop-color="#fe4165"/>
+      <stop offset=".78" stop-color="#ff7b38"/>
+      <stop offset=".94" stop-color="#ffd486"/>
+      <stop offset="1" stop-color="#fff4d7"/>
+    </linearGradient>
+    <linearGradient id="silk" x1=".37" y1=".14" x2=".61" y2=".88">
+      <stop stop-color="#fcd7ec"/>
+      <stop offset=".14" stop-color="#ff847b"/>
+      <stop offset=".42" stop-color="#ea335f"/>
+      <stop offset=".73" stop-color="#8f249d"/>
+      <stop offset="1" stop-color="#361671"/>
+    </linearGradient>
+    <linearGradient id="dusk" x1=".5" y1=".26" x2=".68" y2=".83">
+      <stop stop-color="#ffa788"/>
+      <stop offset=".13" stop-color="#c44397"/>
+      <stop offset=".5" stop-color="#6424ad"/>
+      <stop offset="1" stop-color="#1a1158"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".43" y1=".05" x2=".57" y2=".98">
+      <stop stop-color="#99abff"/>
+      <stop offset=".12" stop-color="#7057f3"/>
+      <stop offset=".47" stop-color="#321996"/>
+      <stop offset=".85" stop-color="#100c43"/>
+      <stop offset="1" stop-color="#161456"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1440v1200H0z"/>
+  <path fill="url(#ice)" d="M0 0h1320C997 223 998 330 687 386C322 450 208 376 0 690Z"/>
+  <path fill="url(#depth)" d="M0 207C462 145 372 524 882 413S1324 222 1440 125V1200H0Z"/>
+  <path fill="url(#ember)" d="M0 942C442 267 1035 770 1440 0V1200H0Z"/>
+  <path fill="url(#silk)" d="M0 983C538 360 1189 873 1440 174V1200H0Z"/>
+  <path fill="url(#dusk)" d="M0 531C588 412 508 1176 1440 572V1200H0Z"/>
+  <path fill="url(#fold)" d="M0 611C331 443 646 1194 1440 849V1200H0Z"/>
+</svg>

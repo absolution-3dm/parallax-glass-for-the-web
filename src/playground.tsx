@@ -15,8 +15,8 @@ import { popupSettings } from "./playground/popup-glass";
 import { SiteNavigation } from "./playground/site-navigation";
 import { HomeGuides, SiteFooter } from "./seo-pages";
 
-const navigationSettings = { refSplay: 36 };
-const menuLayers = [{ id: "navigation", settings: navigationSettings }];
+// An empty override keeps the navigation on stage defaults while the menu is open.
+const menuLayers = [{ id: "navigation", settings: {} }];
 
 export function Playground() {
   const support = useGlassSupport();
@@ -28,7 +28,7 @@ export function Playground() {
       <LiquidGlassStage
         viewport
         layers={menuOpen ? menuLayers : undefined}
-        settings={menuOpen ? popupSettings : navigationSettings}
+        settings={menuOpen ? popupSettings : undefined}
         backdrop={<HomeContent />}
         {...support}
       >

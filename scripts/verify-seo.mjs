@@ -6,6 +6,7 @@ const routes = [
   "/",
   "/liquid-glass-react",
   "/liquid-glass-shadcn",
+  "/auto",
   "/customize",
   "/guides/how-liquid-glass-works",
   "/browser-support",

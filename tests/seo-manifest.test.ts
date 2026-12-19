@@ -13,11 +13,11 @@ import {
 } from "../src/seo";
 
 describe("SEO route manifest", () => {
-  it("defines six unique, indexable routes", () => {
-    expect(seoRoutes).toHaveLength(6);
-    expect(new Set(seoRoutes.map((route) => route.path)).size).toBe(6);
-    expect(new Set(seoRoutes.map((route) => route.title)).size).toBe(6);
-    expect(new Set(seoRoutes.map((route) => route.description)).size).toBe(6);
+  it("defines unique, indexable routes", () => {
+    expect(getSeoRoute("/auto/").path).toBe("/auto");
+    expect(new Set(seoRoutes.map((route) => route.path)).size).toBe(seoRoutes.length);
+    expect(new Set(seoRoutes.map((route) => route.title)).size).toBe(seoRoutes.length);
+    expect(new Set(seoRoutes.map((route) => route.description)).size).toBe(seoRoutes.length);
   });
 
   it("builds one canonical URL per route", () => {

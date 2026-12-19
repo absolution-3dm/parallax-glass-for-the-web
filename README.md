@@ -1,9 +1,11 @@
 # Parallax Glass
 
-Liquid Glass surfaces and controls for React. `LiquidGlassStage` uses
-WebGL 2 to refract a supplied backdrop, reflect nearby colors along the
-rim and light up the point where you press. Controls keep their CSS blur,
-tint and directional highlights when WebGL or native drawing is unavailable.
+Liquid Glass surfaces and controls for React. Try the experimental
+[`GlassRoot`](#automatic-glass) once around an app or wrap one scene in
+[`GlassStack`](#single-scene-stack). Use
+[`LiquidGlassStage`](#a-refractive-stage) for explicit layers or scrolling.
+Controls keep their CSS blur, tint and directional highlights when WebGL
+or native drawing is unavailable.
 
 [Live demo](https://parallax-glass.vercel.app/) ·
 [Material customizer](https://parallax-glass.vercel.app/customize) ·
@@ -25,6 +27,142 @@ The [shadcn Registry](https://ui.shadcn.com/docs/registry) copies the
 TypeScript, CSS, material presets and shaders into `components/liquid-glass/`.
 You can edit them directly. The core item requires neither Motion nor a
 private runtime package. Adjust the example imports to match your aliases.
+
+## Automatic glass
+
+Run `pnpm dev` and open `/auto`. Under **Title depth**, switch between
+**Behind**, **Between** and **In front**. Each button reorders the same
+live heading in the DOM. The left lens is behind the title by default.
+The right one refracts it. **View code** provides the local shadcn command
+and a minimal example for the selected material and quality.
+
+```tsx
+import { GlassRoot } from "@/components/liquid-glass/glass-root"
+
+export function Root() {
+  return (
+    <GlassRoot>
+      <App />
+    </GlassRoot>
+  )
+}
+```
+
+Open `/auto#scroll` for the **Scroll** demo. Scroll the journal, expand
+a note, change text size, and add entries. Compare the viewport height
+with the full document height in the inspector. Both sticky bars share
+one canvas sized to the scrollport. **View code** includes a working
+example with ordinary React children.
+
+Open `/auto#page` to scroll the whole document behind fixed navigation.
+The glass button inside the bar refracts the bar's contents. Open the
+popup and drag it across the navigation to see the popup refract both
+layers. One `GlassRoot` handles the page and the React portal. No child
+has a reserved background position.
+
+Open `/auto#depth` for three nested glass surfaces in the navigation bar
+and two overlapping React portals. Drag **Stack** across the title in
+**Artwork**, then click the lower panel to bring it forward. Open
+**Details** for a third portal. You can also focus a panel's grip and
+move it with the arrow keys. Turn on **Stripes** to inspect the edges
+and **Stress test** to add five lenses. The dock reports planned layers,
+active WebGL lenses out of eligible surfaces, and the render scale.
+
+`GlassRoot` is experimental. The root discovers these layouts.
+
+- **Overlays** use a positioned container with `overflow: hidden` or
+  `clip`. The artwork can come last when it has a lower z-index.
+  Equal positioned siblings use DOM order. Each glass-bearing branch
+  opens a plane. Its nested controls share that plane.
+- **Auto-height cards** use an unpadded block container with the same
+  clipping and positioning. Plain block content sets the height. Put
+  glass in absolute overlays. Normal static text paints behind those
+  overlays, including when it comes later in JSX. Put grid or flex
+  layouts inside the content block.
+- **Vertical scroll containers** use an unpadded block with
+  `overflow-y: auto` or `scroll`. Put sticky glass in the first header
+  or last footer with positive z-index and zero vertical margins.
+  Place padding inside the articles. The browser keeps the original
+  scroll position and hit targets. The GPU samples a window of the
+  document with cached rows above and below it.
+- **Page navigation** uses an unpadded full-width block at the document
+  origin, at least one viewport tall. Keep scrolling content and fixed
+  glass bars as siblings. Give each bar a positive z-index. Keep the page
+  and its ancestors free of transforms, filters, containment and vertical
+  scroll containers. Inside the bars, ordinary wrappers can separate
+  nested `LiquidGlass` surfaces. Overlapping surfaces and children read
+  the glass below them. Disjoint surfaces can share a pass.
+- **Page popups** use `createPortal(…, document.body)` from the same React
+  tree. Give each popup its own fixed mount with a z-index above all
+  fixed bars. Place a default `LiquidGlass` div inside the mount and put
+  the controls inside the glass. The popups follow z-index and then DOM
+  order. Raising one changes which text the other panels refract.
+
+In Depth, choose **Overlap** after enabling the stress test to stack the
+five lenses. Their local z-indices run opposite to their parent order.
+
+Each viewport uses one WebGL canvas. Each portal below another active
+portal also uses a small panel-sized 2D canvas for its live content.
+The automatic viewport can measure up to 32 lenses across up to eight
+refraction passes, with eight shader slots per pass. It gives interactive
+controls priority over decorations. Excess lenses keep CSS paint.
+The default `quality="auto"` adjusts the page's
+render scale to viewport size, layer count and recent paint cadence.
+Choose `high`, `balanced` or `low` for a fixed resolution cap. See the
+[viewport budget](docs/glass-refraction.md#viewport-budget) for details.
+
+The prototype uses named slots in an open shadow root on each discovered
+scene. It leaves the light DOM under React's control. A shadow root cannot
+be detached, so cleanup leaves a pass-through default slot on that host.
+Use plain containers without application slots or other shadow trees.
+Arbitrary stacking contexts and native top-layer dialogs are outside
+the automatic model. Glass inside a scrolling article stays on CSS to
+avoid nesting native drawable canvases. Unsupported layouts keep CSS glass.
+Use `quality="css"` to opt out before any shadow root is attached.
+
+## Single scene stack
+
+For the button example below, install the button from your running server.
+Change the port if Vite picked a different one.
+
+```bash
+npx shadcn@latest add http://localhost:5173/r/button.json
+```
+
+`GlassStack` ships with the core item and every glass control. In an existing
+React layout, replace the container around the scene and its overlays.
+Give the stack a size and keep the first JSX slot stable. A component or
+fragment in that slot can contain any ordinary live scene content.
+
+```tsx
+import { GlassStack } from "@/components/liquid-glass/liquid-glass-stage"
+import { Button } from "@/components/liquid-glass/button"
+
+export function Hero() {
+  return (
+    <GlassStack className="grid h-80 place-items-center">
+      <img className="size-full object-cover" src="/cover.jpg" alt="" />
+      <Button asChild><a href="/photos">Open gallery</a></Button>
+    </GlassStack>
+  )
+}
+```
+
+The first slot is mounted once in a full-size layer. Give its contents
+their own sizing. The remaining children stay in the foreground. Nested
+controls register automatically in DOM order and share one refraction
+pass for up to eight surfaces, including a pressed selection. Empty stacks and stacks with no eligible
+controls skip WebGL. A null first slot keeps the controls on CSS while
+the scene loads. A stack in another stack's background stays on CSS.
+For predictable results, keep ordinary HTML in the first slot.
+
+The default `quality="auto"` caps supersampling at 2× and targets up to
+two million backing pixels with a 1× floor. This adjusts on resize.
+`high`, `balanced` and `low` cap resolution at 2×, 1.5× and 1× respectively.
+`css` disables native rendering. You can pass `settings` and
+`onRendererChange` just as for a stage. For fixed navigation and portals,
+see [automatic glass](#automatic-glass) or use the stage API below for
+explicit ordering. A stack does not inspect unrelated page content.
 
 ## A refractive stage
 
@@ -63,8 +201,8 @@ from each rounded outline. For `blurRadius` above 1, separate passes prepare
 a cached Gaussian blur of the backdrop. Moving a lens over an unchanged
 scene reuses that texture.
 
-A stage handles up to eight visible glass surfaces and one segmented
-selection. Within one stage, place the rear surface first in the DOM.
+A stage handles up to eight visible glass surfaces including up to one
+segmented selection. Within one stage, place the rear surface first in the DOM.
 Each lens refracts the outlines and highlights behind it.
 Additional controls keep their CSS material. Labels, buttons
 and links stay sharp in the foreground. The stage never captures the
@@ -187,13 +325,13 @@ Light mode uses a white base at 62% and a `#f8f8f8` luminosity layer at 20%.
 Explicit overrides apply after the mode is resolved. The component exports
 `resolveGlassMaterial` for reading the resulting `blur`, `fill` and `tint`.
 
-Use `settings` on the stage to adjust the WebGL effect for all its lenses.
+Use `settings` on `GlassRoot` or `LiquidGlassStage` to adjust the WebGL effect for all its lenses.
 The stage merges partial settings with [the site defaults](registry/liquid-glass/studio/studio-settings.ts).
 
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `refThickness`, `refDistance`, `refFactor` | 20.3, 0.05, 1.76 | Bevel width, sampling distance and refractive index |
-| `refSplay` | 0% | From 0% to 100%, spreads the visible pattern toward both ends of each edge. |
+| `refSplay` | 36% | From 0% to 100%, spreads the visible pattern toward both ends of each edge. |
 | `refDispersion` | 7.92 | Separation of red and blue around the green ray. Zero skips the extra samples. |
 | `reflectionStrength`, `reflectionWidth`, `reflectionReach` | 100%, 2 px, 160 px | How strongly the rim reflects nearby light, how wide it is and how far it looks |
 | `blurRadius`, `shellBlur` | 12, 0 | GPU blur radius in backing pixels and optional final shell blur in CSS pixels |
@@ -209,7 +347,7 @@ React JSX from the preview. Choose **View JSX** in the toolbar or under
 WebGL-only values and disables their controls until WebGL resumes.
 Edit opacity in the Fill and Tint color pickers. Under **Settings**, choose
 **Site defaults** to restore the tuned lens or **Studio defaults** to try
-the original settings.
+the Studio lens. Both presets start with 36% splay.
 
 ## Component reference
 
@@ -255,6 +393,37 @@ to [`LiquidGlassStage`](#a-refractive-stage). Standalone surfaces use CSS.
 
 ## Registry items
 
+The shadcn-compatible controls have short item names. Merge this entry
+into your project's `components.json` under `registries`, using the URL
+of the server hosting this build.
+
+```json
+{
+  "registries": {
+    "@parallax": "http://localhost:5173/r/{name}.json"
+  }
+}
+```
+
+```bash
+npx shadcn@latest add @parallax/button @parallax/icon-button @parallax/switch @parallax/slider @parallax/segmented-control @parallax/tab-bar
+```
+
+Import each item from `@/components/liquid-glass/<name>`. All controls
+except the animated segmented control use Radix UI. They can also run
+standalone with the CSS material.
+
+| Item | Exports | Usage |
+| --- | --- | --- |
+| `button` | `Button`, `GlassButton` | Native button props, `asChild`, `variant`, `size` |
+| `icon-button` | `IconButton`, `GlassIconButton` | Provide `aria-label` or `aria-labelledby` |
+| `switch` | `Switch`, `GlassSwitch` | `defaultChecked` or `checked` and `onCheckedChange` |
+| `slider` | `Slider`, `GlassSlider` | Array values, `onValueChange`, optional `thumbLabels` for ranges |
+| `segmented-control` | `SegmentedControl`, `GlassSegmentedControl` | Items with `value`, `label` and optional `disabled`, supports `defaultValue` and controlled selection |
+| `tab-bar` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | Place `material` and `materialMode` on the list |
+
+### Core and compositions
+
 | Item | Motion | What it installs |
 | --- | --- | --- |
 | `liquid-glass` | No | CSS surface, WebGL stage, materials and shaders |
@@ -282,7 +451,9 @@ pnpm dev
 
 The Vite playground runs at `http://localhost:5173` by default. Edit the
 installable source in `registry/liquid-glass/` and the item definitions in
-`registry.json`. Regenerate the files in `public/r/` before building the site.
+`registry/manifest.json`. An item can extend an earlier item's file list.
+Declare its package dependencies directly. Regenerate `registry.json`
+and `public/r/` before building the site.
 
 ```bash
 pnpm registry:build

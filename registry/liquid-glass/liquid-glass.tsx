@@ -34,6 +34,8 @@ export type PointerHighlightPreview = {
 };
 
 export type LiquidGlassProps = {
+  /** Use phrasing content for a decorative surface inside a button or thumb. */
+  as?: "div" | "span";
   children?: ReactNode;
   /** Selection chrome between the material and sharp content. */
   stateLayer?: ReactNode;
@@ -67,7 +69,7 @@ export type LiquidGlassProps = {
 };
 
 export function LiquidGlass({
-  children, stateLayer, overlayLayer, width = 200, height = 80, borderRadius = 20,
+  as: Tag = "div", children, stateLayer, overlayLayer, width = 200, height = 80, borderRadius = 20,
   material = "regular", materialMode = "dark", materialProgress, pointerAttraction = true,
   pointerHighlight, pointerHighlightPreview, backdrop = true, className = "", style,
   renderer, reflectionWidth, layer, fallbackSettings,
@@ -92,7 +94,7 @@ export function LiquidGlass({
   }, [css, interactive]);
 
   return (
-    <div
+    <Tag
       ref={surfaceRef}
       data-glass-layer={layer}
       data-glass-studio={mode}
@@ -115,20 +117,20 @@ export function LiquidGlass({
         x={studio.shadowX} y={studio.shadowY}
         spread={studio.shadowExpand} strength={studio.shadowFactor}
       />}
-      <div className="glass-surface__material">
-        {css && <div className="glass-surface__lens" aria-hidden><CssGlassPaint mode={mode} /></div>}
-        {stateLayer ? <div className="glass-surface__state">{stateLayer}</div> : null}
+      <Tag className="glass-surface__material">
+        {css && <Tag className="glass-surface__lens" aria-hidden><CssGlassPaint mode={mode} /></Tag>}
+        {stateLayer ? <Tag className="glass-surface__state">{stateLayer}</Tag> : null}
         {css && pointerHighlight !== false && (
-          <div className="glass-pointer-highlight" aria-hidden style={preview ? {
+          <Tag className="glass-pointer-highlight" aria-hidden style={preview ? {
             "--glass-pointer-x": `${preview.x * 100}%`,
             "--glass-pointer-y": `${preview.y * 100}%`,
             "--glass-highlight-strength": preview.strength ?? 0.34,
           } as CSSProperties : undefined} />
         )}
-      </div>
-      {overlayLayer ? <div className="glass-surface__overlay">{overlayLayer}</div> : null}
-      <div className="glass-surface__content">{children}</div>
-    </div>
+      </Tag>
+      {overlayLayer ? <Tag className="glass-surface__overlay">{overlayLayer}</Tag> : null}
+      <Tag className="glass-surface__content">{children}</Tag>
+    </Tag>
   );
 }
 

@@ -1,3 +1,4 @@
+import { GlassControls } from "./playground/glass-controls";
 import { ArrowUpRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
@@ -215,6 +216,7 @@ export function LiquidGlassShadcnPage() {
       eyebrow="shadcn Registry"
       intro="Choose a glass surface, an interactive control or a magnetic pointer. The shadcn CLI adds the source files and dependencies for your selection so you can edit them in your React project."
     >
+      <GlassControls />
       <section className="content-section">
         <h2>Install the surface and stage</h2>
         <CodeSample>{installCommand}</CodeSample>
@@ -223,7 +225,7 @@ export function LiquidGlassShadcnPage() {
           <code>npx shadcn@latest add</code>. The core item includes both{" "}
           <code>LiquidGlass</code> and <code>LiquidGlassStage</code> under{" "}
           <code>components/liquid-glass/</code>.
-          {" "}<a href="/#installation">Preview all six components and copy a TSX example</a>
+          {" "}<a href="/#installation">Preview the original compositions and copy a TSX example</a>
           {" "}for a card, fixed navigation or a scrolling page.
         </p>
       </section>
@@ -234,6 +236,12 @@ export function LiquidGlassShadcnPage() {
           <table className="content-table">
             <thead><tr><th>Item</th><th>Use</th><th>Motion</th></tr></thead>
             <tbody>
+              <tr><td><code>button</code></td><td>Action button or link with asChild</td><td>No</td></tr>
+              <tr><td><code>icon-button</code></td><td>Named circular action</td><td>No</td></tr>
+              <tr><td><code>switch</code></td><td>Toggle a setting</td><td>No</td></tr>
+              <tr><td><code>slider</code></td><td>Adjust a value or range</td><td>No</td></tr>
+              <tr><td><code>segmented-control</code></td><td>Drag or use arrow keys to select a segment</td><td>Yes</td></tr>
+              <tr><td><code>tab-bar</code></td><td>Switch between linked panels</td><td>No</td></tr>
               <tr><td><code>liquid-glass</code></td><td>WebGL stage and CSS glass surface</td><td>No</td></tr>
               <tr><td><code>liquid-glass-icon-pill</code></td><td>Circular glass for an icon action</td><td>No</td></tr>
               <tr><td><code>liquid-glass-magnetic-pointer</code></td><td>Pull controls toward the native cursor</td><td>No</td></tr>

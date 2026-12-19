@@ -1,7 +1,10 @@
 import { glassOffsetY } from "../surface";
 
 // Matches the shader arrays. Surfaces beyond this budget keep their CSS paint.
-const MAX_SHELLS = 8;
+export const MAX_SHELLS = 8;
+// CPU-only page measurements use one bit per surface for pointer and
+// damage masks. Every GPU pass still gets the original eight-slot arrays.
+export const MAX_PAGE_SHELLS = 32;
 
 // The client rect encloses the projected corners, but contains no information
 // about the tilt of the glass itself. Invert the CSS transform restricted to
@@ -49,22 +52,22 @@ function writeColor(buffer: Float32Array, i: number, r: number, g: number, b: nu
   return changed;
 }
 
-export function createGlassBounds() {
-  const rects = new Float32Array(MAX_SHELLS * 4);
-  const faceSizes = new Float32Array(MAX_SHELLS * 2);
-  const inverses = new Float32Array(MAX_SHELLS * 9);
+export function createGlassBounds(capacity = MAX_SHELLS) {
+  const rects = new Float32Array(capacity * 4);
+  const faceSizes = new Float32Array(capacity * 2);
+  const inverses = new Float32Array(capacity * 9);
   const transforms: string[] = [];
-  const radii = new Float32Array(MAX_SHELLS);
-  const strengths = new Float32Array(MAX_SHELLS);
-  const glow = new Float32Array(MAX_SHELLS);
-  const reflectionWidths = new Float32Array(MAX_SHELLS);
-  const bases = new Float32Array(MAX_SHELLS * 4);
-  const fills = new Float32Array(MAX_SHELLS * 4);
-  const saturations = new Float32Array(MAX_SHELLS);
+  const radii = new Float32Array(capacity);
+  const strengths = new Float32Array(capacity);
+  const glow = new Float32Array(capacity);
+  const reflectionWidths = new Float32Array(capacity);
+  const bases = new Float32Array(capacity * 4);
+  const fills = new Float32Array(capacity * 4);
+  const saturations = new Float32Array(capacity);
   const selection = new Float32Array(4);
   const selectionFill = new Float32Array(2);
   const active: HTMLElement[] = [];
-  const origins = new Float64Array(MAX_SHELLS);
+  const origins = new Float64Array(capacity);
   const bounds = {
     rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active,
     count: 0, firstChanged: 0, changedMask: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, offsetOnly: false, measure,
@@ -223,7 +226,7 @@ export function createGlassBounds() {
       if (changed) bounds.changedMask |= 1 << count;
       if (top < viewport.height / 2) topEnd = Math.max(topEnd, top + height);
       else bottomStart = Math.min(bottomStart, top);
-      if (++count === MAX_SHELLS) break;
+      if (++count === capacity) break;
     }
     active.length = count;
     // The single navigation selection moves independently, without adding
@@ -248,7 +251,7 @@ export function createGlassBounds() {
     }
     const repacked = count !== bounds.count || navigationIndex !== bounds.navigationIndex || dragIndex !== bounds.dragIndex;
     if (repacked || navigation) bounds.firstChanged = 0;
-    if (repacked) bounds.changedMask = (1 << count) - 1;
+    if (repacked) bounds.changedMask = count === 32 ? -1 : (1 << count) - 1;
     bounds.navigationIndex = navigationIndex;
     bounds.dragIndex = dragIndex;
     bounds.count = count;

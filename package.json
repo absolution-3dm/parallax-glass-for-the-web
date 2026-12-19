@@ -10,7 +10,7 @@
     "seo:check": "node scripts/verify-seo.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b --pretty false",
-    "registry:build": "shadcn build"
+    "registry:build": "node scripts/build-registry.mjs && shadcn build"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.2.3",

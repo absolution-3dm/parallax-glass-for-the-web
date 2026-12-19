@@ -112,10 +112,10 @@ export function watchPointerLight(
 
   // Reuse the renderer's paint scheduling and measured geometry. No style
   // mutations, layout reads during motion, or timer running at steady state.
-  function sample(stage: Pick<DOMRectReadOnly, "left" | "top">) {
+  function sample(stage: Pick<DOMRectReadOnly, "left" | "top">, time?: number) {
     if (!owner) return false;
     const index = active.indexOf(owner);
-    const now = performance.now();
+    const now = time === undefined ? performance.now() : Math.max(start, pressedAt, time);
     const power = powerAt(now);
     if (index < 0 || owner.matches('[data-glass-pointer="false"]') || (power === 0 && target === 0)) {
       owner = null;

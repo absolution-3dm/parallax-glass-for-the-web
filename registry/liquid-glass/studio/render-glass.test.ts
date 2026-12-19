@@ -11,7 +11,7 @@ afterEach(() => {
 // keeps filtering inline so every draw here is a complete refraction draw.
 function setup({
   scrolling = false, nested = false, decorative = false, sectioned = false, underlay = false, maxPixelRatio = 2,
-  withPopover = false, layered = false,
+  withPopover = false, layered = false, localScroll = false, pagePortal = false,
 } = {}, parentSection?: object) {
   const gl = {
     BLEND: 8, ONE: 1, ONE_MINUS_SRC_ALPHA: 9, blendFunc: vi.fn(),
@@ -82,16 +82,17 @@ function setup({
   if (layered) {
     Object.assign(shells[0], { closest: (query: string): unknown => query === "[data-glass-layer]" ? ink : host });
   }
+  const mount = Object.assign(new EventTarget(), { contains: (node: unknown) => node === shells[1] });
   const outer = { append: vi.fn() };
   const host = Object.assign(new EventTarget(), {
     parentElement: parentSection ?? { closest: () => nested ? outer : null },
-    contains: () => true,
+    contains: (node: unknown) => node !== mount, dataset: {},
     append: vi.fn(),
     querySelectorAll: (query: string) => query.includes("[data-glass-slot]") ? (layered ? [ink] : []) : shells,
   });
   // The viewport and its child receive the same window scroll events.
   if (!parentSection) vi.stubGlobal("window", Object.assign(new EventTarget(), { devicePixelRatio: 1, setTimeout: () => 0 }));
-  vi.stubGlobal("document", { createElement: vi.fn(makeCanvas).mockReturnValueOnce(canvas) });
+  vi.stubGlobal("document", { body: new EventTarget(), createElement: vi.fn(makeCanvas).mockReturnValueOnce(canvas) });
   vi.stubGlobal("DOMMatrix", class {
     translate(x: number, y: number) { return { x, y }; }
   });
@@ -99,17 +100,60 @@ function setup({
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   vi.stubGlobal("getComputedStyle", (node: HTMLElement) => node.style);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-  vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
+  let notifyStyle: (() => void) | undefined;
+  vi.stubGlobal("MutationObserver", class {
+    constructor(private notify: (records: Partial<MutationRecord>[]) => void) {}
+    observe(target: unknown) {
+      if (target === mount) notifyStyle = () => this.notify([
+        { target: mount as unknown as Node, type: "attributes", attributeName: "style" },
+      ]);
+    }
+    disconnect() {}
+  });
   const report = vi.fn(), onFallback = vi.fn();
   const popover = { ...shells[0], left: 500, dataset: {} as Record<string, string>, matches: () => true };
+  if (localScroll) vi.stubGlobal("HTMLElement", class {});
+  const [bar, panel] = shells as unknown as HTMLElement[];
+  if (pagePortal) {
+    vi.stubGlobal("HTMLElement", EventTarget);
+    Object.assign(mount, { parentElement: document.body });
+    Object.assign(panel, { parentElement: mount });
+  }
+  const projection = pagePortal ? {
+    foregrounds: [], plane: (node: HTMLElement) => node === panel ? 1 : 0,
+    page: { levels: new Map([[bar, 0], [panel, 1]]), labels: new Map(), portals: [panel], passes: 2, total: 2 },
+  } : localScroll ? {
+    foregrounds: [], plane: () => 0,
+    scrollHost: Object.assign(host, { clientHeight: 480 }) as unknown as HTMLElement,
+  } : undefined;
   const runtime = renderGlass(host as unknown as HTMLElement, source as unknown as HTMLElement,
     { blurRadius: 1 }, report, scrolling, maxPixelRatio, undefined,
-    { onFallback, layers: layered ? [{ id: "rear", settings: { blurRadius: 1, refDistance: 0.09 } }] : undefined, popover: withPopover ? popover as unknown as HTMLElement : undefined })!;
+    { onFallback, projection,
+      layers: layered || pagePortal ? [{ id: "rear", settings: { blurRadius: 1, refDistance: 0.09 } }] : undefined,
+      popover: withPopover ? popover as unknown as HTMLElement : undefined })!;
   const drawableCanvas = source.parentNode as unknown as ReturnType<typeof makeCanvas>;
   function paint(changedElements: unknown[] = []) {
     drawableCanvas.dispatchEvent(Object.assign(new Event("paint"), { changedElements }));
   }
-  return { gl, canvas, source, container, host, shells, popover, runtime, report, onFallback, paint, outer, drawableCanvas, raster, sections, getContext, slot, ink };
+  function movePortal(x: number) {
+    shells[1].left = x;
+    notifyStyle?.();
+  }
+  return { gl, canvas, source, container, host, shells, popover, runtime, report, onFallback, paint, outer, drawableCanvas,
+    raster, sections, getContext, slot, ink, movePortal };
+}
+
+function setupPortal() {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (tick: FrameRequestCallback) => frames.push(tick));
+  const scene = setup({ scrolling: true, pagePortal: true });
+  scene.paint([scene.source]);
+  expect(scene.gl.drawArrays).toHaveBeenCalledTimes(2);
+  scene.gl.drawArrays.mockClear();
+  scene.gl.uniform4fv.mockClear();
+  scene.gl.texElementSubImage2D.mockClear();
+  scene.canvas.requestPaint.mockClear();
+  return { ...scene, frames };
 }
 
 function setupUnderlay() {
@@ -243,6 +287,55 @@ describe("stage paint lifecycle", () => {
     expect(gl.deleteFramebuffer).toHaveBeenCalledOnce();
   });
 
+  it("draws the latest portal position before native paint and reuses the lower pass", () => {
+    const { gl, canvas, movePortal, frames, paint, source, runtime } = setupPortal();
+    movePortal(325);
+    movePortal(357);
+    expect(frames).toHaveLength(1);
+    expect(canvas.requestPaint).toHaveBeenCalledOnce();
+    frames.shift()!(16);
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.uniform4fv.mock.calls.find(([name]) => name === "uShells[0]")?.[1][0]).toBe(357);
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    expect(gl.texSubImage2D).not.toHaveBeenCalled();
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+
+    movePortal(389);
+    frames.shift()!(32);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    paint([source]);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    runtime.dispose();
+  });
+
+  it("skips the queued portal frame if native paint has already consumed the movement", () => {
+    const { gl, movePortal, frames, paint, runtime } = setupPortal();
+    movePortal(320);
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    frames.shift()!(16);
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it("defers a resized portal viewport to native paint and stops pending work on teardown", () => {
+    const { gl, canvas, movePortal, frames, paint, runtime } = setupPortal();
+    movePortal(320);
+    canvas.clientWidth += 100;
+    frames.shift()!(16);
+    expect(gl.drawArrays).not.toHaveBeenCalled();
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    movePortal(360);
+    runtime.dispose();
+    frames.shift()!(32);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+  });
+
   it("adds and removes a portal without rebuilding the viewport or reuploading its backdrop", () => {
     const { gl, paint, source, popover, runtime, getContext, container } = setup({ scrolling: true });
     const settings = { blurRadius: 1 };
@@ -366,15 +459,35 @@ describe("stage paint lifecycle", () => {
     page.runtime.dispose();
   });
 
-  it("flushes deferred artwork when a changed optical setting invalidates the ray bound", () => {
+  it("flushes deferred artwork only when increased splay can reach beyond the viewport", () => {
     const { page, gl } = setupUnderlay();
+    page.runtime.update({ refDistance: 0.14 });
     gl.texElementSubImage2D.mockClear();
     page.paint([page.source, page.sections[1]]);
     expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
-    page.runtime.update({ refSplay: 10 });
+    page.runtime.update({ refDistance: 0.14, refSplay: 100 });
     page.paint();
     expect(gl.texElementSubImage2D.mock.calls.map(call => call[4])).toEqual(page.sections.slice(1));
     page.runtime.dispose();
+  });
+
+  it("adapts to resolution and size changes without replacing the canvas or drawable", () => {
+    const { canvas, source, gl, runtime, paint, getContext } = setup();
+    window.devicePixelRatio = 2;
+    runtime.setPixelRatio("auto");
+    paint([source]);
+    expect(canvas.width).toBe(1800);
+    canvas.clientWidth = canvas.clientHeight = 1000;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvas.clientWidth, height: canvas.clientHeight });
+    paint();
+    expect(canvas.width).toBe(1414);
+    runtime.setPixelRatio(1);
+    paint();
+    expect(canvas.width).toBe(1000);
+    expect(source.parentNode).toBe(canvas);
+    expect(getContext).toHaveBeenCalledTimes(1);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uViewport", 1000, 1000);
+    runtime.dispose();
   });
 
   it("caps decorative backing pixels while preserving CSS coordinates", () => {
@@ -391,6 +504,28 @@ describe("stage paint lifecycle", () => {
     expect(canvas.width).toBe(900);
     expect(drawableCanvas.height).toBe(480);
     runtime.dispose();
+  });
+
+  it("uses the local scrollport for geometry and reuses nearby rows", () => {
+    const { gl, canvas, host, container, source, paint, runtime } = setup({ scrolling: true, localScroll: true });
+    expect(canvas.style).toMatchObject({ height: "480px" });
+    paint([source]);
+    const calls = canvas.updateElementGeometry.mock.calls.length;
+    container.top = -30;
+    window.dispatchEvent(new Event("scroll"));
+    expect(canvas.updateElementGeometry).toHaveBeenCalledTimes(calls);
+    host.dispatchEvent(new Event("scroll"));
+    expect(canvas.updateElementGeometry).toHaveBeenLastCalledWith(source, { canvasTransform: { x: 0, y: -30 } });
+    paint();
+    const uploads = gl.texElementSubImage2D.mock.calls.length;
+    container.top = -90;
+    host.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(uploads);
+    expect(canvas.height).toBe(480);
+    expect(container.style.height).toBe("1600px");
+    runtime.dispose();
+    expect(source.parentNode).toBe(container);
   });
 
   it("scrolls the original backdrop and its hit targets together beneath a fixed lens", () => {
@@ -468,16 +603,16 @@ describe("stage paint lifecycle", () => {
   it("bounds inward rays from the top of a single aligned lens, with a conservative fallback", () => {
     const { gl, source, shells, paint, runtime } = setup({ scrolling: true, sectioned: true });
     shells[1].checkVisibility = () => false;
-    runtime.update({ blurRadius: 12 });
+    runtime.update({ blurRadius: 12, refSplay: 0 });
     paint([source]);
     // Y = 50, maximum travel ~119, plus scroll slack, AA and kernel padding.
     expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 450, 214);
-    runtime.update({ blurRadius: 12, refDistance: -0.05 });
+    runtime.update({ blurRadius: 12, refDistance: -0.05, refSplay: 0 });
     paint();
     expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 450, 234);
-    runtime.update({ blurRadius: 12, refSplay: 25 });
+    runtime.update({ blurRadius: 12 });
     paint();
-    expect(gl.scissor).toHaveBeenCalledTimes(2);
+    expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 450, 238);
     expect(gl.drawArrays).toHaveBeenCalledTimes(12);
     runtime.dispose();
   });
@@ -519,8 +654,8 @@ describe("stage paint lifecycle", () => {
     paint([source]);
     // The page spans 1600 rows. The padded 720-row window uses half-resolution targets.
     expect(gl.texImage2D.mock.calls.map(args => args[4])).toEqual([1600, 360, 360]);
-    // Include 240 scroll rows, a 90px shell bottom, the dispersed ray and kernel.
-    expect(gl.scissor).toHaveBeenCalledWith(0, 0, 450, 234);
+    // Include 240 scroll rows, a 90px shell bottom, the ~126px splayed RGB ray and kernel.
+    expect(gl.scissor).toHaveBeenCalledWith(0, 0, 450, 238);
     expect(gl.disable).toHaveBeenCalledWith(gl.SCISSOR_TEST);
     gl.texElementSubImage2D.mockClear();
     gl.drawArrays.mockClear();

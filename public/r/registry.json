@@ -75,6 +75,36 @@
           "target": "components/liquid-glass/liquid-glass-stage.tsx"
         },
         {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
           "path": "registry/liquid-glass/studio/render-glass.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/render-glass.ts"
@@ -201,6 +231,36 @@
           "path": "registry/liquid-glass/liquid-glass-stage.tsx",
           "type": "registry:ui",
           "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
         },
         {
           "path": "registry/liquid-glass/studio/render-glass.ts",
@@ -362,6 +422,36 @@
           "target": "components/liquid-glass/liquid-glass-stage.tsx"
         },
         {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
           "path": "registry/liquid-glass/studio/render-glass.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/render-glass.ts"
@@ -501,6 +591,36 @@
           "path": "registry/liquid-glass/liquid-glass-stage.tsx",
           "type": "registry:ui",
           "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
         },
         {
           "path": "registry/liquid-glass/studio/render-glass.ts",
@@ -654,6 +774,36 @@
           "target": "components/liquid-glass/liquid-glass-stage.tsx"
         },
         {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
           "path": "registry/liquid-glass/studio/render-glass.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/studio/render-glass.ts"
@@ -762,6 +912,1067 @@
           "path": "registry/liquid-glass/compositions/liquid-glass-compositions.css",
           "type": "registry:ui",
           "target": "components/liquid-glass/compositions/liquid-glass-compositions.css"
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "type": "registry:ui",
+      "title": "Parallax Glass Button",
+      "description": "Glass action with size, variant and asChild support.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "registry/liquid-glass/liquid-glass.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.css"
+        },
+        {
+          "path": "registry/liquid-glass/browser-support.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/browser-support.ts"
+        },
+        {
+          "path": "registry/liquid-glass/viewport-visibility.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/viewport-visibility.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.json",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.json"
+        },
+        {
+          "path": "registry/liquid-glass/surface.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/surface.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass-stage.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/render-glass.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/render-glass.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/texture-window.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/texture-window.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-bounds.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/pointer-light.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/pointer-light.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/refraction-shaders.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/refraction-shaders.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-settings.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-settings.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-optics.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-optics.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
+          "type": "registry:file",
+          "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+        },
+        {
+          "path": "registry/liquid-glass/control-surface.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/control-surface.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/controls.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/button.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "icon-button",
+      "type": "registry:ui",
+      "title": "Parallax Glass Icon Button",
+      "description": "Circular button with an accessible name.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "registry/liquid-glass/liquid-glass.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.css"
+        },
+        {
+          "path": "registry/liquid-glass/browser-support.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/browser-support.ts"
+        },
+        {
+          "path": "registry/liquid-glass/viewport-visibility.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/viewport-visibility.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.json",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.json"
+        },
+        {
+          "path": "registry/liquid-glass/surface.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/surface.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass-stage.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/render-glass.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/render-glass.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/texture-window.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/texture-window.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-bounds.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/pointer-light.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/pointer-light.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/refraction-shaders.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/refraction-shaders.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-settings.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-settings.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-optics.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-optics.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
+          "type": "registry:file",
+          "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+        },
+        {
+          "path": "registry/liquid-glass/control-surface.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/control-surface.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/controls.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/button.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/button.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/icon-button.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/icon-button.tsx"
+        }
+      ]
+    },
+    {
+      "name": "switch",
+      "type": "registry:ui",
+      "title": "Parallax Glass Switch",
+      "description": "Toggle a setting with a springy glass switch.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "registry/liquid-glass/liquid-glass.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.css"
+        },
+        {
+          "path": "registry/liquid-glass/browser-support.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/browser-support.ts"
+        },
+        {
+          "path": "registry/liquid-glass/viewport-visibility.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/viewport-visibility.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.json",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.json"
+        },
+        {
+          "path": "registry/liquid-glass/surface.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/surface.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass-stage.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/render-glass.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/render-glass.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/texture-window.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/texture-window.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-bounds.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/pointer-light.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/pointer-light.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/refraction-shaders.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/refraction-shaders.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-settings.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-settings.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-optics.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-optics.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
+          "type": "registry:file",
+          "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+        },
+        {
+          "path": "registry/liquid-glass/control-surface.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/control-surface.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/controls.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/switch.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/switch.tsx"
+        }
+      ]
+    },
+    {
+      "name": "slider",
+      "type": "registry:ui",
+      "title": "Parallax Glass Slider",
+      "description": "Adjust a value or range using glass thumbs.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "registry/liquid-glass/liquid-glass.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.css"
+        },
+        {
+          "path": "registry/liquid-glass/browser-support.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/browser-support.ts"
+        },
+        {
+          "path": "registry/liquid-glass/viewport-visibility.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/viewport-visibility.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.json",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.json"
+        },
+        {
+          "path": "registry/liquid-glass/surface.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/surface.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass-stage.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/render-glass.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/render-glass.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/texture-window.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/texture-window.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-bounds.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/pointer-light.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/pointer-light.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/refraction-shaders.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/refraction-shaders.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-settings.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-settings.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-optics.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-optics.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
+          "type": "registry:file",
+          "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+        },
+        {
+          "path": "registry/liquid-glass/control-surface.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/control-surface.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/controls.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/slider.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/slider.tsx"
+        }
+      ]
+    },
+    {
+      "name": "segmented-control",
+      "type": "registry:ui",
+      "title": "Parallax Glass Segmented Control",
+      "description": "Drag or use the arrow keys to select a segment.",
+      "dependencies": [
+        "motion"
+      ],
+      "files": [
+        {
+          "path": "registry/liquid-glass/liquid-glass.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.css"
+        },
+        {
+          "path": "registry/liquid-glass/browser-support.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/browser-support.ts"
+        },
+        {
+          "path": "registry/liquid-glass/viewport-visibility.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/viewport-visibility.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.json",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.json"
+        },
+        {
+          "path": "registry/liquid-glass/surface.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/surface.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass-stage.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/render-glass.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/render-glass.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/texture-window.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/texture-window.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-bounds.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/pointer-light.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/pointer-light.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/refraction-shaders.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/refraction-shaders.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-settings.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-settings.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-optics.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-optics.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
+          "type": "registry:file",
+          "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+        },
+        {
+          "path": "registry/liquid-glass/compositions/glass-segmented-control.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/compositions/glass-segmented-control.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/compositions/liquid-glass-compositions.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/compositions/liquid-glass-compositions.css"
+        },
+        {
+          "path": "registry/liquid-glass/segmented-control.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/segmented-control.tsx"
+        }
+      ]
+    },
+    {
+      "name": "tab-bar",
+      "type": "registry:ui",
+      "title": "Parallax Glass Tab Bar",
+      "description": "Floating tab list with keyboard navigation and linked panels.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "files": [
+        {
+          "path": "registry/liquid-glass/liquid-glass.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass.css"
+        },
+        {
+          "path": "registry/liquid-glass/browser-support.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/browser-support.ts"
+        },
+        {
+          "path": "registry/liquid-glass/viewport-visibility.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/viewport-visibility.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.ts"
+        },
+        {
+          "path": "registry/liquid-glass/materials/materials.json",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/materials/materials.json"
+        },
+        {
+          "path": "registry/liquid-glass/surface.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/surface.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/paint/glass-paint.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/glass-paint.css"
+        },
+        {
+          "path": "registry/liquid-glass/paint/studio-fallback.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/studio-fallback.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight.ts"
+        },
+        {
+          "path": "registry/liquid-glass/paint/edge-highlight-paint.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/paint/edge-highlight-paint.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/liquid-glass-stage.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/liquid-glass-stage.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/stack-content.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/stack-content.ts"
+        },
+        {
+          "path": "registry/liquid-glass/glass-root.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/glass-root.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/root-planes.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/page-order.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/page-order.ts"
+        },
+        {
+          "path": "registry/liquid-glass/portal-ink.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/portal-ink.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/viewport-budget.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/viewport-budget.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/render-glass.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/render-glass.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/texture-window.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/texture-window.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-bounds.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-bounds.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/glass-layers.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/glass-layers.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/pointer-light.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/pointer-light.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/refraction-shaders.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/refraction-shaders.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-settings.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-settings.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-optics.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-optics.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/studio-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/studio-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/shell-blur.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/studio/shell-blur.ts"
+        },
+        {
+          "path": "registry/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt",
+          "type": "registry:file",
+          "target": "components/liquid-glass/studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+        },
+        {
+          "path": "registry/liquid-glass/control-surface.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/control-surface.tsx"
+        },
+        {
+          "path": "registry/liquid-glass/controls.css",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/tab-bar.tsx",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/tab-bar.tsx"
         }
       ]
     }

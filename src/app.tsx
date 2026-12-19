@@ -3,6 +3,7 @@
 import { Analytics } from "@vercel/analytics/react";
 import { AnimatePresence } from "motion/react";
 import { Playground } from "./playground";
+import { AutoGlassPage } from "./playground/auto-glass-page";
 import { GlassSupport } from "./playground/glass-support";
 import { CustomizePage } from "./playground/customize-page";
 import { Router, useRouter } from "./playground/router";
@@ -17,6 +18,9 @@ import { useSeoHead } from "./seo-head";
 function AppRoutes() {
   const { path } = useRouter();
   useSeoHead(path);
+
+  // The standalone demo reports its active renderer directly.
+  if (path === "/auto") return <AutoGlassPage />;
 
   const page = (() => {
     switch (path) {
@@ -36,18 +40,18 @@ function AppRoutes() {
   })();
 
   return (
-    <AnimatePresence mode="wait" initial>
-      {page}
-    </AnimatePresence>
+    <GlassSupport>
+      <AnimatePresence mode="wait" initial>
+        {page}
+      </AnimatePresence>
+    </GlassSupport>
   );
 }
 
 export function App({ initialPath }: { initialPath?: string }) {
   return (
     <Router initialPath={initialPath}>
-      <GlassSupport>
-        <AppRoutes />
-      </GlassSupport>
+      <AppRoutes />
       <Analytics />
     </Router>
   );

@@ -128,6 +128,40 @@
 }
 
 .glass-segmented-item:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline: 2px solid currentColor;
   outline-offset: -2px;
+}
+
+.glass-segmented-surface nav {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.glass-segmented-surface .glass-segmented-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 999px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.glass-segmented-surface[data-glass-mode="light"] .glass-segmented-item {
+  color: #14161b;
+}
+
+:where(.glass-segmented-surface[data-glass-mode="dark"]) .glass-segmented-item {
+  color: white;
+}
+
+.glass-segmented-surface .glass-segmented-item[aria-disabled="true"] {
+  opacity: .46;
+  cursor: not-allowed;
 }

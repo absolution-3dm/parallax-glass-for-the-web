@@ -1,0 +1,205 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "parallax-glass",
+  "homepage": "https://parallax-glass.vercel.app/",
+  "items": [
+    {
+      "name": "liquid-glass",
+      "type": "registry:ui",
+      "title": "Parallax Glass",
+      "description": "React glass surfaces with light and dark CSS materials, pointer lighting and a WebGL 2 stage for refraction, dispersion and reflections.",
+      "files": [
+        "liquid-glass.tsx",
+        "liquid-glass.css",
+        "browser-support.ts",
+        "viewport-visibility.ts",
+        "materials/materials.ts",
+        "materials/materials.json",
+        "surface.ts",
+        "paint/glass-paint.tsx",
+        "paint/glass-paint.css",
+        "paint/studio-fallback.ts",
+        "paint/edge-highlight.ts",
+        "paint/edge-highlight-paint.tsx",
+        "liquid-glass-stage.tsx",
+        "stack-content.ts",
+        "glass-root.tsx",
+        "root-planes.ts",
+        "page-order.ts",
+        "portal-ink.ts",
+        "studio/viewport-budget.ts",
+        "studio/render-glass.ts",
+        "studio/texture-window.ts",
+        "studio/glass-bounds.ts",
+        "studio/glass-layers.ts",
+        "studio/pointer-light.ts",
+        "studio/refraction-shaders.ts",
+        "studio/studio-settings.ts",
+        "studio/studio-optics.ts",
+        "studio/studio-blur.ts",
+        "studio/shell-blur.ts",
+        "studio/LIQUID-GLASS-STUDIO-LICENSE.txt"
+      ]
+    },
+    {
+      "name": "liquid-glass-icon-pill",
+      "type": "registry:ui",
+      "title": "Parallax Glass Icon Pill",
+      "description": "Circular glass controls with directional lighting and a sharp foreground icon. Works without Motion.",
+      "extends": "liquid-glass",
+      "files": [
+        "compositions/glass-icon-pill.tsx",
+        "compositions/liquid-glass-compositions.css"
+      ]
+    },
+    {
+      "name": "liquid-glass-magnetic-pointer",
+      "type": "registry:ui",
+      "title": "Parallax Glass Magnetic Pointer",
+      "description": "Magnetic attraction and press feedback for fine pointers, using the native cursor.",
+      "files": [
+        "compositions/ios-pointer.tsx",
+        "compositions/liquid-glass-compositions.css"
+      ]
+    },
+    {
+      "name": "liquid-glass-navigation",
+      "type": "registry:ui",
+      "title": "Parallax Glass Navigation",
+      "description": "Segmented glass navigation with a reflective pressed selection, trailing-edge stretch and spring snapping.",
+      "dependencies": [
+        "motion"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "compositions/glass-segmented-control.tsx",
+        "compositions/liquid-glass-compositions.css"
+      ]
+    },
+    {
+      "name": "liquid-glass-capsule",
+      "type": "registry:ui",
+      "title": "Parallax Glass Capsule",
+      "description": "A draggable glass capsule that compresses on press, stretches with movement and keeps its label sharp.",
+      "dependencies": [
+        "motion"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "compositions/liquid-glass-capsule.tsx",
+        "compositions/use-glass-squish.ts",
+        "compositions/use-glass-leash.ts",
+        "compositions/liquid-glass-compositions.css"
+      ]
+    },
+    {
+      "name": "liquid-glass-menu",
+      "type": "registry:ui",
+      "title": "Parallax Glass Morph Menu",
+      "description": "A fixed glass trigger and popup menu with edge lighting, hover feedback and outside dismissal.",
+      "dependencies": [
+        "motion"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "compositions/glass-shell-backdrop.tsx",
+        "compositions/morph-menu-hover.tsx",
+        "compositions/morph-menu-shared.ts",
+        "compositions/morph-menu/context.tsx",
+        "compositions/morph-menu/offsets.ts",
+        "compositions/morph-menu/container.tsx",
+        "compositions/morph-menu/parts.tsx",
+        "compositions/morph-menu/root.tsx",
+        "compositions/morph-menu/index.ts",
+        "compositions/ios-pointer.tsx",
+        "compositions/liquid-glass-compositions.css"
+      ]
+    },
+    {
+      "name": "button",
+      "type": "registry:ui",
+      "title": "Parallax Glass Button",
+      "description": "Glass action with size, variant and asChild support.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "control-surface.tsx",
+        "controls.css",
+        "button.tsx"
+      ]
+    },
+    {
+      "name": "icon-button",
+      "type": "registry:ui",
+      "title": "Parallax Glass Icon Button",
+      "description": "Circular button with an accessible name.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "extends": "button",
+      "files": [
+        "icon-button.tsx"
+      ]
+    },
+    {
+      "name": "switch",
+      "type": "registry:ui",
+      "title": "Parallax Glass Switch",
+      "description": "Toggle a setting with a springy glass switch.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "control-surface.tsx",
+        "controls.css",
+        "switch.tsx"
+      ]
+    },
+    {
+      "name": "slider",
+      "type": "registry:ui",
+      "title": "Parallax Glass Slider",
+      "description": "Adjust a value or range using glass thumbs.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "control-surface.tsx",
+        "controls.css",
+        "slider.tsx"
+      ]
+    },
+    {
+      "name": "segmented-control",
+      "type": "registry:ui",
+      "title": "Parallax Glass Segmented Control",
+      "description": "Drag or use the arrow keys to select a segment.",
+      "dependencies": [
+        "motion"
+      ],
+      "extends": "liquid-glass-navigation",
+      "files": [
+        "segmented-control.tsx"
+      ]
+    },
+    {
+      "name": "tab-bar",
+      "type": "registry:ui",
+      "title": "Parallax Glass Tab Bar",
+      "description": "Floating tab list with keyboard navigation and linked panels.",
+      "dependencies": [
+        "radix-ui"
+      ],
+      "extends": "liquid-glass",
+      "files": [
+        "control-surface.tsx",
+        "controls.css",
+        "tab-bar.tsx"
+      ]
+    }
+  ]
+}
