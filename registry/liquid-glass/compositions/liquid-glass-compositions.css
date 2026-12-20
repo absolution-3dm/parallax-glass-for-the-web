@@ -1,8 +1,3 @@
-[data-ios-pointer-attracted] {
-  translate: var(--ios-pointer-attract-x, 0) var(--ios-pointer-attract-y, 0);
-  scale: var(--ios-pointer-squish-x, 1) var(--ios-pointer-squish-y, 1);
-}
-
 .glass-pill-surface .glass-surface__content {
   padding: 0;
 }
@@ -109,8 +104,6 @@
   translate: var(--ios-pointer-attract-x, 0) var(--ios-pointer-attract-y, 0);
 }
 
-[data-ios-pointer-target],
-[data-ios-pointer-target] *,
 .site-hover-fill,
 .site-hover-fill * {
   -webkit-user-drag: none;
@@ -124,6 +117,9 @@
 }
 
 .glass-segmented-item {
+  position: relative;
+  font-size: .875rem;
+  font-weight: 500;
   transition: color 160ms ease;
 }
 
@@ -158,6 +154,10 @@
 }
 
 :where(.glass-segmented-surface[data-glass-mode="dark"]) .glass-segmented-item {
+  color: rgb(255 255 255 / 0.7);
+}
+
+:where(.glass-segmented-surface[data-glass-mode="dark"]) .glass-segmented-item[aria-selected="true"] {
   color: white;
 }
 

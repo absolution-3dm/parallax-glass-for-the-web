@@ -1,11 +1,13 @@
 "use client";
 
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
+import { GlassShellBackdrop, type GlassShellBackdropProps } from "../glass-shell-backdrop";
 import { useMorphMenu } from "./context";
 
 type ButtonSize = number | { width: number; height: number };
-type ContainerProps = {
+type ContainerProps = Pick<GlassShellBackdropProps, "material" | "materialMode"> & {
   children: ReactNode;
+  /** Override the built-in glass, or use null for a plain container. */
   backdrop?: ReactNode;
   buttonSize?: ButtonSize;
   menuWidth?: number;
@@ -34,7 +36,9 @@ export function useMenuShells() {
 
 export function Container({
   children,
-  backdrop,
+  material = "panel",
+  materialMode,
+  backdrop = <GlassShellBackdrop material={material} materialMode={materialMode} />,
   buttonSize = 48,
   menuWidth = 200,
   menuRadius = 24,

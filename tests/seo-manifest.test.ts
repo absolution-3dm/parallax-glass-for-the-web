@@ -52,6 +52,8 @@ describe("SEO route manifest", () => {
 
   it("documents every installable item and its Motion dependency", () => {
     const html = renderToStaticMarkup(createElement(LiquidGlassShadcnPage));
+    expect(html.match(/data-glass-root=""/g)).toHaveLength(1);
+    expect(html).toContain("pg-preview-scene");
     const rows = html.match(/<tr><td>[\s\S]*?<\/tr>/g) ?? [];
     expect(rows).toHaveLength(registry.items.length);
     for (const item of registry.items) {

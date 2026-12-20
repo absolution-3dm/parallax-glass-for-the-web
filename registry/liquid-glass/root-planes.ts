@@ -1,3 +1,4 @@
+import { portalContent } from "./portal-ink";
 import { orderPage, type PageOrder } from "./page-order";
 
 /** Back to front. Entry zero contains ordinary paint. Each further entry
@@ -126,26 +127,63 @@ function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElemen
   }
   const pinned = fixed.sort((a, b) => a.z - b.z).map(b => b.node);
   const popups: HTMLElement[] = [];
+  let topLayer: HTMLElement | undefined;
   for (const shell of portals) {
     const mount = portalMount(shell);
     if (!mount || !shell.matches(surfaceSelector)) continue;
+    // The browser promotes a shown popover or modal above every stacking
+    // context, even when its trigger lives in another panel. Only the front
+    // native surface can keep its own DOM as the foreground.
+    if (shell.matches(".glass-shell:popover-open") ||
+        (shell.matches("div.glass-surface") && shell.parentElement?.matches("dialog:modal"))) {
+      if (shell.checkVisibility({ visibilityProperty: true })) topLayer = shell;
+      continue;
+    }
     const style = getComputedStyle(mount);
     if (style.display === "none" || style.position !== "fixed") continue;
     const z = Number(style.zIndex) || 0;
     if (fixed.length ? z <= fixed[fixed.length - 1].z :
       z < 0 || (z === 0 && !(host.compareDocumentPosition(mount) & Node.DOCUMENT_POSITION_FOLLOWING))) continue;
-    if (!shell.matches("div.glass-surface") || shell.querySelector(boundary + ",iframe,video,dialog,[popover]")) continue;
+    if (!shell.matches("div.glass-surface, div.glass-shell") || shell.closest("dialog,[popover]") ||
+        shell.querySelector(boundary + ",iframe,video,dialog,[popover]") || !portalContent(shell)) continue;
     popups.push(shell);
   }
-  const order = orderPage(host, pinned, popups, surfaceSelector);
+  const order = orderPage(host, pinned, popups, surfaceSelector, topLayer);
   if (portalOnly && !order.portals.length && !order.watch) return;
-  const regions = page.length === 1 && page[0].node.hasAttribute("data-glass-regions") ? page[0].node : undefined;
+  const documentRoot = page.length === 1 ? page[0].node : undefined;
+  const marked = documentRoot?.hasAttribute("data-glass-regions");
+  const inferred = !marked && documentRoot && (managedDrawables.has(documentRoot) || previewDocument(documentRoot));
+  const regions = marked || inferred ? documentRoot : undefined;
   // A single fixed plane over animated sections needs no foreground copy.
-  const direct = regions && order.passes === 1 && !order.portals.length;
-  const native = !!direct && regions?.dataset.glassRegions === "native" && !!order.levels.size &&
-    fixed.length === 1 && fixed[0].style.position === "fixed";
+  const direct = !!regions && order.passes === 1 && !order.portals.length;
+  // Retained slots are RGBA at device resolution. For large documents
+  // use the bounded viewport texture instead of allocating every section.
+  const native = direct && (!!inferred || regions.dataset.glassRegions === "native") && !!order.levels.size &&
+    fixed.length === 1 && fixed[0].style.position === "fixed" &&
+    regions.clientWidth * regions.clientHeight * window.devicePixelRatio ** 2 <= 32 * 1024 ** 2;
   return { mode: "viewport", planes: [native ? [] : page.map(b => b.node), direct ? [] : pinned, direct ? pinned : []],
     page: order, regions, native };
+}
+
+// An unmarked page can use independent previews when its entire main
+// column consists of contiguous full-width blocks and a section owns
+// full-bleed decorative artwork. A projected preview keeps its frame.
+function previewDocument(main: HTMLElement) {
+  if (main.tagName !== "MAIN" || hasText(main) || !unpaddedBlock(getComputedStyle(main))) return false;
+  const frames = main.querySelectorAll<HTMLElement>(":scope > * > [inert]");
+  if (![...frames].some(regionArtwork)) return false;
+  const box = main.getBoundingClientRect();
+  if (Math.abs(box.top + window.scrollY) > 1 || Math.abs(box.left) > 1 ||
+      Math.abs(box.width - document.documentElement.clientWidth) > 1) return false;
+  let y = box.top;
+  for (const block of main.children) {
+    if (!(block instanceof HTMLElement) || block.hasAttribute("slot")) return false;
+    const rect = block.getBoundingClientRect();
+    if (Math.abs(rect.top - y) > 1 || Math.abs(rect.left - box.left) > 1 ||
+        Math.abs(rect.width - box.width) > 1) return false;
+    y = rect.bottom;
+  }
+  return Math.abs(y - box.bottom) <= 1;
 }
 
 function hasText(host: HTMLElement) {
@@ -281,6 +319,9 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
     owned.set(shadow, top);
     shadow.append(top);
   }
+  // A shared preview moves its artwork out of the frame. Keep the
+  // original discovery valid until this projection is released.
+  if (initial.regions) managedDrawables.add(initial.regions);
   for (const section of sections) managedDrawables.add(section);
   const frame = document.createElement("div");
   frame.style.cssText = scrolling || viewport ? "position:relative;display:flow-root" : "position:absolute;inset:0";
@@ -395,6 +436,7 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
   function release() {
     const y = host.scrollTop;
     layout?.disconnect();
+    if (initial.regions) managedDrawables.delete(initial.regions);
     for (const section of sections) managedDrawables.delete(section);
     for (const label of page?.labels.values() ?? []) {
       label.removeAttribute("drawable");

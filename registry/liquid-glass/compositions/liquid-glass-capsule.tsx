@@ -3,12 +3,11 @@
 import { motion } from "motion/react";
 import type { HTMLMotionProps } from "motion/react";
 import type { CSSProperties, ReactNode } from "react";
-import LiquidGlass from "../liquid-glass";
-import type { GlassMaterialInput, GlassMaterialMode } from "../materials/materials";
+import LiquidGlass, { type GlassControlProps } from "../liquid-glass";
 import { useGlassSquish } from "./use-glass-squish";
 import "./liquid-glass-compositions.css";
 
-export type LiquidGlassCapsuleProps = {
+export type LiquidGlassCapsuleProps = GlassControlProps & {
   /** Resting dimensions in CSS pixels. */
   width?: number;
   height?: number;
@@ -17,15 +16,12 @@ export type LiquidGlassCapsuleProps = {
   initial?: { x: number; y: number };
   /** Limit drag to a parent ref or pixel bounds. Default: unconstrained. */
   dragConstraints?: HTMLMotionProps<"div">["dragConstraints"];
-  /** Per-surface material preset or overrides. */
-  material?: GlassMaterialInput;
-  materialMode?: GlassMaterialMode;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
 };
 
-/** The surrounding LiquidGlassStage tracks the moving lens and supplies its WebGL settings. */
+/** GlassRoot tracks the moving lens while the label keeps its original scale. */
 export function LiquidGlassCapsule({
   width = 210,
   height = 150,
@@ -33,10 +29,10 @@ export function LiquidGlassCapsule({
   initial,
   dragConstraints,
   material = "navigation",
-  materialMode = "dark",
   className = "",
   style,
   children,
+  ...glass
 }: LiquidGlassCapsuleProps) {
   const { pressed, velocityX: squishVelocityX, scaleX, scaleY, boxShadow } = useGlassSquish();
 
@@ -70,7 +66,7 @@ export function LiquidGlassCapsule({
           height={height}
           borderRadius={borderRadius}
           material={material}
-          materialMode={materialMode}
+          {...glass}
           className="glass-pill-surface"
         />
       </motion.div>

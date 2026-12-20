@@ -29,7 +29,11 @@ export function watchPointerLight(
 
   function hit(node: EventTarget | null) {
     if (!(node instanceof Element)) return null;
-    const shell = node.closest<HTMLElement>('[data-glass-optics="lit"]');
+    // The control owns the hit target. Its lens is a decorative sibling of
+    // the text, icons and Radix parts, even when the control is a link.
+    const control = node.closest<HTMLElement>('[data-glass-control], [data-glass-optics="lit"]');
+    const shell = control?.matches("[data-glass-control]")
+      ? control.querySelector<HTMLElement>(':scope > [data-glass-optics="lit"]') : control;
     if (!shell || !active.includes(shell) ||
         shell.matches('[data-glass-pointer="false"]')) {
       return null;
@@ -75,8 +79,7 @@ export function watchPointerLight(
   }
   function leave(event: PointerEvent) {
     if (held !== null || !owner || !target || event.pointerType !== "mouse") return;
-    if (!(event.target instanceof Node) || !owner.contains(event.target)) return;
-    if (event.relatedTarget instanceof Node && owner.contains(event.relatedTarget)) return;
+    if (hit(event.target) !== owner || hit(event.relatedTarget) === owner) return;
     transition(0);
   }
   function down(event: PointerEvent) {

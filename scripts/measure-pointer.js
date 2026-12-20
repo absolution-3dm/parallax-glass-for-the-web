@@ -7,7 +7,7 @@ async page => {
   try {
     for (const [path, selectors] of [
       ["/customize", [".customizer-action", ".dialkit-select-trigger", ".customizer-preview__glass"]],
-      ["/", [".hero-cta", ".site-nav-link"]],
+      ["/", [".intro-actions a", ".landing-tab"]],
     ]) {
       await page.mouse.move(6, 190);
       await page.goto(new URL(path, url).href);
@@ -15,8 +15,8 @@ async page => {
       await page.waitForTimeout(1950);
       await page.evaluate(() => {
         const canvas = document.querySelector('[data-glass-layout="viewport"]')?.shadowRoot?.querySelector("canvas[content]:not([inert])") ??
-          document.querySelector(".customizer-preview canvas[content], [data-glass-viewport] canvas[content]:not([inert])");
-        const hero = document.querySelector(".hero .scene-art > canvas");
+          document.querySelector("[data-glass-viewport] canvas[content]:not([inert])");
+        const hero = document.querySelector(".opening .artwork > canvas");
         let start = performance.now(), draws = 0, pixels = 0, uploads = 0, uploaded = 0;
         for (const layer of hero ? [canvas, hero] : [canvas]) {
           const gl = layer?.getContext("webgl2");

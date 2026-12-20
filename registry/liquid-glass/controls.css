@@ -6,8 +6,13 @@
   position: absolute;
   inset: 0;
   z-index: -1;
+  pointer-events: none;
 }
-.pg-surface > .glass-surface__content { display: none; }
+
+.pg-button[data-variant="primary"][data-mode="dark"] > .pg-surface {
+  --glass-kit-base-rgb: var(--glass-kit-luminosity-rgb);
+  --glass-kit-base-alpha: .82;
+}
 
 @layer components {
   :is(.pg-button, .pg-switch, .pg-slider-thumb, .pg-tabs-list) {
@@ -71,7 +76,8 @@
   .pg-button:is([data-variant="link"], [data-variant="ghost"]) { box-shadow: none; }
   .pg-button[data-variant="ghost"] > .pg-surface { opacity: 0; }
   .pg-button[data-variant="ghost"]:is(:hover, :focus-visible, :active) > .pg-surface { opacity: 1; }
-  .pg-button:active { transform: scale(.95, .91); transition-duration: 100ms; }
+  /* The spring already scales a held button. Keep the simple press for touch and keyboard. */
+  .pg-button:active:not([data-ios-pointer-attracted]) { transform: scale(.95, .91); transition-duration: 100ms; }
 
   .pg-switch {
     --pg-knob: 26px;
@@ -142,7 +148,6 @@
     pointer-events: none;
   }
   .pg-slider-thumb[data-orientation="vertical"] { width: 26px; height: 32px; }
-  .pg-slider-thumb > .pg-surface { pointer-events: none; }
   .pg-slider:active .pg-slider-thumb:focus { transform: scale(1.22); cursor: grabbing; }
 
   .pg-tabs { display: flex; flex-direction: column; gap: 12px; }
@@ -162,6 +167,7 @@
   .pg-tabs-trigger[data-state="active"] { background: color-mix(in srgb, currentColor 18%, transparent); }
   .pg-tabs-trigger > svg { width: 1.25em; height: 1.25em; }
   @media (prefers-reduced-motion: reduce) {
+    .pg-button:active:not([data-ios-pointer-attracted]) { transform: none; }
     :is(.pg-button, .pg-switch, .pg-switch-thumb, .pg-slider-thumb, .pg-tabs-trigger) { transition: none; }
   }
   @media (forced-colors: active) {

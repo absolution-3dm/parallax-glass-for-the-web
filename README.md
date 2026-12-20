@@ -98,13 +98,13 @@ active WebGL lenses out of eligible surfaces, and the render scale.
   scroll containers. Inside the bars, ordinary wrappers can separate
   nested `LiquidGlass` surfaces. Overlapping surfaces and children read
   the glass below them. Disjoint surfaces can share a pass.
-- **Decorative previews** on the [homepage](src/playground.tsx) use one
-  root for navigation, five floating panes and a live component preview.
-  The scrolling container uses `data-glass-regions="native"` so a single
-  fixed bar samples the sections behind it. The browser scrolls the page
-  and draws the controls at device resolution. Keep the artwork in inert
-  frames. A `GlassMaterial` provider can set a shared preset for a
-  preview or a portal panel. See the [layout requirements](docs/glass-refraction.md#scrolling-backdrops).
+- **Decorative previews** on the [homepage](src/landing/index.tsx) share
+  a single `GlassRoot` with the fixed navigation. The root recognizes the
+  full-width sections in `main` and their inert artwork frames. Each
+  section keeps its live text and controls at device resolution as it
+  scrolls past the bar. The bar samples only a narrow strip. Use
+  `GlassMaterial` to share settings within a preview or portal panel.
+  See the [layout and memory considerations](docs/glass-refraction.md#scrolling-backdrops).
 - **Page popups** use `createPortal(…, document.body)` from the same React
   tree. A plain full-width page at the document origin, at least one
   viewport tall, can be the only child of `GlassRoot`. Give each popup
@@ -120,8 +120,11 @@ With all three panels open, press **+** once for a sixth sample. At the
 eight-pass limit the dock shows 12 WebGL and 1 CSS. The amber outline
 marks the decorative sample that kept CSS. Press **−** to free that slot.
 
-Each viewport uses one WebGL canvas. Each portal below another active
-portal also uses a small panel-sized 2D canvas for its live content.
+The viewport uses one WebGL canvas. Independent previews can each use a
+local WebGL canvas. Each portal below another active portal also uses a
+small panel-sized 2D canvas for its live content. Fixed third-party panels
+such as Dial Kit keep this canvas between menu openings to avoid moving
+their live controls during the transition.
 The automatic viewport can measure up to 32 lenses across up to eight
 refraction passes, with eight shader slots per pass. The frontmost visible
 portals get first priority, then fixed controls, then decorations. Excess
@@ -360,9 +363,10 @@ The stage merges partial settings with [the site defaults](registry/liquid-glass
 Both WebGL blurs run on the GPU. A positive `shellBlur` softens the finished
 glass inside its outline. Zero skips that step and its temporary textures.
 Pass percentages as numbers, such as `reflectionStrength: 50` for 50%.
-The [customizer](https://parallax-glass.vercel.app/customize) generates
-React JSX from the preview. Choose **View JSX** in the toolbar or under
-**Settings** to copy the component or download its TSX source and JSON settings.
+The [customizer](https://parallax-glass.vercel.app/customize) uses one
+`GlassRoot` for the preview, toolbar, Dial Kit panel and dialogs.
+Choose **Settings → View JSX** to copy an automatic `GlassRoot` example
+or download its TSX source and JSON settings.
 **Fallback only** switches the whole preview to CSS. Dial Kit preserves
 WebGL-only values and disables their controls until WebGL resumes.
 Edit opacity in the Fill and Tint color pickers. Under **Settings**, choose
@@ -429,9 +433,36 @@ of the server hosting this build.
 npx shadcn@latest add @parallax/button @parallax/icon-button @parallax/switch @parallax/slider @parallax/segmented-control @parallax/tab-bar
 ```
 
-Import each item from `@/components/liquid-glass/<name>`. All controls
-except the animated segmented control use Radix UI. They can also run
-standalone with the CSS material.
+Each glass item includes `GlassRoot`. Wrap your app [once](#automatic-glass)
+and use the controls directly. The root finds the background in supported
+layouts and shares rendering work between lenses. Standalone controls
+and browsers without native drawing keep their CSS material.
+
+```tsx
+import { Button } from "@/components/liquid-glass/button"
+
+export function InstallLink() {
+  return (
+    <Button asChild variant="primary" size="lg">
+      <a href="#installation">Install</a>
+    </Button>
+  )
+}
+```
+
+On a fine pointer, press and drag a `Button` or `IconButton` to stretch it.
+Releasing after a drag of more than 6 CSS pixels cancels the click.
+The spring works with CSS and WebGL and respects reduced motion.
+Set `pointerAttraction={false}` to opt out or `draggable` to reserve
+native drag-and-drop. The optional `IOSPointer` adds hover attraction.
+
+The six controls share `material`, `materialMode`, `pointerHighlight`,
+`reflectionWidth` and `renderer`. Set `renderer="css"` to keep one control
+on CSS, or set `quality="css"` on the root for the whole app. For tabs,
+apply the options to `TabsList`. Labels, icons and focus targets remain
+in the DOM. The animated segmented control uses Motion. The other five
+controls use Radix UI. The [homepage](src/landing/installation.tsx)
+includes an interactive example for every Registry item.
 
 | Item | Exports | Usage |
 | --- | --- | --- |
@@ -446,7 +477,7 @@ standalone with the CSS material.
 
 | Item | Motion | What it installs |
 | --- | --- | --- |
-| `liquid-glass` | No | CSS surface, WebGL stage, materials and shaders |
+| `liquid-glass` | No | Automatic root, CSS surface, explicit WebGL stage, materials and shaders |
 | `liquid-glass-icon-pill` | No | Circular glass for an icon action |
 | `liquid-glass-magnetic-pointer` | No | Attraction toward the native cursor, press deformation and spring return |
 | `liquid-glass-navigation` | Yes | Segmented control with a stretching, draggable selection |

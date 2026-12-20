@@ -11,7 +11,7 @@ async page => {
   async function measure(mode, milliseconds) {
     const start = await metrics();
     const data = await page.evaluate(async ({ mode, milliseconds }) => {
-      const canvas = document.querySelector(".hero .scene-art > canvas") ??
+      const canvas = document.querySelector(".opening .artwork > canvas") ??
         document.querySelector('[data-glass-layout="viewport"]')?.shadowRoot?.querySelector("canvas[content]:not([inert])") ??
         document.querySelector("[data-glass-viewport] canvas[content]:not([inert])");
       const gl = canvas?.getContext("webgl2");
@@ -60,7 +60,7 @@ async page => {
           frames.push(performance.now());
         }
       });
-      const orbit = document.querySelector(".hero-orbit__root");
+      const orbit = document.querySelector(".plates");
       const rect = orbit.getBoundingClientRect();
       const start = performance.now();
       try {
@@ -107,10 +107,10 @@ async page => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.mouse.move(5, 180);
     await page.goto(url.origin);
-    await page.waitForSelector('.hero-orbit__capsule-glass[data-glass-optics="lit"]');
+    await page.waitForSelector('.plate[data-glass-optics="lit"]');
     await page.waitForTimeout(2200);
     const material = await page.evaluate(() => {
-      const shells = [...document.querySelectorAll('.hero [data-glass-optics="lit"]')];
+      const shells = [...document.querySelectorAll('.opening [data-glass-optics="lit"]')];
       return {
         shells: shells.length,
         cssLayers: shells.filter(shell => shell.querySelector(".glass-kit-paint, .glass-pointer-highlight")).length,

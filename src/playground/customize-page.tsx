@@ -2,9 +2,9 @@
 
 import { lazy, Suspense, useEffect } from "react";
 import { ChevronLeft } from "lucide-react";
-import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
+import { IconButton } from "../../registry/liquid-glass/icon-button";
 import { IOSPointer } from "../../registry/liquid-glass/compositions/ios-pointer";
-import { heroSecondarySurface } from "./data";
+import { secondaryMaterial } from "./data";
 import { PageShell } from "./page-motion";
 import { Link } from "./router";
 
@@ -15,11 +15,10 @@ const CustomizeShowcase = lazy(() => import("./customize-showcase").then(module 
 
 function BackLink() {
   return (
-    <LiquidGlass {...heroSecondarySurface} width={heroSecondarySurface.height}>
-      <Link to="/" className="customizer-action" aria-label="Back to home">
-        <ChevronLeft size={23} aria-hidden />
-      </Link>
-    </LiquidGlass>
+    <IconButton asChild aria-label="Back to home" className="customizer-action"
+      material={secondaryMaterial} reflectionWidth={2}>
+      <Link to="/"><ChevronLeft size={23} aria-hidden /></Link>
+    </IconButton>
   );
 }
 
@@ -33,17 +32,14 @@ export function CustomizePage() {
   return (
     <PageShell className="page-shell--customize">
       <IOSPointer />
-      <main className="customize-page" id="top">
-        <h1 className="sr-only">Liquid Glass Customizer</h1>
-        <Suspense fallback={
-          <div className="customizer-toolbar">
-            <BackLink />
-            <span role="status" className="sr-only">Loading glass controls…</span>
-          </div>
-        }>
-          <CustomizeShowcase backLink={<BackLink />} />
-        </Suspense>
-      </main>
+      <Suspense fallback={
+        <div className="customizer-toolbar">
+          <BackLink />
+          <span role="status" className="sr-only">Loading glass controls…</span>
+        </div>
+      }>
+        <CustomizeShowcase backLink={<BackLink />} />
+      </Suspense>
     </PageShell>
   );
 }

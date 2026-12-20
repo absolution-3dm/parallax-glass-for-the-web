@@ -1,5 +1,6 @@
 import type { PageOrder } from "./page-order";
-import { inkArea, type Area } from "./studio/glass-layers";
+import { regionArtwork } from "./root-planes";
+import type { Area } from "./studio/glass-layers";
 
 type Drawable = HTMLCanvasElement & {
   requestPaint(): void;
@@ -13,10 +14,8 @@ type Section = {
   slot: HTMLSlotElement;
   artwork?: ReturnType<typeof separateArt>;
   canvas: Drawable;
-  live: HTMLDivElement;
   start: number;
   end: number;
-  visible: boolean;
   ready: boolean;
 };
 const owned = new WeakSet<ShadowRoot>();
@@ -25,7 +24,7 @@ const owned = new WeakSet<ShadowRoot>();
 // foreground slot. Moving the lenses must not repaint stationary text.
 function separateArt(node: HTMLElement) {
   const frame = node.querySelector<HTMLElement>(":scope > [inert]");
-  if (!frame || frame.hasAttribute("slot") || !node.querySelector("[data-glass-ink]") ||
+  if (!frame || frame.hasAttribute("slot") || !regionArtwork(frame) ||
       (node.shadowRoot && !owned.has(node.shadowRoot))) return;
   const root = node.shadowRoot ?? node.attachShadow({ mode: "open" });
   owned.add(root);
@@ -46,10 +45,9 @@ function separateArt(node: HTMLElement) {
   };
 }
 
-// A fixed glass bar can sample only a small band of a scrolling document.
-// The rest stays in ordinary DOM. An intersecting section keeps its own
-// live HTML-in-Canvas slot at device resolution, in normal document flow.
-// Scrolling moves the slot itself, with no per-frame hit-test transform.
+// Keep each section in one live, device-resolution slot throughout a scroll.
+// Moving the slot into a fresh canvas as it crosses a fixed lens can expose
+// an empty frame before the first paint. Only the sampling coordinates move.
 export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate: () => void,
   fallback: (error: unknown) => void) {
   if (main.shadowRoot && !owned.has(main.shadowRoot)) throw new Error("Existing shadow tree");
@@ -69,8 +67,6 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
   const resize = new ResizeObserver(measure);
   let left = 0, width = 0, height = 0;
   let art: HTMLCanvasElement | undefined;
-  let ink: Area | undefined;
-  let direct = false;
 
   function dispose() {
     events.abort();
@@ -103,39 +99,12 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
     let start = 0;
     for (const item of items) {
       const rect = item.node.getBoundingClientRect();
-      if (item === items[0]) ink = inkArea(item.node, rect);
       item.start = start;
       item.end = start += rect.height;
       const css = rect.height + "px";
       if (item.canvas.style.height !== css) item.canvas.style.height = css;
     }
-    scroll();
-  }
-  function scroll() {
-    if (signal.aborted) return;
-    try {
-      const y = window.scrollY;
-      // If only the first section's retained artwork is in range there
-      // is no reason to rasterize its labels, buttons or animated panes.
-      direct = !!art && !!items[0]?.artwork && !!ink && (ink.top >= y + height || ink.bottom <= y ||
-        ink.right <= left || ink.left >= left + width);
-      for (const item of items) {
-        const visible = item.end > y && item.start < y + height && !(direct && item === items[0]);
-        if (visible === item.visible) continue;
-        item.visible = visible;
-        item.ready = false;
-        const slot = item.artwork?.slot ?? item.slot;
-        if (visible) {
-          slot.replaceWith(item.canvas);
-          item.live.append(slot);
-          item.canvas.requestPaint();
-        } else {
-          item.canvas.replaceWith(slot);
-          item.canvas.height = 0;
-        }
-      }
-      invalidate();
-    } catch (error) { fallback(error); }
+    invalidate();
   }
   function publish(output?: HTMLCanvasElement, area?: Area) {
     if (signal.aborted) return;
@@ -168,12 +137,20 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
       live.style.height = "100%";
       live.style.position = "relative";
     }
-    const item: Section = { node, slot, artwork, live, canvas, start: 0, end: 0, visible: false, ready: false };
+    const item: Section = { node, slot, artwork, canvas, start: 0, end: 0, ready: false };
     items.push(item);
-    root.append(slot);
+    canvas.style.height = node.getBoundingClientRect().height + "px";
+    if (artwork) {
+      root.append(slot);
+      artwork.slot.replaceWith(canvas);
+      live.append(artwork.slot);
+    } else {
+      live.append(slot);
+      root.append(canvas);
+    }
     node.slot = slot.name;
     canvas.addEventListener("paint", () => {
-      if (signal.aborted || !item.visible) return;
+      if (signal.aborted) return;
       try {
         const rect = live.getBoundingClientRect();
         const w = Math.round(rect.width * devicePixelRatio);
@@ -187,11 +164,12 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
         context.clearRect(0, 0, w, h);
         context.drawElementImage(live, 0, 0, w, h);
         item.ready = true;
-        invalidate();
+        if (item.start < window.scrollY + height && item.end > window.scrollY) invalidate();
       } catch (error) { fallback(error); }
     }, { signal });
     canvas.addEventListener("contextlost", fallback, { signal });
     resize.observe(node);
+    canvas.requestPaint();
   }
   function upload(gl: WebGL2RenderingContext, w: number, h: number) {
     let compositing = false;
@@ -200,13 +178,13 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
     for (const item of items) {
       const top = Math.max(y, item.start), bottom = Math.min(y + height, item.end);
       if (bottom <= top) continue;
-      const source = direct && item === items[0] ? art : item.ready ? item.canvas : undefined;
-      if (!source) return false;
+      if (!item.ready) return false;
+      const source = item.canvas;
       const first = Math.round((top - y) * h / height);
       const rows = Math.round((bottom - y) * h / height) - first;
       if (!rows) continue;
       const sx = source.width / pageWidth, sy = source.height / (item.end - item.start);
-      const backdrop = item.artwork && !direct && art;
+      const backdrop = item.artwork && art;
       // Directly sample a single device-scale section. At seams, combine
       // the two cropped areas before making a single WebGL transfer.
       if (!backdrop && first === 0 && rows === h && Math.round(sx * width) === w &&
@@ -242,9 +220,7 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
   }
   try {
     for (const section of main.children) add(section as HTMLElement);
-    window.addEventListener("scroll", scroll, { passive: true, signal });
-    const marker = items[0]?.node.querySelector("[data-glass-ink]");
-    if (marker) resize.observe(marker);
+    window.addEventListener("scroll", invalidate, { passive: true, signal });
   } catch (error) {
     dispose();
     throw error;

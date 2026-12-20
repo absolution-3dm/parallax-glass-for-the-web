@@ -150,7 +150,10 @@
 /* The first foreground upload still contains CSS paint. Its transparent
    drawable has no wallpaper for color-burn, so the white backing stroke
    would become an opaque halo. Keep the ordinary black shadow and its defs. */
-canvas > [data-glass-layer][drawable] .glass-studio-shadow-burn {
+canvas > [data-glass-layer][drawable] .glass-studio-shadow-burn,
+/* A projected page's first preview also separates its artwork from its
+   labels. The labels reach the canvas through a shadow slot. */
+[data-glass-layout="viewport"] > [slot] [data-glass-planes] .glass-studio-shadow-burn {
   display: none;
 }
 

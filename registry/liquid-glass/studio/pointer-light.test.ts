@@ -66,6 +66,20 @@ describe("WebGL pointer light", () => {
     expect(light).toMatchObject({ mask: 0, power: 0 });
   });
 
+  it("lights the decorative lens when its native control receives pointer events", () => {
+    const { send, sample, light, button } = setup();
+    const control = Object.assign(new Shell(), {
+      matches: (selector: string) => selector === "[data-glass-control]",
+      querySelector: () => button,
+    });
+    send("pointerover", { clientX: 201 }, control);
+    sample(180);
+    expect(light).toMatchObject({ mask: 2, power: HOVER_POWER });
+    send("pointerout", {}, control);
+    sample(180);
+    expect(light.power).toBe(0);
+  });
+
   it("shares a captured touch with the moving chip and ignores secondary contacts", () => {
     const { send, sample, light, active, nav } = setup();
     send("pointerover", { pointerType: "touch" });

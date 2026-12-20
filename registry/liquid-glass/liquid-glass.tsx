@@ -57,7 +57,7 @@ export type LiquidGlassProps = {
   className?: string;
   style?: CSSProperties;
 
-  /** Auto enables WebGL inside a supported LiquidGlassStage. */
+  /** Use the nearest GlassRoot or explicit stage when supported. */
   renderer?: "auto" | "css";
   material?: GlassMaterialInput;
   /** Match the stage's material and cubic corners on the CSS path.
@@ -68,6 +68,10 @@ export type LiquidGlassProps = {
   pointerHighlight?: boolean;
 };
 
+/** Optical props common to the native controls and animated compositions. */
+export type GlassControlProps = Pick<LiquidGlassProps,
+  "material" | "materialMode" | "renderer" | "pointerHighlight" | "reflectionWidth">;
+
 export function LiquidGlass({
   as: Tag = "div", children, stateLayer, overlayLayer, width = 200, height = 80, borderRadius = 20,
   material = "regular", materialMode = "dark", materialProgress, pointerAttraction = true,
@@ -75,6 +79,7 @@ export function LiquidGlass({
   renderer, reflectionWidth, layer, fallbackSettings,
 }: LiquidGlassProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const decorative = Tag === "span" && children == null;
   const resolved = resolveGlassMaterial(material, materialMode);
   const css = useCssGlass(surfaceRef);
   const { settings, usePresetBlur } = useGlassSettings(surfaceRef, layer, fallbackSettings);
@@ -96,6 +101,7 @@ export function LiquidGlass({
   return (
     <Tag
       ref={surfaceRef}
+      aria-hidden={decorative || undefined}
       data-glass-layer={layer}
       data-glass-studio={mode}
       data-glass-mode={materialMode}
@@ -129,7 +135,7 @@ export function LiquidGlass({
         )}
       </Tag>
       {overlayLayer ? <Tag className="glass-surface__overlay">{overlayLayer}</Tag> : null}
-      <Tag className="glass-surface__content">{children}</Tag>
+      {!decorative && <Tag className="glass-surface__content">{children}</Tag>}
     </Tag>
   );
 }

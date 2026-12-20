@@ -62,7 +62,7 @@ the selector. Each nested surface's own content becomes a native drawable
 and blends after its glass, keeping labels sharp and hit targets live.
 Composite controls with labels outside the material shell keep their
 base plane. This model approximates CSS painting with rectangular bounds.
-It does not reproduce arbitrary clipping, 3D transforms or native top layers.
+It does not reproduce arbitrary clipping or 3D transforms.
 
 React context identifies portal surfaces belonging to the same root.
 The observer tracks each registered surface up to its fixed mount and
@@ -72,9 +72,16 @@ Without bars, an auto or zero z-index also works if the mount follows
 the application in DOM order. Portals use the same
 stacking comparison and each selected portal gets a separate pass after
 the fixed surfaces. Changing the portal order or count keeps the viewport
-canvas mounted. Keep visible content inside a standard `LiquidGlass` div.
-Avoid custom slots, shadow trees, embedded canvases, iframes and videos
-in the panel.
+canvas mounted. Use a standard `LiquidGlass` div for a panel. For a
+third-party div with one content wrapper, mount `GlassShellBackdrop`
+alongside that wrapper. Keep custom slots, shadow trees, embedded
+canvases, iframes, popovers and videos out of the projected content.
+
+An open native popover with `GlassShellBackdrop`, or a modal dialog
+with a direct `LiquidGlass` child, can supply the front surface. Its
+browser-managed layer outranks fixed z-indexes. Only one such foreground
+is supported at a time. It keeps its own content, focus and hit testing.
+Only surfaces registered through the same React tree participate.
 
 In `/auto#portal`, **Open portal** starts viewport discovery on an
 otherwise ordinary page. A full-width block at the document origin must
@@ -96,8 +103,12 @@ portal, the [portal helper](../registry/liquid-glass/portal-ink.ts)
 projects the original content through a shadow slot into a panel-sized
 2D canvas. WebGL blends that canvas over the panel before the next lens
 samples it. Once presented, the transparent 2D canvas continues to route
-input to the same controls. The front portal keeps its foreground in
-ordinary DOM. The page uses one WebGL context across all of these passes.
+input to the same controls. A front `LiquidGlass` portal or native popover
+keeps its foreground in ordinary DOM. A fixed `GlassShellBackdrop` panel
+with a single content wrapper keeps its 2D canvas mounted even at the front.
+It paints directly at device resolution (up to 2×) without uploading the
+controls to WebGL until another lens covers it. The page uses one WebGL
+context across all of these passes.
 
 During a drag, a front portal can move in the DOM one frame before the
 native canvas paint becomes visible. The renderer coalesces style changes
@@ -270,20 +281,22 @@ It does not model multiple internal reflections or offscreen geometry.
   its filtering and optional foreground blend. Use ordinary same-stage
   surfaces for controls that share one plane.
 
-The [customizer](../src/playground/customizer-draggable-glass.tsx) draws
-the preview, toolbar, Dial Kit panel and finally the popup or dialog.
-The panel remains open and draggable. Its inner node owns the glass geometry.
-Image and color pickers wait for their vertical anchor before appearing.
-The original root moves
-with `moveBefore` and returns to the body before teardown.
+The [customizer](../src/playground/customize-showcase.tsx) uses one
+`GlassRoot` for the wallpaper preview, fixed back link, panel and dialogs.
+The editor uses `quality="high"` to keep the blur calibration stable
+at the device pixel ratio, capped at 2×, as menus open. The exported
+example uses automatic quality for its bounded preview. **Fallback only**
+sets `quality="css"` in the editor and in the exported JSX.
 
-The sticky header is transparent. A backdrop blur drawn over the transparent
-foreground would still show the sharp rows underneath. A local SVG filter
-splits the scrolling controls at the bottom of the header, blurring the
-covered strip and passing the remaining pixels through unchanged. The
-header stays outside that filter. The top-layer dropdown has its own
-material and reads the panel content through the GPU, with CSS backdrop
-filtering active only on fallback.
+The [Dial Kit adapter](../src/playground/dialkit-panel.tsx) renders
+`DialRoot` inline in a draggable body portal. Only the settings scroll.
+A separate header row keeps the title legible while WebGL samples the
+controls behind an open menu. The stationary wrapper owns the glass.
+Opening or closing a menu changes which layer presents the controls.
+The slot, focus, scroll position and panel canvas stay in place.
+The library's native menus and color canvas stay outside the panel drawable.
+Image and color pickers wait for their vertical anchor before appearing.
+Switching renderers preserves the controls, preview, image and drag offsets.
 
 ### Scrolling backdrops
 
@@ -315,31 +328,43 @@ ray includes the tangential spread factor `hypot(1, refSplay / 100)`.
 The window also accounts for scroll slack and kernel support. The
 full sharp texture stays available for reflections and page content.
 
-The [homepage](../src/playground.tsx) uses a single `GlassRoot`. Its fixed
-navigation and scrolling `main` are siblings. For a single fixed bar above
-the same full-width stack, `data-glass-regions="native"` on `main` keeps
-document scrolling in the browser. The bar gets a transparent WebGL
-surface covering its lenses and their sampling margin. The optical budget
-applies to this surface and to each local preview independently.
+The [homepage](../src/landing/index.tsx) uses a single `GlassRoot`. The
+fixed navigation and scrolling `main` are siblings. The root recognizes
+an unpadded, full-width `main` at the document origin when its children
+form a contiguous vertical stack and at least one section has an inert
+artwork frame as a direct child. Leave the sections free of slot
+assignments and put padding inside them. The page needs no rendering
+attributes. For another container with the same layout, you can opt in
+with `data-glass-regions="native"`.
 
-Only sections meeting the bar's sampling band need a live HTML-in-Canvas
-slot. These slots stay at device resolution and move with the document.
-Content outside those sections and the bar's controls stay in ordinary
-DOM. Keep the sections short because an active slot needs backing storage
-for its full height. Split large sections at natural breaks, such as the
-heading, controls and code in the installation example. Keep the direct
-children stable and leave their slot assignments to the renderer.
+The hero links use the Registry's `Button asChild` and the compact menu
+uses `IconButton`. `ControlSurface` places a decorative lens inside each
+native control. The control owns pointer events, focus and accessible
+content. Both CSS and WebGL pointer lights follow the control. A moving
+slider thumb updates the lens when Radix repositions its parent.
 
-An animated first section can supply its own retained WebGL output. With a
-`data-glass-ink` bound, the renderer keeps the original foreground separate
-and samples it only where it can reach the bar. The preview uses an extra
-context and the bar uploads a narrow strip on scroll. This trades the
-shared page texture for smaller draws and device-resolution text. When
-the mobile menu opens in a React portal on `document.body`, the renderer
-uses the layered viewport so the menu can sample the bar too. Closing it
-restores native scrolling.
+With a single fixed bar in one pass, the browser scrolls the document.
+Each section keeps its original elements in a live HTML-in-Canvas slot
+at device resolution. Scrolling changes the sampling coordinates and
+leaves the slots and their backing sizes intact. This avoids a blank
+frame while a newly attached canvas waits for its first paint. The
+tradeoff is memory for all sections, including those outside the viewport.
+For RGBA, allow roughly four bytes per CSS pixel times the square of the
+device pixel ratio, in addition to the optical textures. If the estimated
+section storage exceeds 128 MiB during layout discovery, the root chooses
+the bounded texture window described above.
 
-Within a `data-glass-regions` page, the root also looks for decorative
+The fixed bar uses a transparent WebGL surface covering its lenses and
+sampling margin. The bar and local previews have independent optical
+budgets. An animated first section can supply its own WebGL output
+separately from stationary text and controls. Opening the mobile menu
+in a React portal on `document.body` switches to the layered viewport so
+the menu can sample the bar too. Closing it restores the section slots.
+When available, the renderer uses `WEBGL_lose_context` on teardown to
+release its own context immediately. A preview sharing the viewport
+context leaves that context under the viewport's control.
+
+For both inferred and explicitly marked pages, the root looks for decorative
 artwork behind a group of controls. Put an absolutely positioned
 `inert` frame with `inset: 0` in a positioned container. Give it one
 `aria-hidden="true"` div that fills the frame and contains only static
@@ -411,6 +436,25 @@ all sides for overflow, focus rings and transforms. The renderer updates
 the union of the previous and current rectangles. Omit the marker if other
 content paints outside it. Unmarked drawables use full uploads.
 
+The first region can retain the final image even with a deeper stack.
+For a control in the base pass, the renderer bounds the previous and new
+faces, shadow support, both pointer masks and rays arriving from other
+base faces. When that patch is clear of all upper paint, an exact WebGL
+blit keeps the other intermediate and the display in sync. A separate
+test includes refraction, dispersion, blur and exterior reflections.
+Lenses that cannot see the patch keep their previous result. If a lens
+can see the patch, rendering resumes at the earliest affected pass with
+a surviving input, or rebuilds the stack when that input was overwritten.
+
+When controls and decorative panes move together, only the first draw
+covers both areas. Higher passes stay within the affected stack. For a
+stationary final lens with the same input texture, crop and radius, the
+native-resolution Gaussian updates only the changed strip and kernel
+margin. Coarser grids share scratch storage and rebuild the crop.
+A new backdrop, resize, material change or new partition invalidates the
+shortcut. This path adds no textures and leaves the optical shader, backing
+resolution and pointer animation unchanged.
+
 The homepage's five decorative panes send their vertical offsets directly
 to the renderer while lit. Each update uses the original measured top and
 the new offset, leaving the DOM and all material uniforms alone. Changes to
@@ -419,7 +463,7 @@ CSS it resumes at its current offset. The CSS path sets `translate`
 directly on the shell to avoid invalidating inherited styles throughout
 the SVG paint tree. The idle wave advances one fixed step at 30 Hz and
 never catches up after a stall. A 5 px amplitude over
-5.6 seconds limits a step to 0.187 CSS px. Hover springs and drag feedback
+5.6 seconds limits a step to 0.187 CSS px. Pointer response and drag feedback
 continue at display cadence.
 
 ## One WebGL draw for all active lenses in each stage
@@ -588,11 +632,10 @@ shadow in the backdrop's blending group so color burn can sample it.
 CSS omits ray displacement and environment reflections. Dial Kit disables
 unsupported controls while preserving their values for WebGL.
 
-Dial Kit passes each layer's settings to `GlassShellBackdrop`. The scrolling
-panel and popovers filter the stationary shell because the translated paint
-layer may have an isolated backdrop. The sampler and masked fill share the
-dimming for dark neutral materials. A box shadow follows the shell outside
-the scroll clip. The sticky header uses native backdrop blur in CSS mode.
+Dial Kit uses `GlassMaterial` for the panel and popup settings.
+`GlassShellBackdrop` filters each stationary shell. The sampler and
+masked fill share the dimming for dark neutral materials. The panel's
+shadow remains outside the scroll clip.
 
 ## Visual checks
 
@@ -619,11 +662,13 @@ Playwright CLI probes. Use a dedicated tab with native drawable support.
 ```sh
 playwright-cli -s=glass open http://localhost:5173/customize --config=scripts/glass-chrome.json
 playwright-cli -s=glass run-code --filename=scripts/check-dialkit.js
+playwright-cli -s=glass run-code --filename=scripts/check-dialkit-frames.js
 playwright-cli -s=glass run-code --filename=scripts/check-fallback.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
 playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-home.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-scroll.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-root.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-flow.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-page.js
@@ -644,9 +689,16 @@ compares a line behind the nested lens and text behind the portal.
 It checks the same canvas across popup changes, keyboard focus, scrolling,
 dragging after a resize and CSS recovery.
 
-Use `check-glass-home.js` for the desktop and mobile hero, the six live
+Use `check-glass-home.js` for the desktop and mobile hero, all twelve live
 installation previews, navigation and menu focus, drag after resize,
 context loss and initial CSS fallback.
+
+Use `check-glass-scroll.js` to check visual continuity separately from
+frame timing. In a local test tab it adds a green stripe to the live
+foreground of each section and samples every other compositor frame
+during slow and fast scrolls in both directions. It allows three sampled
+rows of antialiasing at a section boundary. It also checks that the
+browser keeps the same foreground canvases and backing sizes throughout.
 
 Use `check-glass-portal.js` to compare the same 4px line in an article
 before and after moving the only lens over it. The probe toggles the
@@ -700,8 +752,13 @@ pointer and wheel input, without GPU queries or pixel reads. It scrolls
 1800 CSS pixels down and 1200 back, tracking renderer updates separately. Use complete,
 partial and dropped presentation counts to assess frame delivery.
 
-The Dial Kit probe checks that the panel stays open, verifies the sticky
-header's blur boundary and checks the dropdown and Wallpaper placement.
+The Dial Kit probe checks the fixed panel header, native menu and dialog
+refraction, wallpaper placement, both drag handles after a resize and
+the mobile layout. `check-dialkit-frames.js` compares the title and a slider
+in compositor frames while the preset and version menus open and close.
+This catches missing or doubled text even when layout stays fixed.
+The fallback probe reads the first frame, checks
+that the original DOM survives renderer changes and tests both downloads.
 The glass layers probe compares all four edges of a live striped foreground
 in both themes, checks the flat centre and forces context loss on that
 synthetic scene. The pointer light probe checks hover and press brightness
@@ -742,19 +799,33 @@ instrumentation, alternate builds under the same load, and record the static
 baseline. Keep system power separate from CPU and GPU counters. A desktop
 Chrome WebGL measurement does not exercise the CSS path used on iOS.
 
+For the two elastic hero links, open the production preview at
+`/robots.txt` in a dedicated session so the launcher runs no animation.
+Run `playwright-cli -s=glass run-code --filename=scripts/measure-glass-interactions.js`.
+The [interaction probe](../scripts/measure-glass-interactions.js) leaves
+the wave on and records wall-clock windows for settled hover, 300 mouse
+moves over the control and the same path while pressed. It checks backing
+sizes and the final stretch and release. Add `?button=2` to the launcher
+URL for Customize. Alternate builds and align a separate energy counter
+with each window. GPU energy divided by the sampled duration gives average
+GPU power across the device. Run again with `?work=1` to count WebGL
+draws and scissored pixels, including a separate count for framebuffer
+copies. Keep instrumented runs out of the power comparison.
+
 The [scroll probe](../scripts/measure-scroll.js) traces a mouse scroll
 down, up and down at 1,200 CSS pixels per second, then up and down at 7,200
-in a fresh tab. It reports Chrome compositor states for each leg. Compare partial and dropped frames
-separately. Idle frames require no update. For local Vite previews it
-serves the original scene files at the image optimization URLs. This
-measures rendering independently of production image delivery.
+in a fresh tab. It reports Chrome compositor states for each leg. Compare
+partial and dropped frames separately. Idle frames require no update.
+For local Vite previews it serves the original scene files at the image
+optimization URLs. This measures rendering independently of production
+image delivery.
 
 ## Homepage material previews
 
 All six material cards use [offline artwork](../scripts/material-previews/render.tsx)
-with HTML headings. The pointer illustration freezes a soft light at the tip
+with HTML captions. The pointer illustration freezes a soft light at the tip
 of a simulated cursor. Cards scale the artwork uniformly, using a wider crop
-for large phones and two-column layouts. The switchable installation demo
+for screens up to 580 CSS pixels wide. The switchable installation demo
 and the customizer still render live glass.
 
 To refresh the artwork, start the Vite development server with `pnpm dev`.

@@ -1,5 +1,5 @@
 import { createGlassBounds } from "./glass-bounds";
-import { blurScale, configureTexture, createStudioBlur } from "./studio-blur";
+import { blurScale, configureTexture, createStudioBlur, type BlurCrop } from "./studio-blur";
 import type { StudioSettings } from "./studio-settings";
 
 export type GlassLayer = {
@@ -39,6 +39,86 @@ export function inkArea(node: HTMLElement, stage: DOMRectReadOnly): Area | undef
     right: rect.right - stage.left + pad, bottom: rect.bottom - stage.top + pad };
 }
 
+function expand(box: Area, pad: number): Area {
+  return { left: box.left - pad, right: box.right + pad, top: box.top - pad, bottom: box.bottom + pad };
+}
+
+function intersect(a: Area, b: Area) {
+  const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+  const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+  if (left <= right && top <= bottom) return { left, top, right, bottom };
+}
+
+export function withShadow(box: Area, material: StudioSettings): Area {
+  const tail = material.shadowFactor > 0 ? 5 * material.shadowExpand : 0;
+  const dx = material.shadowX, dy = -material.shadowY;
+  return { left: box.left + Math.min(0, dx - tail), top: box.top + Math.min(0, dy - tail),
+    right: box.right + Math.max(0, dx + tail), bottom: box.bottom + Math.max(0, dy + tail) };
+}
+
+// A retained preview has no intervening DOM paint. A base change outside
+// upper paint can be copied through both targets. A distant lens may
+// still sample it, so separately determine where tracing must resume.
+export function previewDamage(bounds: Bounds, previous: Float32Array, passes: { slots: number[] }[], last: number,
+  changed: number, material: StudioSettings, reach: number, pixel: number) {
+  const base = passes[0].slots;
+  const baseMask = base.reduce((mask, slot) => mask | (1 << slot), 0);
+  if (!(changed & baseMask)) return;
+  const rect = (data: Float32Array, i: number) => ({
+    left: data[i], top: data[i + 1], right: data[i] + data[i + 2], bottom: data[i + 1] + data[i + 3],
+  });
+  const faces = Array.from({ length: bounds.count }, (_, slot) =>
+    union(rect(previous, slot * 4), rect(bounds.rects, slot * 4)));
+  let upper: Area | undefined;
+  for (let i = 0; i < faces.length; i++) {
+    if (!(baseMask & (1 << i))) upper = union(upper, faces[i]);
+  }
+  if (!upper) return;
+  const paint = withShadow(upper, material);
+  const boundary = expand(paint, 8 * pixel);
+  let separate: Area | undefined, shared: Area | undefined;
+  for (let i = 0; i < base.length; i++) {
+    const slot = base[i];
+    if (!(changed & (1 << slot))) continue;
+    // Within one draw a ray can hit a changed rear face from a later
+    // face. Propagate in paint order, clipping each hop to its origin.
+    // For a flat shell the medial axis is at most a half-square diagonal
+    // away. Projected or changing faces use the full optical bound.
+    let hits = faces[slot];
+    for (let j = i + 1; j < base.length; j++) {
+      const next = base[j], face = faces[next];
+      const distance = bounds.faceSizes[next * 2] || (changed & (1 << next)) ? reach :
+        Math.min(reach, Math.SQRT1_2 * Math.min(face.right - face.left, face.bottom - face.top));
+      const hit = intersect(face, expand(hits, distance + 2 * pixel));
+      if (hit) hits = union(hits, hit);
+    }
+    const area = union(hits, withShadow(faces[slot], material));
+    if (intersect(boundary, area)) shared = union(shared, area);
+    else separate = union(separate, area);
+  }
+  // Two disjoint controls may straddle the stack. Never copy across it.
+  if (!separate || intersect(boundary, separate)) return;
+  let resume = 1;
+  let stack: Area | undefined = union(shared, paint);
+  if (!shared && !(changed & ~baseMask)) {
+    // The last bend starts on a face. Allow for the Gaussian kernel in
+    // backing pixels, exterior reflection taps and rounding at both ends.
+    const rim = Math.max(material.reflectionWidth, ...bounds.reflectionWidths);
+    const sample = Math.max(reach + 2 * material.blurRadius * pixel, material.reflectionReach + rim);
+    const influence = expand(separate, sample + 4 + 8 * pixel);
+    while (resume <= last && !passes[resume].slots.some(slot => intersect(faces[slot], influence))) resume++;
+    // Only the last two intermediate images survive ping-pong rendering.
+    if (resume < last - 1) resume = 1;
+    if (resume > 1) {
+      stack = undefined;
+      for (let i = resume; i <= last; i++) {
+        for (const slot of passes[i].slots) stack = union(stack, faces[slot]);
+      }
+    }
+  }
+  return { separate, stack, resume, total: union(stack, separate) };
+}
+
 // A retained pass forwards changes below it unchanged except where its
 // lenses can sample them. Include the entire group for inter-lens rays.
 export function layerDamage(lower: Area | undefined, group: Bounds, slots: number[], previous: Float32Array,
@@ -58,13 +138,8 @@ export function layerDamage(lower: Area | undefined, group: Bounds, slots: numbe
     include(group.rects, j * 4);
     if (moving) include(previous, slots[j] * 4);
   }
-  if (moving) {
-    const tail = material.shadowFactor > 0 ? 5 * material.shadowExpand : 0;
-    box.left += Math.min(0, material.shadowX - tail);
-    box.right += Math.max(0, material.shadowX + tail);
-    box.top += Math.min(0, -material.shadowY - tail);
-    box.bottom += Math.max(0, -material.shadowY + tail);
-  } else if (lower) {
+  if (moving) return union(lower, withShadow(box, material));
+  if (lower) {
     // Even a multiply refracted ray makes its last bend inside this group.
     // Exterior reflection taps start on the rim, independent of that bend.
     const rim = Math.max(material.reflectionWidth, ...group.reflectionWidths);
@@ -162,7 +237,7 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
   const filters = new Map<number, ReturnType<typeof createStudioBlur>>();
   const cached = new Map<number, { input: WebGLTexture; texture: WebGLTexture; radius: number; box: Area }>();
   function filter(input: WebGLTexture, bounds: Bounds, radius: number, reach: number, stage: DOMRectReadOnly,
-    stable: boolean, clip?: Area) {
+    stable: boolean, clip?: Area, patch?: BlurCrop) {
     if (radius <= 1 || !bounds.count) return input;
     const scale = blurScale(radius);
     let blur = filters.get(scale);
@@ -182,14 +257,28 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
       top = Math.max(top, y + reach);
     }
     const prior = cached.get(scale);
-    if (!stable) cached.delete(scale);
-    if (!visible) return input;
+    if (!visible) {
+      if (!stable) cached.delete(scale);
+      return input;
+    }
     if (stable && prior?.input === input && prior.radius === radius && prior.box.left <= left &&
         prior.box.bottom <= bottom && prior.box.right >= right && prior.box.top >= top) return prior.texture;
     const sx = width / stage.width, sy = height / stage.height;
-    const texture = blur.prepareLayer(input, width, height, radius, {
-      x: left * sx, y: bottom * sy, width: (right - left) * sx, height: (top - bottom) * sy,
-    });
+    let crop = { x: left * sx, y: bottom * sy, width: (right - left) * sx, height: (top - bottom) * sy };
+    // At native scale both vertical and horizontal results survive. Update
+    // just the changed input inside the kernel margin. prepareLayer expands
+    // that patch for both axes. Downsampling reuses the horizontal target
+    // as scratch space, so a coarser grid must rebuild its whole crop.
+    if (patch && scale === 1 && prior?.input === input && prior.radius === radius &&
+        prior.box.left === left && prior.box.right === right && prior.box.bottom === bottom && prior.box.top === top) {
+      const pad = radius + 3;
+      const x = Math.max(patch.x, crop.x - pad), y = Math.max(patch.y, crop.y - pad);
+      const endX = Math.min(patch.x + patch.width, crop.x + crop.width + pad);
+      const endY = Math.min(patch.y + patch.height, crop.y + crop.height + pad);
+      if (endX <= x || endY <= y) return prior.texture;
+      crop = { x, y, width: endX - x, height: endY - y };
+    }
+    const texture = blur.prepareLayer(input, width, height, radius, crop);
     cached.set(scale, { input, texture, radius, box: { left, bottom, right, top } });
     return texture;
   }
@@ -245,6 +334,18 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     return targets[slot];
   }
 
+  // Keep both alternating inputs coherent if a later frame moves a lens
+  // within sampling distance. The first draw already updated target zero.
+  function forward(box: BlurCrop, last: number, output: WebGLFramebuffer | null) {
+    const { x, y, width: w, height: h } = box;
+    const copy = (to: WebGLFramebuffer | null) => {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+      gl.blitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    };
+    if (last > 1) copy(targets[1].framebuffer);
+    copy(output);
+  }
+
   function composite(index: number, node: HTMLElement, dirty: boolean, upload: (reuse: boolean) => void,
     w = width, h = height) {
     if (!overlay) {
@@ -285,5 +386,5 @@ export function createLayerTargets(gl: WebGL2RenderingContext, compileForeground
     release();
     if (overlay) gl.deleteProgram(overlay);
   }
-  return { resize, target, composite, filter, prune, dispose };
+  return { resize, target, forward, composite, filter, prune, dispose };
 }

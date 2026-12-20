@@ -7,18 +7,4 @@ export const topNavigationItems = [
   { value: "guides", label: "Guides", href: "#guides" },
 ];
 
-/** Hero Get component CTA — cooler blue glass pill. */
-export const heroCtaMaterial = {
-  preset: "control" as const,
-  fill: "#0071e3",
-  tint: 0.08,
-};
-
-/** Shared by the Hero secondary button and both customizer controls. */
-export const heroSecondarySurface = {
-  height: 44,
-  borderRadius: 22,
-  material: { preset: "control", fill: "#080808", tint: 0.28 },
-  reflectionWidth: 2,
-  className: "hero-cta__glass",
-} as const;
+export const secondaryMaterial = { preset: "control", fill: "#080808", tint: 0.28 } as const;

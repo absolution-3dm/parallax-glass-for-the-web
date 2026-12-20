@@ -8,11 +8,22 @@ type DrawableContext = CanvasRenderingContext2D & {
 
 const owned = new WeakMap<ShadowRoot, HTMLSlotElement>();
 
+// A third-party shell can expose its own single content wrapper alongside
+// the material. Keep ambiguous markup on CSS and never wrap or move nodes.
+export function portalContent(shell: HTMLElement) {
+  if (!shell.classList.contains("glass-shell")) {
+    return shell.querySelector<HTMLElement>(":scope > .glass-surface__content");
+  }
+  if (shell.childElementCount !== 2 || !shell.querySelector(":scope > .glass-shell__paint") ||
+      Array.from(shell.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())) return null;
+  return shell.querySelector<HTMLElement>(":scope > :not(.glass-shell__paint)");
+}
+
 // Native uploads are scoped to the nearest canvas. A lower portal needs
 // its own small 2D source for the sharp content sampled by higher glass.
 // Keep the original content in the portal so focus and React events survive.
 export function createPortalInk(shell: HTMLElement, invalidate: () => void, failure: (error: unknown) => void) {
-  const label = shell.querySelector<HTMLElement>(":scope > .glass-surface__content");
+  const label = portalContent(shell);
   if (!label || shell.querySelector(":scope > [slot]") || label.querySelector("canvas, [drawable]")) {
     throw new Error("Unsupported portal content");
   }
@@ -41,7 +52,9 @@ export function createPortalInk(shell: HTMLElement, invalidate: () => void, fail
     owned.set(shadow, pass);
   }
 
-  let ready = false, disposed = false, ratio = 1, timer = 0;
+  const nativeRatio = () => Math.min(window.devicePixelRatio, 2);
+  let ratio = nativeRatio();
+  let ready = false, disposed = false, timer = 0;
   const resize = new ResizeObserver(request);
   function dispose() {
     if (disposed) return;
@@ -99,13 +112,13 @@ export function createPortalInk(shell: HTMLElement, invalidate: () => void, fail
   return {
     canvas,
     get ready() { return ready; },
-    setRatio(value: number) {
-      if (ratio === value) return;
-      ratio = value;
-      request();
-    },
     // An opacity-zero drawable still routes hit tests to its live controls.
-    present(visibleInWebGL: boolean) {
+    present(visibleInWebGL: boolean, dpr: number) {
+      const next = visibleInWebGL ? dpr : nativeRatio();
+      if (ratio !== next) {
+        ratio = next;
+        request();
+      }
       const opacity = visibleInWebGL && ready ? "0" : "1";
       if (canvas.style.opacity !== opacity) canvas.style.opacity = opacity;
     },

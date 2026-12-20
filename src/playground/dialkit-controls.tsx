@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Info } from "lucide-react";
 import { GlassShellBackdrop } from "../../registry/liquid-glass/compositions/glass-shell-backdrop";
 import { studioSections } from "../customizer-params";
-import { popupSettings, popupSurface } from "./popup-glass";
+import { popupSurface } from "./popup-glass";
 
 const webglOnly = new Set([
   "refThickness", "refDistance", "refFactor", "refSplay", "refDispersion", "blurEdge",
@@ -58,10 +58,9 @@ type Props = {
   fallback: boolean;
   automatic: boolean;
   popup: HTMLElement | null;
-  onTip: (node: HTMLElement | null) => void;
 };
 
-export function DialKitControls({ panel, fallback, automatic, popup, onTip }: Props) {
+export function DialKitControls({ panel, fallback, automatic, popup }: Props) {
   const [rows, setRows] = useState<Row[]>([]);
   const [tip, setTip] = useState<Tip | null>(null);
   const tooltip = useRef<HTMLDivElement>(null);
@@ -166,19 +165,17 @@ export function DialKitControls({ panel, fallback, automatic, popup, onTip }: Pr
     const above = rect.top - node.offsetHeight - 8;
     node.style.left = `${left}px`;
     node.style.top = `${above >= 8 ? above : Math.min(rect.bottom + 8, window.innerHeight - node.offsetHeight - 8)}px`;
-    onTip(node);
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", close);
     document.addEventListener("keydown", escape);
     document.addEventListener("pointerdown", outside, true);
     return () => {
-      onTip(null);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", close);
       document.removeEventListener("keydown", escape);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [tip, popup, onTip, rows, automatic, fallback]);
+  }, [tip, popup, rows, automatic, fallback]);
 
   return <>
     {rows.map(row => {
@@ -199,7 +196,7 @@ export function DialKitControls({ panel, fallback, automatic, popup, onTip }: Pr
     {tip && createPortal(
       <div ref={tooltip} popover="manual" id={id} role="tooltip" className="customizer-tip"
         onPointerEnter={cancel} onPointerLeave={deferClose}>
-        <GlassShellBackdrop material={popupSurface.material} fallbackSettings={popupSettings} />
+        <GlassShellBackdrop material={popupSurface.material} />
         <strong>{tip.row.label}</strong>
         {sections[tip.row.key] ?? hints[tip.row.key]}
         {reason(tip.row.key) && <small>{reason(tip.row.key)}</small>}

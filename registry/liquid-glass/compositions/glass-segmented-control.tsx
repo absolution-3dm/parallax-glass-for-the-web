@@ -14,8 +14,8 @@ import type {
   ReactNode,
 } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import LiquidGlass from "../liquid-glass";
-import type { GlassMaterialInput, GlassMaterialMode } from "../materials/materials";
+import LiquidGlass, { type GlassControlProps } from "../liquid-glass";
+import type { GlassMaterialInput } from "../materials/materials";
 import "./liquid-glass-compositions.css";
 
 /**
@@ -41,7 +41,7 @@ export type GlassSegmentedItem = {
   itemProps?: Record<string, string | number | boolean | undefined>;
 };
 
-export type GlassSegmentedControlProps = {
+export type GlassSegmentedControlProps = GlassControlProps & {
   items: GlassSegmentedItem[];
   value?: string;
   defaultValue?: string;
@@ -57,11 +57,8 @@ export type GlassSegmentedControlProps = {
   padding?: number;
   /** How far the pressed/dragged chip grows beyond its resting footprint, px. */
   radialExpansion?: number;
-  /** Material for the pill shell and the resting selection fill. */
-  material?: GlassMaterialInput;
   /** Material for the enlarged chip while pressed/dragged. */
   pressedMaterial?: GlassMaterialInput;
-  materialMode?: GlassMaterialMode;
   /** CSS expression from 0 to 1 controlling the navigation shell's sampler. */
   materialProgress?: string;
   /** Force the real pressed-glass layer on for stories and visual regression captures. */
@@ -120,6 +117,7 @@ export function GlassSegmentedControl({
   material = "navigation",
   pressedMaterial = "selectionPressed",
   materialMode = "dark",
+  renderer, pointerHighlight, reflectionWidth,
   materialProgress,
   pressedPreview = false,
   className = "",
@@ -454,6 +452,9 @@ export function GlassSegmentedControl({
       height={height}
       borderRadius={height / 2}
       material={material}
+      renderer={renderer}
+      pointerHighlight={pointerHighlight}
+      reflectionWidth={reflectionWidth}
       materialMode={materialMode}
       materialProgress={materialProgress}
       className={`glass-pill-surface glass-segmented-surface ${className}`.trim()}
@@ -493,6 +494,8 @@ export function GlassSegmentedControl({
               height="100%"
               borderRadius={chipFinalRadius}
               backdrop={false}
+              renderer={renderer}
+              pointerHighlight={false}
               material={pressedMaterial}
               materialMode={materialMode}
               className="glass-segmented-drag-surface"

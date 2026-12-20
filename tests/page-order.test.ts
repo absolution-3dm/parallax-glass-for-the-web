@@ -55,6 +55,10 @@ describe("automatic viewport", () => {
       expect(all.portals).toEqual(panels.slice(1));
       expect([...all.levels.values()]).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
       expect(all.watch).toEqual(panels);
+      // The top layer has priority even when every ordinary z-index is higher.
+      const modal = orderPage(host, [], panels.slice(1), "", panels[0]);
+      expect(modal.portals).toEqual([...panels.slice(2), panels[0]]);
+      expect(modal.levels.get(panels[0])).toBe(7);
       const pinned = orderPage(host, [hidden], panels, "");
       expect(pinned.passes).toBe(8);
       expect(pinned.portals).toEqual(panels.slice(2));

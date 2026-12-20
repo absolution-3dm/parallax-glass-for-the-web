@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 
@@ -75,27 +76,18 @@ export function useRouter() {
   return context;
 }
 
-export function Link({
-  to,
-  children,
-  className,
-  "aria-label": ariaLabel,
-}: {
-  to: string;
-  children: ReactNode;
-  className?: string;
-  "aria-label"?: string;
-}) {
+export function Link({ to, onClick, ...props }: Omit<ComponentProps<"a">, "href"> & { to: string }) {
   const { navigate } = useRouter();
 
   return (
     <a
       href={to}
-      className={className}
-      aria-label={ariaLabel}
+      {...props}
       onClick={(event) => {
+        onClick?.(event);
         if (
           event.defaultPrevented ||
+          (props.target && props.target !== "_self") ||
           event.button !== 0 ||
           event.metaKey ||
           event.altKey ||
@@ -107,8 +99,6 @@ export function Link({
         event.preventDefault();
         navigate(to);
       }}
-    >
-      {children}
-    </a>
+    />
   );
 }

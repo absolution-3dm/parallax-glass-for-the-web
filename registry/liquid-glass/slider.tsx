@@ -2,22 +2,23 @@
 
 import type { ComponentProps } from "react";
 import { Slider as Primitive } from "radix-ui";
-import { ControlSurface, type GlassControlProps } from "./control-surface";
+import { ControlSurface, splitControlProps, type GlassControlProps } from "./control-surface";
 
 export type GlassSliderProps = Omit<ComponentProps<typeof Primitive.Root>, "asChild" | "children"> &
   GlassControlProps & { thumbLabels?: readonly string[] };
 
 export function GlassSlider({
   value, defaultValue, min = 0, max = 100, className = "", thumbLabels,
-  material, materialMode = "dark", renderer, "aria-label": label,
-  "aria-labelledby": labelledBy, "aria-valuetext": valueText, ...props
+  "aria-label": label,
+  "aria-labelledby": labelledBy, "aria-valuetext": valueText, ...rest
 }: GlassSliderProps) {
+  const { glass, props } = splitControlProps(rest);
   const initial = defaultValue ?? [min];
   const values = value ?? initial;
   return (
     <Primitive.Root
       data-slot="slider"
-      data-mode={materialMode}
+      data-mode={glass.materialMode}
       className={`pg-slider ${className}`.trim()}
       value={value}
       defaultValue={initial}
@@ -32,12 +33,13 @@ export function GlassSlider({
         <Primitive.Thumb
           key={index}
           data-slot="slider-thumb"
+          data-glass-control=""
           className="pg-slider-thumb"
           aria-label={thumbLabels?.[index] ?? label}
           aria-labelledby={thumbLabels?.[index] ? undefined : labelledBy}
           aria-valuetext={valueText}
         >
-          <ControlSurface material={material} materialMode={materialMode} renderer={renderer} />
+          <ControlSurface {...glass} />
         </Primitive.Thumb>
       ))}
     </Primitive.Root>

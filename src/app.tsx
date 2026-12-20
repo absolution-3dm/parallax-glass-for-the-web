@@ -2,7 +2,7 @@
 
 import { Analytics } from "@vercel/analytics/react";
 import { AnimatePresence } from "motion/react";
-import { Playground } from "./playground";
+import { LandingPage } from "./landing";
 import { AutoGlassPage } from "./playground/auto-glass-page";
 import { GlassSupport } from "./playground/glass-support";
 import { CustomizePage } from "./playground/customize-page";
@@ -35,7 +35,7 @@ function AppRoutes() {
       case "/browser-support":
         return <BrowserSupportPage key="/browser-support" />;
       default:
-        return <Playground key="/" />;
+        return <LandingPage key="/" />;
     }
   })();
 

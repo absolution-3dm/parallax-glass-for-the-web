@@ -6,7 +6,7 @@ import { studioShell } from "../paint/studio-fallback";
 import type { StudioSettings } from "../studio/studio-settings";
 import { bindGlassPointer, glassBackdropFilter, glassSurfaceCssVars } from "../surface";
 import { resolveGlassMaterial, type GlassMaterialInput, type GlassMaterialMode } from "../materials/materials";
-import { useMorphMenuOptional } from "./morph-menu";
+import { useMorphMenuOptional } from "./morph-menu/context";
 import "../liquid-glass.css";
 import "./liquid-glass-compositions.css";
 
@@ -26,7 +26,7 @@ export function GlassShellBackdrop({
   const insideMenu = Boolean(useMorphMenuOptional());
   const paint = useRef<HTMLDivElement>(null);
   const css = useCssGlass(paint, true);
-  const { settings, usePresetBlur } = useGlassSettings(paint, undefined, fallbackSettings);
+  const { settings, usePresetBlur } = useGlassSettings(paint, undefined, fallbackSettings, true);
   const studio = css ? settings : undefined;
   const { blur, tint, fill } = resolveGlassMaterial(material, materialMode);
 

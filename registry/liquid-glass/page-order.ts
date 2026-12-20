@@ -95,7 +95,8 @@ export function selectLenses<T>(backdrops: ReadonlyMap<T, Backdrop<T>>, panels: 
   return { fixed: [...levels.keys()], levels, portals, passes };
 }
 
-export function orderPage(host: HTMLElement, bars: HTMLElement[], popups: HTMLElement[], selector: string): PageOrder {
+export function orderPage(host: HTMLElement, bars: HTMLElement[], popups: HTMLElement[], selector: string,
+  topLayer?: HTMLElement): PageOrder {
   const items = bars.flatMap(bar => [
     ...(bar.matches(selector) ? [bar] : []), ...bar.querySelectorAll<HTMLElement>(selector),
   ]);
@@ -105,6 +106,7 @@ export function orderPage(host: HTMLElement, bars: HTMLElement[], popups: HTMLEl
     .sort((a, b) => compareContexts(a.path, b.path)).map(item => item.node);
   const ordered = sort(items, host);
   const panels = sort(popups, document.body);
+  if (topLayer) panels.push(topLayer);
   const total = ordered.length + panels.length;
   const rects = new Map(ordered.map(shell => [shell, shell.getBoundingClientRect()]));
 

@@ -68,6 +68,7 @@ export function glassSurfaceCssVars({ blur, tint, fill }: GlassMaterialParams) {
 
 /** CSS fallback for shells without live WebGL lighting. */
 export function bindGlassPointer(surface: HTMLElement) {
+  const target = surface.parentElement?.hasAttribute("data-glass-control") ? surface.parentElement : surface;
   const clear = () => {
     surface.style.removeProperty("--glass-highlight-strength");
     // Fade at the last pointer position. Resetting coordinates here moves the
@@ -92,21 +93,21 @@ export function bindGlassPointer(surface: HTMLElement) {
     clear();
     if (event.pointerType === "mouse") update(event);
   };
-  surface.addEventListener("pointermove", update, { passive: true });
-  surface.addEventListener("pointerenter", update, { passive: true });
-  surface.addEventListener("pointerdown", update, { passive: true });
-  surface.addEventListener("pointerup", release);
-  surface.addEventListener("pointerleave", clear);
-  surface.addEventListener("pointercancel", clear);
+  target.addEventListener("pointermove", update, { passive: true });
+  target.addEventListener("pointerenter", update, { passive: true });
+  target.addEventListener("pointerdown", update, { passive: true });
+  target.addEventListener("pointerup", release);
+  target.addEventListener("pointerleave", clear);
+  target.addEventListener("pointercancel", clear);
   window.addEventListener("pointerup", release);
   window.addEventListener("blur", clear);
   return () => {
-    surface.removeEventListener("pointermove", update);
-    surface.removeEventListener("pointerenter", update);
-    surface.removeEventListener("pointerdown", update);
-    surface.removeEventListener("pointerup", release);
-    surface.removeEventListener("pointerleave", clear);
-    surface.removeEventListener("pointercancel", clear);
+    target.removeEventListener("pointermove", update);
+    target.removeEventListener("pointerenter", update);
+    target.removeEventListener("pointerdown", update);
+    target.removeEventListener("pointerup", release);
+    target.removeEventListener("pointerleave", clear);
+    target.removeEventListener("pointercancel", clear);
     window.removeEventListener("pointerup", release);
     window.removeEventListener("blur", clear);
     clear();

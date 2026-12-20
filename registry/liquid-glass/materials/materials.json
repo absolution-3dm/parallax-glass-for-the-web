@@ -44,6 +44,14 @@
         "fill": "#262626"
       }
     },
+    "primary": {
+      "base": "regular",
+      "overrides": {
+        "blur": 3,
+        "fill": "#0071e3",
+        "tint": 0.08
+      }
+    },
     "panel": {
       "base": "regular",
       "overrides": {

@@ -5,7 +5,7 @@ import { createViewportBudget } from "./viewport-budget";
 import { bindGlassOffset, setGlassOptics } from "../surface";
 import { createGlassBounds, MAX_PAGE_SHELLS, MAX_SHELLS } from "./glass-bounds";
 import {
-  createLayerTargets, createPortalCopy, foregroundFragment, inkArea, layerDamage, partitionLayers, pixels, union,
+  createLayerTargets, createPortalCopy, foregroundFragment, inkArea, layerDamage, partitionLayers, pixels, previewDamage, union, withShadow,
   type Area, type GlassLayer,
 } from "./glass-layers";
 import { vertexShader, fragmentShader } from "./refraction-shaders";
@@ -40,10 +40,7 @@ function lensArea(bounds: ReturnType<typeof createGlassBounds>, settings: Studio
       bottom = Math.max(bottom, rects[i + 1] + rects[i + 3]);
     }
   }
-  const tail = settings.shadowFactor > 0 ? 5 * settings.shadowExpand : 0;
-  const dx = settings.shadowX, dy = -settings.shadowY;
-  return { left: left + Math.min(0, dx - tail), top: top + Math.min(0, dy - tail),
-    right: right + Math.max(0, dx + tail), bottom: bottom + Math.max(0, dy + tail) };
+  return withShadow({ left, top, right, bottom }, settings);
 }
 
 // The underlay retains its last frame. A ray can only reach a changed
@@ -51,7 +48,11 @@ function lensArea(bounds: ReturnType<typeof createGlassBounds>, settings: Studio
 // backing pixels for edge coverage and rounding.
 function lensDamage(bounds: ReturnType<typeof createGlassBounds>, previous: Float32Array,
   settings: StudioSettings, first: number, stage: DOMRectReadOnly, w: number, h: number) {
-  const { x, y, width, height } = pixels(lensArea(bounds, settings, first, previous), stage, w, h);
+  return areaDamage(lensArea(bounds, settings, first, previous), stage, w, h);
+}
+
+function areaDamage(area: Area, stage: DOMRectReadOnly, w: number, h: number) {
+  const { x, y, width, height } = pixels(area, stage, w, h);
   const endX = x + width, endY = y + height;
   // Map through texture coordinates, including one more texel for linear
   // sampling when the parent and child use different pixel ratios.
@@ -144,6 +145,13 @@ function bindRefraction(gl: WebGL2RenderingContext, program: WebGLProgram) {
 }
 
 const contextOptions = { alpha: true, depth: false, stencil: false, antialias: false };
+
+// Portal and layout changes can retire several canvases before the next
+// garbage collection. Only the owner of a private context can release it.
+function releaseContext(gl: WebGL2RenderingContext) {
+  if (!gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+}
+
 type Preview = {
   canvas: DrawableCanvas;
   gl: DrawableGL;
@@ -169,6 +177,10 @@ export async function preparePreview(signal: AbortSignal): Promise<Preview | und
   if (!gl) return;
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
   const program = makeProgram(gl, fragmentShader(false), true);
+  const discard = (): undefined => {
+    gl.deleteProgram(program);
+    releaseContext(gl);
+  };
   try {
     gl.flush();
     const deadline = performance.now() + 2000;
@@ -177,13 +189,13 @@ export async function preparePreview(signal: AbortSignal): Promise<Preview | und
       if (signal.aborted || gl.isContextLost()) break;
       if (!parallel || gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
         checkProgram(gl, program);
-        return { canvas, gl, program, discard() { gl.deleteProgram(program); } };
+        return { canvas, gl, program, discard };
       }
       if (performance.now() >= deadline) break;
     }
-    gl.deleteProgram(program);
+    discard();
   } catch (error) {
-    gl.deleteProgram(program);
+    discard();
     throw error;
   }
 }
@@ -252,6 +264,7 @@ export function renderGlass(
     x: number; y: number; width: number; height: number;
   };
   let labels: Label[] = [];
+  const portalInk = new Map<HTMLElement, ReturnType<typeof createPortalInk>>();
   // A decorative preview has an inert, detached source. Never move
   // interactive foregrounds into one or into a nested drawable.
   if (outer && foregrounds.length) return prepared?.discard();
@@ -285,6 +298,7 @@ export function renderGlass(
   const texture = gl.createTexture();
   if (!texture) {
     gl.deleteProgram(program);
+    if (!target) releaseContext(gl);
     return;
   }
   const standard = bindRefraction(gl, program);
@@ -455,7 +469,10 @@ export function renderGlass(
     shells = next;
   }
   const changes = new MutationObserver(mutations => {
-    const controls = mutations.filter(m => m.target === popover || m.target === portalSurface || isForeground(m.target));
+    // Radix positions a slider thumb through its wrapper. A preview assigns
+    // planes to lenses only, but moving an ancestor also moves the lens.
+    const controls = mutations.filter(m => m.target === popover || m.target === portalSurface ||
+      isForeground(m.target) || (preview && shells.some(shell => m.target.contains(shell))));
     if (!controls.length) return;
     // The front portal moves as live DOM. Native drawable paint can reach
     // the compositor one frame later. Draw its new pose before composition,
@@ -508,15 +525,18 @@ export function renderGlass(
         foregrounds = nativeForegrounds;
         for (const item of foregrounds) item.dirty = true;
       }
-      // Only lower portal lettering has to enter the optical stack.
-      // The topmost panel keeps its foreground directly in the DOM.
       portalMotion?.abort();
       const motion = portalMotion = new AbortController();
-      const lower = page.portals.slice(0, -1);
-      for (const item of labels) {
-        if (item.portal && !lower.includes(item.shell)) item.portal.dispose();
+      // Keep a fixed shell's live slot through native menu toggles. Moving
+      // the controls into a new drawable on open drops a frame of text.
+      const front = page.portals.at(-1);
+      const projected = page.portals.filter(shell => shell !== front ||
+        (shell.classList.contains("glass-shell") && !shell.hasAttribute("popover")));
+      for (const [shell, ink] of portalInk) {
+        if (projected.includes(shell)) continue;
+        ink.dispose();
+        portalInk.delete(shell);
       }
-      const previous = labels;
       labels = [];
       const add = (shell: HTMLElement, node: HTMLElement) => {
         const item: Label = { shell, node, level: page.levels.get(shell)!, dirty: true,
@@ -533,23 +553,20 @@ export function renderGlass(
             mount.addEventListener("animationstart", followAnimation, { signal: motion.signal });
           }
         }
-        if (!lower.includes(shell)) continue;
-        const prior = previous.find(item => item.portal && item.shell === shell);
-        if (prior) {
-          prior.index = nativeForegrounds.length + labels.length;
-          prior.level = page.levels.get(shell)!;
-          prior.dirty = true;
-          labels.push(prior);
-        } else {
-          const item = add(shell, shell);
-          try {
-            item.portal = createPortalInk(shell, () => { item.dirty = true; invalidate(); }, fallback);
-          } catch (error) {
-            for (const old of previous) old.portal?.dispose();
-            throw error;
-          }
-          item.node = item.portal.canvas;
+        if (!projected.includes(shell)) continue;
+        let ink = portalInk.get(shell);
+        if (!ink) {
+          ink = createPortalInk(shell, () => {
+            // A front panel paints directly. Only a covering lens needs
+            // a new upload and a WebGL frame when its controls change.
+            const item = labels.find(label => label.shell === shell);
+            if (!item) return;
+            item.dirty = true;
+            invalidate();
+          }, fallback);
+          portalInk.set(shell, ink);
         }
+        if (shell !== front) add(shell, ink.canvas).portal = ink;
       }
       stack?.prune(new Set([...foregrounds, ...labels].map(item => item.node)));
       partitionChanged = true;
@@ -563,7 +580,9 @@ export function renderGlass(
   const moving = new Set<HTMLElement>();
   function followAnimation(event: Event) {
     const target = event.target;
-    if (!(target instanceof HTMLElement) || !isForeground(target)) return;
+    // The animated element can be the native control around a lens.
+    // Only the lens itself is assigned a plane in a page preview.
+    if (!(target instanceof HTMLElement)) return;
     if (!shells.some(shell => target.contains(shell) || shell.contains(target))) return;
     moving.add(target);
     if (!animationFrame) animationFrame = requestAnimationFrame(tick);
@@ -620,7 +639,8 @@ export function renderGlass(
     clearTimeout(restoreTimer);
     portalMotion?.abort();
     changes.disconnect();
-    for (const item of labels) item.portal?.dispose();
+    for (const ink of portalInk.values()) ink.dispose();
+    portalInk.clear();
     labels = [];
     resize.disconnect();
     strip?.dispose();
@@ -643,8 +663,9 @@ export function renderGlass(
       node.removeAttribute("drawable");
     }
     if (drawable.parentNode === source) {
-      const before = target ? null : canvas;
-      if (canvas.isConnected) container.moveBefore(drawable, before);
+      const before = canvas.parentNode === container ? canvas : null;
+      // A preview can be removed independently of its sibling source.
+      if (container.isConnected && source.isConnected) container.moveBefore(drawable, before);
       else container.insertBefore(drawable, before);
     }
     drawable.removeAttribute("drawable");
@@ -658,6 +679,7 @@ export function renderGlass(
     shellBlur?.dispose();
     gl.deleteTexture(texture);
     gl.deleteProgram(program);
+    if (!target) releaseContext(gl);
   }
 
   function restoreCss(reason: StopReason) {
@@ -832,7 +854,6 @@ export function renderGlass(
       // The child's content is its own native drawable. Only the outer
       // lettering goes through the child lens. Restore hit order on scroll.
       for (const item of labels) {
-        item.portal?.setRatio(dpr);
         const rect = item.shell.getBoundingClientRect();
         const x = rect.left - stage.left, y = rect.top - stage.top;
         if (resized || offset !== drawnOffset || x !== item.x || y !== item.y ||
@@ -1021,6 +1042,10 @@ export function renderGlass(
       }
       const passes = partition ?? [{ bounds, slots: [] }];
       let input = texture;
+      // A vacant top layer is a copy. Present the last real lens and its
+      // foreground directly until a popover needs to sample that result.
+      let last = passes.length - 1;
+      if (last && (page || (retain && last > 1)) && !passes[last].bounds.count) last--;
       // Both alternating targets contain the unchanged base outside the
       // upper lenses. Refresh every upper footprint so a previous pass can
       // never leak into the next frame, even when only the front pane moves.
@@ -1030,11 +1055,19 @@ export function renderGlass(
       if (clipStack) {
         for (let i = 1; i < passes.length; i++) first = Math.min(first, ...passes[i].slots);
       }
-      const local = canClip && (target || localStack) && (!stack || clipStack) && previousRects && previousCount === bounds.count && bounds.count > 0
-        ? lensDamage(bounds, previousRects, settings, first, stage, w, h)
-        : null;
+      const changed = bounds.changedMask | (lightChanged ? oldMask | pointer.mask : 0);
+      const clip = canClip && (target || localStack) && (!stack || clipStack) &&
+        previousCount === bounds.count && bounds.count > 0;
+      const split = clip && clipStack && ready && !uploaded && !foregrounds.length && !labels.length
+        ? previewDamage(bounds, previousRects!, passes, last, changed, settings, rayReach(settings),
+          Math.max(stage.width / w, stage.height / h))
+        : undefined;
+      const local = split ? areaDamage(split.total, stage, w, h)
+        : clip ? lensDamage(bounds, previousRects!, settings, first, stage, w, h) : null;
+      const separate = split && areaDamage(split.separate, stage, w, h);
       const region = inkRegion ? union(pendingRegion, inkRegion) : pendingRegion;
-      let sharedDamage: { x: number; y: number; width: number; height: number } | null = local;
+      let sharedDamage: { x: number; y: number; width: number; height: number } | null =
+        split && separate && split.resume > 1 ? separate : local;
       if (strip && bounds.count) {
         gl.clear(gl.COLOR_BUFFER_BIT);
         sharedDamage = lensDamage(bounds, bounds.rects, settings, 0, stage, w, h);
@@ -1043,10 +1076,6 @@ export function renderGlass(
         if (region && child) sharedDamage = viewportDamage(region, bounds, stage, w, h, firstRow, layerRows);
         else if (!region && lightChanged && bounds.count) sharedDamage = lensDamage(bounds, bounds.rects, settings, 0, stage, w, h);
       }
-      // A vacant top layer is a copy. Present the last real lens and its
-      // foreground directly until a popover needs to sample that result.
-      let last = passes.length - 1;
-      if (last && (page || (retain && last > 1)) && !passes[last].bounds.count) last--;
       stack?.resize(w, h);
       // Only the last two intermediate images survive ping-pong rendering.
       // Resume there when the change is confined to a foreground panel.
@@ -1054,7 +1083,6 @@ export function renderGlass(
       const stablePage = page && !layerChanged && !partitionChanged && !materialChanged && !resized && !uploaded &&
         !moved && !foregrounds.some(item => item.dirty) && offset === drawnOffset;
       if (stablePage && last) {
-        const changed = bounds.changedMask | (lightChanged ? oldMask | pointer.mask : 0);
         while (start < last && !passes[start].slots.some(slot => changed & (1 << slot)) &&
             !labels.some(item => item.level === start && item.dirty)) start++;
         if (start < last - 1) start = 0;
@@ -1081,7 +1109,7 @@ export function renderGlass(
       }
       // Only reuse intermediate pixels when each pass has its own target.
       // Deeper stacks overwrite the first target on their third pass.
-      let partial = retain && canClip && !partitionChanged && last <= 2 &&
+      let partial = !split && retain && canClip && !partitionChanged && last <= 2 &&
         !materials.some(item => item.shellBlur) && previousCount === bounds.count;
       // On a steady scroll, pass i writes into this frame's i-2 target.
       // Outside the combined footprints of i-1 and i, those pixels already
@@ -1092,6 +1120,8 @@ export function renderGlass(
       let priorPaint: Area | undefined;
       let area: Area | undefined;
       for (let index = start; index <= last; index++) {
+        if (split && index > 0 && index < split.resume) continue;
+        if (split && index === split.resume) input = stack!.target(index - 1).texture;
         const { bounds: group, slots } = passes[index];
         const material = materials[index];
         const intermediate = index < last ? stack!.target(index) : null;
@@ -1146,7 +1176,10 @@ export function renderGlass(
           }
         }
         const shader = scrollLayers && index && single && group.count === 1 ? single : standard;
-        const soft = index ? stack!.filter(input, group, material.blurRadius, reach, stage, stableInput, partial ? area : undefined) : filtered;
+        // A resumed final pass still owns the previous Gaussian targets.
+        const patch = index > 1 && index === last && split?.resume === index ? separate : undefined;
+        const soft = index ? stack!.filter(input, group, material.blurRadius, reach, stage, stableInput,
+          partial ? area : undefined, patch) : filtered;
         if (stack) {
           gl.useProgram(shader.program);
           gl.viewport(0, 0, w, h);
@@ -1261,6 +1294,12 @@ export function renderGlass(
         }
         if (damage) gl.disable(gl.SCISSOR_TEST);
         if (intermediate) input = intermediate.texture;
+        if (split && separate && index === 0) {
+          // Preserve the lower result even if the next frame moves an
+          // upper lens into range. No additional refraction draw is needed.
+          stack!.forward(separate, last, framebuffer);
+          sharedDamage = split.stack ? areaDamage(split.stack, stage, w, h) : null;
+        }
         if (destination) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
       if (stack) gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -1279,7 +1318,9 @@ export function renderGlass(
       }
       if ((shifted && !bounds.offsetOnly) || materialChanged) activate(bounds.active);
       if (page) {
-        for (const item of labels) item.portal?.present(bounds.active.includes(item.shell));
+        for (const [shell, ink] of portalInk) {
+          ink.present(shell !== front && bounds.active.includes(shell), dpr);
+        }
         const data = host.dataset;
         if (data.glassRatio !== dpr.toFixed(2)) data.glassRatio = dpr.toFixed(2);
         if (data.glassActive !== String(bounds.count)) data.glassActive = String(bounds.count);

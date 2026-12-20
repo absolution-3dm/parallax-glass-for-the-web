@@ -1,6 +1,6 @@
 "use client";
 
-import { GlassButton, type GlassButtonProps } from "./button";
+import { Button, type GlassButtonProps } from "./button";
 
 export type GlassIconButtonProps = Omit<GlassButtonProps, "size"> & {
   size?: "xs" | "sm" | "default" | "lg";
@@ -8,7 +8,7 @@ export type GlassIconButtonProps = Omit<GlassButtonProps, "size"> & {
 
 export function GlassIconButton({ size = "default", ...props }: GlassIconButtonProps) {
   return (
-    <GlassButton
+    <Button
       data-slot="icon-button"
       size={size === "default" ? "icon" : `icon-${size}`}
       {...props}

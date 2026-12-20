@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setGlassOffsetY, watchGlassPaint } from "../surface";
+import * as portalInk from "../portal-ink";
 import * as glassLayers from "./glass-layers";
 import { preparePreview, renderGlass } from "./render-glass";
 
@@ -14,8 +15,12 @@ function setup({
   scrolling = false, nested = false, decorative = false, sectioned = false, underlay = false, maxPixelRatio = 2,
   withPopover = false, layered = false, localScroll = false, pagePortal = false,
 } = {}, parentSection?: object) {
+  const loseContext = vi.fn();
   const gl = {
+    isContextLost: () => false,
+    getExtension: (name: string) => name === "WEBGL_lose_context" ? { loseContext } : null,
     BLEND: 8, ONE: 1, ONE_MINUS_SRC_ALPHA: 9, blendFunc: vi.fn(),
+    DRAW_FRAMEBUFFER: 6, COLOR_BUFFER_BIT: 7, NEAREST: 10, blitFramebuffer: vi.fn(),
     SCISSOR_TEST: 5, enable: vi.fn(), disable: vi.fn(), scissor: vi.fn(),
     NO_ERROR: 0, getError: vi.fn(() => 0), getParameter: () => 4096,
     createProgram: () => ({}), createShader: () => ({}), createTexture: () => ({}),
@@ -141,7 +146,7 @@ function setup({
     shells[1].left = x;
     notifyStyle?.();
   }
-  return { gl, canvas, source, container, host, shells, popover, runtime, report, onFallback, paint, outer, drawableCanvas,
+  return { gl, loseContext, canvas, source, container, host, shells, popover, runtime, report, onFallback, paint, outer, drawableCanvas,
     raster, sections, getContext, slot, ink, movePortal, page };
 }
 
@@ -173,6 +178,26 @@ function setupUnderlay() {
 }
 
 describe("stage paint lifecycle", () => {
+  it("releases a shared context exactly once when its owner unmounts", () => {
+    const { page, art } = setupUnderlay();
+    art.runtime.dispose();
+    expect(page.loseContext).not.toHaveBeenCalled();
+    page.runtime.dispose();
+    page.runtime.dispose();
+    expect(page.loseContext).toHaveBeenCalledOnce();
+  });
+
+  it("leaves lost contexts and contexts without explicit release alone", () => {
+    const lost = setup();
+    lost.gl.isContextLost = () => true;
+    lost.runtime.dispose();
+    expect(lost.loseContext).not.toHaveBeenCalled();
+    const unsupported = setup();
+    unsupported.gl.getExtension = () => null;
+    unsupported.runtime.dispose();
+    expect(unsupported.loseContext).not.toHaveBeenCalled();
+  });
+
   it("draws each stage once with the lower foreground between them and restores live controls", () => {
     const { gl, canvas, source, ink, slot, paint, runtime, shells } = setup({ layered: true });
     paint([source, ink]);
@@ -322,6 +347,52 @@ describe("stage paint lifecycle", () => {
     expect(gl.scissor).toHaveBeenCalledOnce();
     runtime.dispose();
     expect(ink.parentNode).toBe(slot);
+  });
+
+  it("keeps a fixed shell's controls in one drawable and uploads only below a menu", () => {
+    const { gl, canvas, page, shells, runtime, paint } = setupPortal();
+    const [bar, panel] = page.levels.keys();
+    const ink = {
+      canvas: { width: 120, height: 40 } as ReturnType<typeof portalInk.createPortalInk>["canvas"],
+      ready: true, present: vi.fn(), dispose: vi.fn(),
+    };
+    const create = vi.spyOn(portalInk, "createPortalInk").mockReturnValue(ink);
+    Object.assign(panel, { classList: { contains: (name: string) => name === "glass-shell" } });
+    const menu = { ...shells[1], dataset: {}, hasAttribute: (name: string) => name === "popover" } as unknown as HTMLElement;
+    function update(open: boolean) {
+      page.portals = open ? [panel, menu] : [panel];
+      page.levels = new Map([bar, ...page.portals].map((shell, i) => [shell, i]));
+      page.total = page.passes = page.levels.size;
+      runtime.update({ blurRadius: 1 }, null, null, page.portals.map((_, i) => ({ id: String(i) })));
+      paint();
+    }
+
+    update(false);
+    expect(create).toHaveBeenCalledOnce();
+    const repaint = create.mock.calls[0][1];
+    expect(ink.present).toHaveBeenLastCalledWith(false, 1);
+    expect(gl.texSubImage2D).not.toHaveBeenCalled();
+    canvas.requestPaint.mockClear();
+    repaint();
+    expect(canvas.requestPaint).not.toHaveBeenCalled();
+
+    update(true);
+    expect(ink.present).toHaveBeenLastCalledWith(true, 1);
+    expect(gl.texSubImage2D).toHaveBeenCalledOnce();
+    repaint();
+    paint();
+    expect(gl.texSubImage2D).toHaveBeenCalledTimes(2);
+
+    update(false);
+    expect(create).toHaveBeenCalledOnce();
+    expect(ink.dispose).not.toHaveBeenCalled();
+    expect(ink.present).toHaveBeenLastCalledWith(false, 1);
+    canvas.requestPaint.mockClear();
+    repaint();
+    expect(canvas.requestPaint).not.toHaveBeenCalled();
+    expect(gl.texSubImage2D).toHaveBeenCalledTimes(2);
+    runtime.dispose();
+    expect(ink.dispose).toHaveBeenCalledOnce();
   });
 
   it("draws the latest portal position before native paint and reuses the lower pass", () => {
@@ -584,7 +655,7 @@ describe("stage paint lifecycle", () => {
   });
 
   it("waits for preview linking without blocking other frames or touching an aborted preview", async () => {
-    const { gl, getContext, runtime, host, source, raster, report } = setup({ nested: true, decorative: true });
+    const { gl, getContext, runtime, host, source, raster, report, loseContext } = setup({ nested: true, decorative: true });
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (tick: FrameRequestCallback) => frames.push(tick));
     const advance = async () => {
@@ -595,7 +666,7 @@ describe("stage paint lifecycle", () => {
     const check = vi.fn((_program: WebGLProgram, property: number) => property === 2 ? ready : true);
     Object.assign(gl, {
       LINK_STATUS: 1, getProgramParameter: check, flush: vi.fn(), isContextLost: () => false,
-      getExtension: () => ({ COMPLETION_STATUS_KHR: 2 }),
+      getExtension: (name: string) => name === "WEBGL_lose_context" ? { loseContext } : { COMPLETION_STATUS_KHR: 2 },
     });
     getContext.mockClear();
     const cancelled = new AbortController();
@@ -620,6 +691,7 @@ describe("stage paint lifecycle", () => {
       {}, report, false, 2, prepared);
     expect(unsupported).toBeUndefined();
     expect(gl.deleteProgram).toHaveBeenCalledWith(prepared!.program);
+    expect(loseContext).toHaveBeenCalledOnce();
     gl.deleteProgram.mockClear();
 
     const interrupted = new AbortController();
@@ -628,6 +700,7 @@ describe("stage paint lifecycle", () => {
     interrupted.abort();
     await advance();
     expect(await inFlight).toBeUndefined();
+    expect(loseContext).toHaveBeenCalledTimes(2);
     expect(gl.deleteProgram).toHaveBeenCalledOnce();
     runtime.dispose();
   });
@@ -811,6 +884,64 @@ describe("stage paint lifecycle", () => {
     expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 450, 238);
     expect(gl.drawArrays).toHaveBeenCalledTimes(12);
     runtime.dispose();
+  });
+
+  it("retains a five-pass underlay and only filters pixels that a nearer lens can sample", () => {
+    const { page, art, gl } = setupUnderlay();
+    const { shells, runtime, source, host, paint } = art;
+    const layers = ["base", "one", "two", "three"].map(id => ({ id }));
+    // One free control, then five overlapping faces from back to front.
+    for (const [i, left] of [65, 675, 650, 610, 545, 480].entries()) {
+      if (!shells[i]) shells.push({ ...shells[1], dataset: {} });
+      const layer = layers[Math.max(0, i - 1)];
+      Object.assign(shells[i], { left, closest: (query: string) => query === "[data-glass-layer]"
+        ? layer && { dataset: { glassLayer: layer.id } } : host });
+    }
+    const settings = { blurRadius: 5, shadowExpand: 8 };
+    runtime.update(settings, null, null, layers);
+    paint([source]);
+    const move = (left: number, wave = false) => {
+      gl.drawArrays.mockClear();
+      gl.scissor.mockClear();
+      gl.blitFramebuffer.mockClear();
+      gl.texImage2D.mockClear();
+      shells[0].left = left;
+      if (wave) for (const pane of shells.slice(1)) pane.top -= 1;
+      host.dispatchEvent(new Event("scroll"));
+      paint();
+      expect(gl.texImage2D).not.toHaveBeenCalled();
+    };
+    move(85);
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    // Old left and new right, 5 shadow radii on each side and 2px AA.
+    expect(gl.scissor).toHaveBeenCalledWith(35, 83, 335, 185);
+    expect(gl.blitFramebuffer).toHaveBeenCalledTimes(2);
+    for (const args of gl.blitFramebuffer.mock.calls) {
+      expect(args.slice(0, 8)).toEqual([35, 83, 370, 268, 35, 83, 370, 268]);
+    }
+
+    move(165);
+    // Only the sharp exterior reflection can reach this shadow.
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    move(205);
+    // Now the blur reads it too. Update a strip in the existing grid.
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(gl.scissor.mock.calls[1][2]).toBeLessThan(80);
+    move(100, true);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(13);
+    expect(gl.scissor.mock.calls.at(-1)![0]).toBeGreaterThan(500);
+    expect(gl.blitFramebuffer).toHaveBeenCalledTimes(2);
+
+    // Paint overlap and a fresh background both require the normal stack.
+    move(310);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(13);
+    expect(gl.blitFramebuffer).not.toHaveBeenCalled();
+    gl.drawArrays.mockClear();
+    paint([source]);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(15);
+    expect(gl.blitFramebuffer).not.toHaveBeenCalled();
+    art.runtime.dispose();
+    page.runtime.dispose();
   });
 
   it("moves lit panes without DOM reads and restores their current CSS offset on teardown", () => {

@@ -102,10 +102,7 @@ export function previewCode({
   const overrides = Object.fromEntries(
     Object.entries(settings).filter(([key, value]) => siteDefaults[key as keyof StudioSettings] !== value),
   );
-  const stageProps = [];
-  if (renderer === "css") stageProps.push('renderer="css"');
-  else stageProps.push("settings={settings}");
-
+  const quality = renderer === "css" ? ' quality="css"' : "";
   const glassProps = [
     'width="min(340px, calc(100% - 32px))"',
     "height={180}",
@@ -114,31 +111,30 @@ export function previewCode({
     `materialMode="${materialMode}"`,
     Object.keys(material).length === 1
       ? `material="${material.preset}"`
-      : `material={${objectLiteral(material, "        ")}}`,
+      : `material={${objectLiteral(material, "          ")}}`,
   ];
   if (!pointerHighlight) glassProps.push("pointerHighlight={false}");
 
-  return `import { LiquidGlass } from "@/components/liquid-glass/liquid-glass";
-import { LiquidGlassStage } from "@/components/liquid-glass/liquid-glass-stage";
+  return `import { GlassRoot } from "@/components/liquid-glass/glass-root";
+import { LiquidGlass } from "@/components/liquid-glass/liquid-glass";
 
 const settings = ${Object.keys(overrides).length ? objectLiteral(overrides, "") : "{}"};
 
 export function GlassPreview() {
   return (
-    <LiquidGlassStage
-      style={{ height: 320, display: "grid", placeItems: "center" }}${stageProps.map(prop => "\n      " + prop).join("")}
-      backdrop={
-        <div style={{
-          height: "100%",
+    <GlassRoot settings={settings}${quality}>
+      <div style={{ position: "relative", height: 320, overflow: "hidden" }}>
+        <div aria-hidden="true" style={{
+          position: "absolute", inset: 0,
           background: "repeating-linear-gradient(125deg, #151035, " +
             "#716be9 68px, #fda77a 90px, #151035 128px)",
         }} />
-      }
-    >
-      <LiquidGlass
-        ${glassProps.join("\n        ")}
-      />
-    </LiquidGlassStage>
+        <LiquidGlass
+          style={{ position: "absolute", inset: 0, margin: "auto" }}
+          ${glassProps.join("\n          ")}
+        />
+      </div>
+    </GlassRoot>
   );
 }`;
 }

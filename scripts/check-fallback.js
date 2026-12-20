@@ -5,14 +5,17 @@ async page => {
   // A screenshot after the lens becomes lit misses the first native paint.
   // Read the shadow band on all four sides before the next upload replaces it.
   await page.addInitScript(() => {
-    const observer = new MutationObserver(() => {
-      const canvas = document.querySelector(".customizer-preview canvas:has(> [data-glass-layer=toolbar])");
-      if (!canvas) return;
-      observer.disconnect();
-      canvas.addEventListener("paint", () => {
-        const gl = canvas.getContext("webgl2");
+    const proto = WebGL2RenderingContext.prototype;
+    const draw = proto.drawArrays;
+    proto.drawArrays = function (...args) {
+      const result = draw.apply(this, args);
+      const canvas = this.canvas;
+      if (canvas.getRootNode?.().host?.matches(".customizer-layout") &&
+          !this.getParameter(this.FRAMEBUFFER_BINDING)) {
+        proto.drawArrays = draw;
+        const gl = this;
         const pixel = new Uint8Array(4);
-        const lens = canvas.querySelector(".customizer-preview__glass").getBoundingClientRect();
+        const lens = document.querySelector(".customizer-preview__glass").getBoundingClientRect();
         const rect = canvas.getBoundingClientRect();
         const dx = lens.width / 2 + 20, dy = lens.height / 2 + 20;
         window.firstShadow = [[0, dy], [0, -dy], [dx, 0], [-dx, 0]].map(([x, y]) => {
@@ -22,9 +25,9 @@ async page => {
             gl.RGBA, gl.UNSIGNED_BYTE, pixel);
           return Array.from(pixel);
         });
-      }, { once: true });
-    });
-    observer.observe(document, { childList: true, subtree: true });
+      }
+      return result;
+    };
   });
   await page.goto(new URL("/customize", url).href);
   const panel = page.locator(".dialkit-panel-inner");
@@ -62,13 +65,21 @@ async page => {
     await set("Bevel depth (px)", 26);
     await set("Refractive index", 2.45);
     const before = await geometry();
+    const live = await page.evaluateHandle(() => ({
+      preview: document.querySelector(".customizer-preview__glass"),
+      panel: document.querySelector(".dialkit-panel-inner"),
+      image: document.querySelector(".customizer-preview__scene"),
+    }));
+    const preserved = () => live.evaluate(({ preview, panel, image }) =>
+      preview.isConnected && panel.isConnected && image.isConnected && document.querySelectorAll("[data-glass-root]").length === 1);
     await toggle("Fallback only", "On");
     check(await geometry() === before, "Lens moved or changed contour");
+    check(await preserved(), "Switching to CSS remounted the page");
     const profile = node => {
       const s = getComputedStyle(node);
       return [s.borderRadius, s.cornerShape, s.backdropFilter, s.getPropertyValue("--glass-rim-width")];
     };
-    const [, shape, filter, rim] = await panel.evaluate(profile);
+    const [, shape, filter, rim] = await page.locator(".customizer-panel .dialkit-panel-wrapper").evaluate(profile);
     check(filter.includes("blur(3.333") && filter.includes("saturate(1.1)") && Number(rim) > 0,
       "Panel lost its Studio fallback");
     for (const trigger of ["preset-trigger", "select-trigger", "image-control", "color-swatch"]) {
@@ -133,7 +144,9 @@ async page => {
     await panel.getByRole("button", { name: "View JSX" }).click({ timeout: 2500 });
     const dialog = page.getByRole("dialog", { name: "Preview JSX" });
     await dialog.waitFor({ timeout: 2500 });
-    check((await dialog.locator("code").textContent()).includes("refThickness: 26"), "Stale JSX");
+    const jsx = await dialog.locator("code").textContent();
+    check(jsx.includes("refThickness: 26") && jsx.includes('<GlassRoot settings={settings} quality="css">') &&
+      !/LiquidGlassStage|backdrop=/.test(jsx), "Stale preview or renderer in exported JSX");
     for (const [name, file] of [["Download GlassPreview.tsx", "GlassPreview.tsx"], ["Download settings JSON", "glass-studio.json"]]) {
       const [download] = await Promise.all([
         page.waitForEvent("download", { timeout: 3000 }), dialog.getByRole("button", { name }).click(),
@@ -148,6 +161,7 @@ async page => {
     check(await slider("Refractive index").getAttribute("aria-valuenow") === "2.45", "Lost refraction setting");
     check(await slider("Refractive index").isEnabled(), "WebGL controls did not unlock");
     check(await lens.getAttribute("data-glass-optics") === "lit", "WebGL did not resume");
+    check(await preserved(), "Resuming WebGL remounted the page");
     return { firstShadow, disabled, geometry: before };
   } finally {
     await page.reload();

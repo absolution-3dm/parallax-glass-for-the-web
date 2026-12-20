@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
+import "./ios-pointer.css";
 
 const MAX_ATTRACTION_PX = 5;
 const ATTRACTION_CURVE_EXPONENT = 1.1;
@@ -190,7 +191,9 @@ function getAttractionTarget(target: EventTarget | null) {
 
   const explicit = target.closest<HTMLElement>("[data-ios-pointer-target]");
   if (explicit) {
-    if (explicit.matches(".site-hover-fill")) {
+    if (explicit.matches(':disabled, [aria-disabled="true"], [draggable="true"], [data-ios-pointer-attraction-disabled]')) return null;
+    // A slotted button owns its decorative lens, even inside a larger glass panel.
+    if (explicit.matches(".site-hover-fill, [data-glass-control]")) {
       return createAttractionTarget(explicit);
     }
     const element =
@@ -219,19 +222,58 @@ function getAttractionTarget(target: EventTarget | null) {
   return createAttractionTarget(element);
 }
 
-/**
- * Fine-pointer attraction: interactive controls ease toward the native cursor
- * and press-drag with a rubber-band squish. Uses the OS cursor (no custom lag
- * dot) so tracking stays 1:1.
- */
-export function IOSPointer() {
-  const targetRef = useRef<AttractedTarget | null>(null);
+// A standalone Button needs only press feedback. Mounting IOSPointer adds
+// proximity and hover for the page. Both share a single gesture controller.
+type Scope = "page" | "button";
+const subscribers = { page: 0, button: 0 };
+let running: { scope: Scope; stop: () => void } | undefined;
 
+function syncPointer() {
+  const scope = subscribers.page ? "page" : subscribers.button ? "button" : undefined;
+  if (running?.scope === scope) return;
+  running?.stop();
+  running = scope && { scope, stop: watchPointer(scope === "page") };
+}
+
+function usePointer(scope: Scope | false) {
   useEffect(() => {
-    const root = document.documentElement;
-    if (!window.matchMedia("(pointer: fine)").matches) return;
+    if (!scope) return;
+    subscribers[scope]++;
+    syncPointer();
+    return () => {
+      subscribers[scope]--;
+      syncPointer();
+    };
+  }, [scope]);
+}
 
-    root.classList.add("ios-pointer-ready");
+export function useButtonPress(enabled: boolean) {
+  usePointer(enabled && "button");
+}
+
+export function IOSPointer() {
+  usePointer("page");
+  return null;
+}
+
+function watchPointer(page: boolean) {
+  const media = window.matchMedia("(pointer: fine) and (prefers-reduced-motion: no-preference)");
+  let dispose: (() => void) | undefined;
+  function sync() {
+    dispose?.();
+    dispose = media.matches ? start() : undefined;
+  }
+  media.addEventListener("change", sync);
+  sync();
+  return () => {
+    media.removeEventListener("change", sync);
+    dispose?.();
+  };
+
+  function start() {
+    const root = document.documentElement;
+    let current: AttractedTarget | null = null;
+    if (page) root.classList.add("ios-pointer-ready");
 
     const controllers = new Set<AttractedTarget>();
     const companionControllers = new Map<HTMLElement, CompanionController>();
@@ -318,27 +360,19 @@ export function IOSPointer() {
       proximityCandidatesDirty = true;
     };
     const proximityObserver = new MutationObserver(invalidateProximityCandidates);
-    proximityObserver.observe(document.body, {
-      attributeFilter: [
-        "data-ios-pointer-attraction-disabled",
-        "data-ios-pointer-exit-margin",
-        "data-ios-pointer-hit-area",
-        "data-ios-pointer-max-attraction",
-        "data-ios-pointer-proximity",
-        "data-ios-pointer-target",
-        "disabled",
-      ],
-      attributes: true,
-      childList: true,
-      subtree: true,
-    });
-    window.addEventListener("resize", invalidateProximityCandidates, {
-      passive: true,
-    });
-    window.addEventListener("scroll", invalidateProximityCandidates, {
-      capture: true,
-      passive: true,
-    });
+    if (page) {
+      proximityObserver.observe(document.body, {
+        attributeFilter: [
+          "data-ios-pointer-attraction-disabled", "data-ios-pointer-exit-margin",
+          "data-ios-pointer-hit-area", "data-ios-pointer-max-attraction",
+          "data-ios-pointer-proximity", "data-ios-pointer-target",
+          "disabled", "aria-disabled", "draggable",
+        ],
+        attributes: true, childList: true, subtree: true,
+      });
+      window.addEventListener("resize", invalidateProximityCandidates, { passive: true });
+      window.addEventListener("scroll", invalidateProximityCandidates, { capture: true, passive: true });
+    }
 
     const finishCompanionController = (controller: CompanionController) => {
       if (controller.frame !== null) cancelAnimationFrame(controller.frame);
@@ -597,14 +631,14 @@ export function IOSPointer() {
     };
 
     const clearTarget = () => {
-      const active = targetRef.current;
+      const active = current;
       if (!active) return;
       releaseController(active);
-      targetRef.current = null;
+      current = null;
     };
 
     const cancelAttraction = (event: Event) => {
-      const active = targetRef.current;
+      const active = current;
       if (
         !(event.target instanceof HTMLElement) ||
         !active ||
@@ -622,7 +656,7 @@ export function IOSPointer() {
         else active.companion.removeAttribute("data-ios-pointer-hover-active");
       }
       finishController(active);
-      targetRef.current = null;
+      current = null;
     };
 
     const attractTarget = (
@@ -636,8 +670,8 @@ export function IOSPointer() {
       clientX: number,
       clientY: number,
     ) => {
-      if (targetRef.current?.element !== element) {
-        const previous = targetRef.current;
+      if (current?.element !== element) {
+        const previous = current;
         const companion =
           element
             .closest<HTMLElement>('[role="menu"]')
@@ -662,7 +696,7 @@ export function IOSPointer() {
           returning.vy = 0;
         }
         element.setAttribute("data-ios-pointer-attracted", "");
-        targetRef.current = returning ?? {
+        current = returning ?? {
           companion,
           element,
           hitArea,
@@ -686,17 +720,17 @@ export function IOSPointer() {
           pressV: 0,
           pressTarget: 0,
         };
-        targetRef.current.companion = companion;
-        targetRef.current.hitArea = hitArea;
-        targetRef.current.exitMargin = exitMargin;
-        targetRef.current.maxAttraction = maxAttraction;
-        targetRef.current.proximity = proximity;
-        targetRef.current.exiting = false;
-        controllers.add(targetRef.current);
+        current.companion = companion;
+        current.hitArea = hitArea;
+        current.exitMargin = exitMargin;
+        current.maxAttraction = maxAttraction;
+        current.proximity = proximity;
+        current.exiting = false;
+        controllers.add(current);
         root.classList.add("ios-pointer-attracting");
       }
 
-      const active = targetRef.current;
+      const active = current;
       if (!active) return;
 
       // Menu items use a stationary wrapper for hit testing. Other controls
@@ -781,14 +815,14 @@ export function IOSPointer() {
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
 
-      const pressed = targetRef.current;
-      if (pressed?.pressing) {
-        updatePressDrag(pressed, event.clientX, event.clientY);
+      if (current?.pressing) {
+        updatePressDrag(current, event.clientX, event.clientY);
         return;
       }
 
+      if (!page) return;
       let target = getAttractionTarget(event.target);
-      const active = targetRef.current;
+      const active = current;
       // A MorphMenu shell grows from a compact trigger into the full panel.
       // Retaining it through the generic exit margin would make that entire
       // panel keep following the cursor after expansion.
@@ -828,21 +862,21 @@ export function IOSPointer() {
     const onPointerLeave = () => {
       // A held button keeps deforming even if the cursor leaves the window;
       // only release ends it. Idle hover attraction still clears normally.
-      if (targetRef.current?.pressing) return;
+      if (current?.pressing) return;
       clearTarget();
     };
 
-    let suppressClick = false;
-
+    let dragged: HTMLElement | null = null;
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      dragged = null;
+      if (event.pointerType !== "mouse" || event.button !== 0 || event.defaultPrevented) return;
+      if (!page && (!(event.target instanceof Element) ||
+        !event.target.closest("[data-glass-control][data-ios-pointer-target]"))) return;
       const target = getAttractionTarget(event.target);
-      // Phase 1: only the standalone glass pills deform on press. The nav's
-      // selected fill (.site-hover-fill) is handled separately.
       if (!target || target.element.matches(".site-hover-fill")) return;
 
       attractTarget(target, event.clientX, event.clientY);
-      const active = targetRef.current;
+      const active = current;
       if (!active) return;
       active.pressing = true;
       active.pressOriginX = event.clientX;
@@ -852,35 +886,40 @@ export function IOSPointer() {
       updatePressDrag(active, event.clientX, event.clientY);
     };
 
-    const endPress = (event: PointerEvent) => {
-      const active = targetRef.current;
-      if (!active?.pressing) return;
-      active.pressing = false;
-      active.pressTarget = 0;
-      // A meaningful drag shouldn't also fire the control's click/navigation.
-      if (active.maxTravel > PRESS_CLICK_CANCEL_PX) suppressClick = true;
-      // Hand back to hover routing: re-evaluate the release position so the
-      // control eases from its dragged pose to the resting hover offset (or
-      // clears if the pointer ended outside).
-      onPointerMove(event);
+    const cancelPress = () => {
+      const active = current;
+      if (active) {
+        active.pressing = false;
+        active.pressTarget = 0;
+      }
+      dragged = null;
+      clearTarget();
     };
 
+    const endPress = (event: PointerEvent) => {
+      const active = current;
+      if (!active?.pressing || event.pointerType !== "mouse" || event.button !== 0) return;
+      active.pressing = false;
+      active.pressTarget = 0;
+      if (active.maxTravel > PRESS_CLICK_CANCEL_PX) dragged = active.hitArea;
+      if (page) onPointerMove(event);
+      else clearTarget();
+    };
+
+    // A drag may end outside the button and produce no click. Never
+    // swallow the next press, keyboard activation or an unrelated link.
     const onClickCapture = (event: MouseEvent) => {
-      if (!suppressClick) return;
-      suppressClick = false;
+      const target = dragged;
+      dragged = null;
+      if (!target || !event.detail || !event.composedPath().includes(target)) return;
       event.preventDefault();
       event.stopPropagation();
     };
 
-    // Press-drag reads raw pointermove, not Motion's `drag` (which already
-    // swallows this). Without it, the browser's native drag-and-drop hijacks
-    // the gesture — an <img>/link ghost-drag starts instead of the button
-    // deforming. `-webkit-user-drag: none` in CSS covers Blink/WebKit; this
-    // covers Firefox (which ignores that property) and any el that slips
-    // through the CSS selector scope.
+    // Prevent the browser from taking over an elastic press as a link or image drag.
     const onDragStart = (event: DragEvent) => {
       if (!(event.target instanceof Element)) return;
-      if (event.target.closest("[data-ios-pointer-target], .site-hover-fill")) {
+      if (current?.pressing || (page && event.target.closest(".site-hover-fill"))) {
         event.preventDefault();
       }
     };
@@ -889,7 +928,8 @@ export function IOSPointer() {
     window.addEventListener("pointerleave", onPointerLeave, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("pointerup", endPress, { passive: true });
-    window.addEventListener("pointercancel", endPress, { passive: true });
+    window.addEventListener("pointercancel", cancelPress, { passive: true });
+    window.addEventListener("blur", cancelPress);
     window.addEventListener("click", onClickCapture, true);
     window.addEventListener("dragstart", onDragStart);
     window.addEventListener(IOS_POINTER_CANCEL_ATTRACTION_EVENT, cancelAttraction);
@@ -899,8 +939,8 @@ export function IOSPointer() {
       for (const controller of companionControllers.values()) {
         finishCompanionController(controller);
       }
-      targetRef.current = null;
-      root.classList.remove("ios-pointer-ready");
+      current = null;
+      if (page) root.classList.remove("ios-pointer-ready");
       proximityObserver.disconnect();
       window.removeEventListener("resize", invalidateProximityCandidates);
       window.removeEventListener("scroll", invalidateProximityCandidates, true);
@@ -908,12 +948,11 @@ export function IOSPointer() {
       window.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointerup", endPress);
-      window.removeEventListener("pointercancel", endPress);
+      window.removeEventListener("pointercancel", cancelPress);
+      window.removeEventListener("blur", cancelPress);
       window.removeEventListener("click", onClickCapture, true);
       window.removeEventListener("dragstart", onDragStart);
       window.removeEventListener(IOS_POINTER_CANCEL_ATTRACTION_EVENT, cancelAttraction);
     };
-  }, []);
-
-  return null;
+  }
 }

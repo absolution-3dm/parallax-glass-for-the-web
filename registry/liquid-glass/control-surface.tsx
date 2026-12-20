@@ -1,9 +1,16 @@
 "use client";
 
-import { LiquidGlass, type LiquidGlassProps } from "./liquid-glass";
+import { LiquidGlass, type GlassControlProps } from "./liquid-glass";
 import "./controls.css";
 
-export type GlassControlProps = Pick<LiquidGlassProps, "material" | "materialMode" | "renderer">;
+export type { GlassControlProps } from "./liquid-glass";
+
+/** Keep optical props off the underlying DOM or Radix element. */
+export function splitControlProps<T extends GlassControlProps>({
+  material, materialMode = "dark", renderer, pointerHighlight, reflectionWidth, ...props
+}: T) {
+  return { props, glass: { material, materialMode, renderer, pointerHighlight, reflectionWidth } };
+}
 
 /** Keep the native control in charge of layout, events, focus and refs. */
 export function ControlSurface({ material = "control", ...props }: GlassControlProps) {

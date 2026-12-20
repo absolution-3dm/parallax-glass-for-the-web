@@ -98,6 +98,7 @@ function mountScene(host: HTMLElement, plan: ScenePlan, module: typeof import(".
 }
 
 function watchScene(host: HTMLElement, plan: ScenePlan, opts: Options) {
+  const sections = Array.from(plan.regions?.children ?? []);
   let active: ReturnType<typeof mountScene> | undefined;
   let started = false, disposed = false;
   const stop = observeNearViewport(host, near => {
@@ -112,7 +113,10 @@ function watchScene(host: HTMLElement, plan: ScenePlan, opts: Options) {
   });
   return {
     matches(next?: ScenePlan) {
-      return next?.mode === plan.mode && next.regions === plan.regions && next.native === plan.native && next.planes.length === plan.planes.length;
+      if (next?.mode !== plan.mode || next.regions !== plan.regions || next.native !== plan.native ||
+          next.planes.length !== plan.planes.length) return false;
+      const children = next.regions?.children;
+      return !children || (children.length === sections.length && sections.every((node, i) => children[i] === node));
     },
     update(next: ScenePlan, options: Options) {
       plan = next;
@@ -167,7 +171,8 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
         // A DOM move can change the tie-breaker without any z-index edits.
         return [...addedNodes, ...removedNodes].some(n => n instanceof HTMLElement && ordering.has(n));
       }
-      return target instanceof HTMLElement && (attributeName?.startsWith("data-glass-") ||
+      return target instanceof HTMLElement && (attributeName === "open" || attributeName === "popover" ||
+        attributeName?.startsWith("data-glass-") ||
         (ordering.has(target) && order(target) !== ordering.get(target)));
     })) sync();
   });
@@ -182,7 +187,7 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
       for (let node: HTMLElement | null = shell; node && node !== document.body; node = node.parentElement) {
         ordering.set(node, order(node));
         mounts.observe(node, { attributes: true,
-          attributeFilter: ["class", "style", "hidden", "data-glass-css", "data-glass-backdrop"] });
+          attributeFilter: ["class", "style", "hidden", "open", "popover", "data-glass-css", "data-glass-backdrop"] });
       }
     }
     ancestors = new WeakSet();
@@ -228,12 +233,18 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
   });
   observer.observe(root, { subtree: true, childList: true, attributes: true,
     attributeFilter: ["data-glass-backdrop", "data-glass-css", "class", "style", "hidden"] });
+  // showPopover() changes the pseudo-class without changing an attribute.
+  const toggle = (event: Event) => {
+    if (event.target instanceof HTMLElement && portals.has(event.target)) sync();
+  };
+  document.addEventListener("toggle", toggle, true);
   window.addEventListener("resize", sync);
   sync();
   return {
     sync,
     update(next: Options) { options = next; sync(); },
     dispose() {
+      document.removeEventListener("toggle", toggle, true);
       window.removeEventListener("resize", sync);
       observer.disconnect();
       mounts.disconnect();

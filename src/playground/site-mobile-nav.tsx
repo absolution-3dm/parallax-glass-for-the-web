@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Menu01Icon } from "@hugeicons/core-free-icons";
-import { GlassIconPill } from "../../registry/liquid-glass/compositions/glass-icon-pill";
+import { IconButton } from "../../registry/liquid-glass/icon-button";
 import { GlassMaterial } from "../../registry/liquid-glass/glass-root";
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
 import { topNavigationItems } from "./data";
@@ -73,27 +73,25 @@ export function SiteMobileNav({ activeValue, onNavigate }: {
 
   return (
     <>
-      <GlassIconPill size={44}>
-        <button
-          ref={triggerRef}
-          type="button"
-          className="site-nav-mobile__icon"
-          aria-label={open ? "Close navigation" : "Open navigation"}
-          aria-expanded={open}
-          aria-controls={open ? "site-nav-mobile-menu" : undefined}
-          onClick={() => setOpen(value => !value)}
-        >
-          <HugeiconsIcon
-            icon={Menu01Icon}
-            altIcon={Cancel01Icon}
-            showAlt={open}
-            size={20}
-            color="currentColor"
-            strokeWidth={1.75}
-            aria-hidden
-          />
-        </button>
-      </GlassIconPill>
+      <IconButton
+        material="navigation"
+        ref={triggerRef}
+        className="site-nav-mobile__icon"
+        aria-label={open ? "Close navigation" : "Open navigation"}
+        aria-expanded={open}
+        aria-controls={open ? "site-nav-mobile-menu" : undefined}
+        onClick={() => setOpen(value => !value)}
+      >
+        <HugeiconsIcon
+          icon={Menu01Icon}
+          altIcon={Cancel01Icon}
+          showAlt={open}
+          size={20}
+          color="currentColor"
+          strokeWidth={1.75}
+          aria-hidden
+        />
+      </IconButton>
 
       {open && createPortal(
         <div className="site-nav-mobile__panel" ref={panelRef}>

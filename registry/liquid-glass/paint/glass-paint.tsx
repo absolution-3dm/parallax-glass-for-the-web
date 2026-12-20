@@ -19,7 +19,7 @@ export const GlassMaterialContext = createContext<StageMaterial | null>(null);
 
 // Match partitionLayers: an explicit layer replaces the stage overrides,
 // and both resolve against the same defaults as the WebGL passes.
-export function useGlassSettings(ref: RefObject<HTMLElement | null>, layer?: string, override?: Partial<StudioSettings>) {
+export function useGlassSettings(ref: RefObject<HTMLElement | null>, layer?: string, override?: Partial<StudioSettings>, parentShell = false) {
   const stage = useContext(GlassMaterialContext);
   const [ancestor, setAncestor] = useState<string>();
   const layers = stage?.layers;
@@ -28,9 +28,10 @@ export function useGlassSettings(ref: RefObject<HTMLElement | null>, layer?: str
   const register = stage?.register;
   const local = stage?.local;
   useLayoutEffect(() => {
-    const node = ref.current;
-    if (node && register) return register(node.closest<HTMLElement>(".glass-shell") ?? node, local);
-  }, [ref, register, local]);
+    // A shell backdrop applies its parent's class in a later layout effect.
+    const node = parentShell ? ref.current?.parentElement : ref.current;
+    if (node && register) return register(node, local);
+  }, [ref, register, local, parentShell]);
   useLayoutEffect(() => {
     if (layers?.length && !layer) {
       setAncestor(ref.current?.closest<HTMLElement>("[data-glass-layer]")?.dataset.glassLayer);

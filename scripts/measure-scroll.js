@@ -25,7 +25,7 @@ async page => {
     await tab.emulateMedia({ reducedMotion: "no-preference" });
     await tab.mouse.move(360, 460);
     await tab.goto(url.origin);
-    await tab.waitForSelector('.hero-orbit__capsule-glass[data-glass-optics="lit"]');
+    await tab.waitForSelector('.plate[data-glass-optics="lit"]');
     await tab.waitForTimeout(1500);
     const distance = await tab.evaluate(() => document.documentElement.scrollHeight - innerHeight);
     if (distance < 1000) throw new Error("Expected a scrollable homepage");
@@ -74,14 +74,14 @@ async page => {
       await tab.waitForTimeout(450);
     }
     const cards = await tab.evaluate(() => ({
-      count: document.querySelectorAll(".showcase-card").length,
-      webgl: document.querySelectorAll('.showcase-card[data-glass-renderer="webgl"], .showcase-card [data-glass-renderer="webgl"]').length,
-      liveMaterials: document.querySelectorAll(".material-grid [data-glass-renderer]").length,
-      staticMaterials: [...document.querySelectorAll(".material-preview img")].filter(img =>
-        img.complete && img.naturalWidth > 0 && !img.closest("article").querySelector("canvas") &&
-        !img.closest("article").shadowRoot?.querySelector("canvas")
+      count: document.querySelectorAll(".live-example, .optics-gallery figure").length,
+      webgl: document.querySelectorAll('.live-example[data-glass-renderer="webgl"], .live-example [data-glass-renderer="webgl"]').length,
+      liveMaterials: document.querySelectorAll(".optics-gallery [data-glass-renderer]").length,
+      staticMaterials: [...document.querySelectorAll(".optics-gallery img")].filter(img =>
+        img.complete && img.naturalWidth > 0 && !img.closest("figure").querySelector("canvas") &&
+        !img.closest("figure").shadowRoot?.querySelector("canvas")
       ).length,
-      images: [...document.querySelectorAll(".showcase-card__scene")].map(img => img.naturalWidth),
+      images: [...document.querySelectorAll(".demo-image img")].map(img => img.naturalWidth),
       dpr: devicePixelRatio,
     }));
     if (cards.liveMaterials !== 0 || cards.staticMaterials !== 6 || cards.webgl !== 1 ||

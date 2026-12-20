@@ -17,7 +17,7 @@ export const seoRoutes = [
     path: "/liquid-glass-react",
     title: "How to Use Liquid Glass in React | Parallax Glass",
     description:
-      "Build a frosted React button with LiquidGlass. Use LiquidGlassStage to refract the background with WebGL while keeping labels sharp and controls interactive.",
+      "Install a React glass button with shadcn. Wrap your app in GlassRoot to enable automatic refraction and keep labels sharp and controls interactive.",
     heading: "Liquid Glass React Component",
   },
   {

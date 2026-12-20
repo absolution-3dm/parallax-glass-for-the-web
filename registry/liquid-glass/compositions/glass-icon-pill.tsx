@@ -1,19 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import LiquidGlass from "../liquid-glass";
-import type {
-  GlassMaterialInput,
-  GlassMaterialMode,
-} from "../materials/materials";
+import LiquidGlass, { type GlassControlProps } from "../liquid-glass";
 import "./liquid-glass-compositions.css";
 
-export type GlassIconPillProps = {
+export type GlassIconPillProps = GlassControlProps & {
   children?: ReactNode;
   size?: number;
   className?: string;
-  material?: GlassMaterialInput;
-  materialMode?: GlassMaterialMode;
 };
 
 export function GlassIconPill({
@@ -21,7 +15,7 @@ export function GlassIconPill({
   size = 48,
   className = "",
   material = "navigation",
-  materialMode = "dark",
+  ...glass
 }: GlassIconPillProps) {
   return (
     <LiquidGlass
@@ -29,7 +23,7 @@ export function GlassIconPill({
       height={size}
       borderRadius={size / 2}
       material={material}
-      materialMode={materialMode}
+      {...glass}
       className={`glass-pill-surface ${className}`.trim()}
     >
       {children}

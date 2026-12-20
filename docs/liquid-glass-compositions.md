@@ -7,7 +7,7 @@ can also move controls outside the glass components.
 
 | Registry item | Main export | Motion dependency |
 | --- | --- | --- |
-| `liquid-glass` | `LiquidGlass`, `LiquidGlassStage` | No |
+| `liquid-glass` | `GlassRoot`, `LiquidGlass`, `LiquidGlassStage` | No |
 | `liquid-glass-icon-pill` | `GlassIconPill` | No |
 | `liquid-glass-magnetic-pointer` | `IOSPointer` | No |
 | `liquid-glass-navigation` | `GlassSegmentedControl` | Yes |
@@ -74,7 +74,10 @@ export function CloseButton({ onClose }: { onClose: () => void }) {
 }
 ```
 
-For magnetic motion, install `liquid-glass-magnetic-pointer` and mount
+Registry `Button` and `IconButton` include elastic press and drag feedback
+on fine pointers. Dragging moves the control by up to 8 CSS pixels.
+Set `pointerAttraction={false}` to keep the simple press.
+For hover attraction, install `liquid-glass-magnetic-pointer` and mount
 `<IOSPointer />` once near the root. Import it from
 `components/liquid-glass/compositions/ios-pointer`. Buttons and links
 inside glass follow the native cursor on fine-pointer devices. Mark
@@ -96,22 +99,20 @@ spring return.
 ## Expanding menu
 
 Place `MorphMenu.Trigger` and `MorphMenu.Content` inside
-`MorphMenu.Container`, under `MorphMenu.Root`. Use the container’s
-`backdrop` slot for `GlassShellBackdrop`. It applies the material to both the fixed trigger and the popup panel.
+`MorphMenu.Container`, under `MorphMenu.Root`. Both surfaces use the
+`panel` material by default. Set `material` and `materialMode` on the
+container to change both. Supply a custom `backdrop` to replace the
+built-in `GlassShellBackdrop` or use `backdrop={null}` for a plain container.
 Click the trigger to toggle the panel. Both surfaces retain their dimensions
 when the pointer moves over them, with `offset` setting the gap.
 
 ```tsx
-import { GlassShellBackdrop } from "@/components/liquid-glass/compositions/glass-shell-backdrop"
 import { MorphMenu } from "@/components/liquid-glass/compositions/morph-menu"
 
 export function ProjectMenu({ onSave }: { onSave: () => void }) {
   return (
     <MorphMenu.Root direction="bottom" anchor="start">
-      <MorphMenu.Container
-        menuWidth={180}
-        backdrop={<GlassShellBackdrop material="panel" />}
-      >
+      <MorphMenu.Container menuWidth={180}>
         <MorphMenu.Trigger aria-label="Project actions">•••</MorphMenu.Trigger>
         <MorphMenu.Content style={{ padding: 16 }}>
           <MorphMenu.Item onSelect={onSave}>Save project</MorphMenu.Item>
@@ -127,11 +128,13 @@ Escape and outside presses dismiss the menu by default. Use `open` and
 
 ## Adding refraction
 
-The components work on their own with CSS. To refract a shared background,
-put the controls inside a [`LiquidGlassStage`](../README.md#a-refractive-stage).
-Pass the scene to the stage’s `backdrop` prop. Size it to cover the full
-drag area or the expanded menu, including space for the rim.
+Wrap your app once in [`GlassRoot`](../README.md#automatic-glass).
+Keep artwork and controls in separate layers of a positioned, clipped
+card or use fixed navigation alongside the page content. Give the scene
+room for the full drag area or expanded menu. Standalone components use CSS.
 
+For explicit layers, [`LiquidGlassStage`](../README.md#a-refractive-stage)
+still accepts a `backdrop` prop.
 Each stage draws up to eight visible glass surfaces in one WebGL draw.
 A pressed chip occupies one slot. The shader also draws one
 segmented selection. Additional controls keep their CSS lighting. The stage uses

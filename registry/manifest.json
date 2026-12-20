@@ -7,7 +7,7 @@
       "name": "liquid-glass",
       "type": "registry:ui",
       "title": "Parallax Glass",
-      "description": "React glass surfaces with light and dark CSS materials, pointer lighting and a WebGL 2 stage for refraction, dispersion and reflections.",
+      "description": "React glass surfaces with automatic GlassRoot refraction, CSS fallback and an optional explicit WebGL 2 stage.",
       "files": [
         "liquid-glass.tsx",
         "liquid-glass.css",
@@ -61,6 +61,7 @@
       "description": "Magnetic attraction and press feedback for fine pointers, using the native cursor.",
       "files": [
         "compositions/ios-pointer.tsx",
+        "compositions/ios-pointer.css",
         "compositions/liquid-glass-compositions.css"
       ]
     },
@@ -114,6 +115,7 @@
         "compositions/morph-menu/root.tsx",
         "compositions/morph-menu/index.ts",
         "compositions/ios-pointer.tsx",
+        "compositions/ios-pointer.css",
         "compositions/liquid-glass-compositions.css"
       ]
     },
@@ -121,7 +123,7 @@
       "name": "button",
       "type": "registry:ui",
       "title": "Parallax Glass Button",
-      "description": "Glass action with size, variant and asChild support.",
+      "description": "A glass button or slotted link with elastic press feedback and automatic refraction under GlassRoot.",
       "dependencies": [
         "radix-ui"
       ],
@@ -129,6 +131,8 @@
       "files": [
         "control-surface.tsx",
         "controls.css",
+        "compositions/ios-pointer.tsx",
+        "compositions/ios-pointer.css",
         "button.tsx"
       ]
     },
@@ -136,7 +140,7 @@
       "name": "icon-button",
       "type": "registry:ui",
       "title": "Parallax Glass Icon Button",
-      "description": "Circular button with an accessible name.",
+      "description": "A circular glass button with a required accessible name and sharp foreground icon.",
       "dependencies": [
         "radix-ui"
       ],
@@ -149,7 +153,7 @@
       "name": "switch",
       "type": "registry:ui",
       "title": "Parallax Glass Switch",
-      "description": "Toggle a setting with a springy glass switch.",
+      "description": "A Radix switch with a refractive track and a sharp animated thumb.",
       "dependencies": [
         "radix-ui"
       ],
@@ -164,7 +168,7 @@
       "name": "slider",
       "type": "registry:ui",
       "title": "Parallax Glass Slider",
-      "description": "Adjust a value or range using glass thumbs.",
+      "description": "Adjust one value or a range with glass thumbs that follow the native controls.",
       "dependencies": [
         "radix-ui"
       ],
@@ -179,7 +183,7 @@
       "name": "segmented-control",
       "type": "registry:ui",
       "title": "Parallax Glass Segmented Control",
-      "description": "Drag or use the arrow keys to select a segment.",
+      "description": "A glass selection that supports dragging, arrow keys and automatic refraction under GlassRoot.",
       "dependencies": [
         "motion"
       ],
@@ -192,7 +196,7 @@
       "name": "tab-bar",
       "type": "registry:ui",
       "title": "Parallax Glass Tab Bar",
-      "description": "Floating tab list with keyboard navigation and linked panels.",
+      "description": "A shared glass surface for a row of Radix tabs with linked panels and keyboard navigation.",
       "dependencies": [
         "radix-ui"
       ],

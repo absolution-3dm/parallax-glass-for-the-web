@@ -1,11 +1,12 @@
 import { GlassControls } from "./playground/glass-controls";
+import { installationExample } from "./playground/installation-examples";
 import { ArrowUpRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
 import { GITHUB_REPOSITORY, getSeoRoute, type SeoPath } from "./seo";
 
 const installCommand =
-  "pnpm dlx shadcn@latest add https://parallax-glass.vercel.app/r/liquid-glass.json";
+  "pnpm dlx shadcn@latest add https://parallax-glass.vercel.app/r/button.json";
 
 function SiteHeader() {
   return (
@@ -113,60 +114,26 @@ export function LiquidGlassReactPage() {
     <ContentPage
       path="/liquid-glass-react"
       eyebrow="React component"
-      intro="Wrap an existing React button in LiquidGlass to add blur and a highlight that follows your pointer. Add LiquidGlassStage to bend the background around its edges."
+      intro="Install a glass button and wrap your app in GlassRoot once. It finds the scene behind each control and enables refraction in supported browsers."
     >
       <section className="content-section">
-        <h2>Start with a single control</h2>
-        <CodeSample>{`import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
-
-export function GlassButton() {
-  return (
-    <LiquidGlass
-      width={156}
-      height={48}
-      borderRadius={24}
-      material="control"
-      materialMode="dark"
-    >
-      <button type="button" style={{ color: "white" }}>Open project</button>
-    </LiquidGlass>
-  )
-}`}</CodeSample>
+        <h2>Install the button</h2>
+        <CodeSample>{installCommand}</CodeSample>
         <p className="content-note">
-          The outer shell blurs and saturates the background. Your button stays
-          sharp and handles its own focus, keyboard events and clicks. Choose a
-          foreground color that contrasts with the material in both themes.
+          The button includes the rendering files it needs. Use its native
+          props for clicks, keyboard input and forms. Set <code>asChild</code>
+          {" "}to style an existing link.
         </p>
       </section>
 
       <section className="content-section">
-        <h2>Refract a background</h2>
-        <CodeSample>{`import { LiquidGlass } from "@/components/liquid-glass/liquid-glass"
-import { LiquidGlassStage } from "@/components/liquid-glass/liquid-glass-stage"
-
-export function GlassPreview() {
-  return (
-    <LiquidGlassStage
-      style={{ display: "grid", placeItems: "center", height: 260 }}
-      backdrop={
-        <div style={{
-          height: "100%",
-          background: "repeating-linear-gradient(45deg, #3554a3 0 24px, #e5dafa 24px 48px)",
-        }} />
-      }
-      settings={{ refDispersion: 4 }}
-    >
-      <LiquidGlass material="panel" borderRadius={32}>
-        <span style={{ color: "white" }}>Parallax Glass</span>
-      </LiquidGlass>
-    </LiquidGlassStage>
-  )
-}`}</CodeSample>
+        <h2>Refract the stripes behind a button</h2>
+        <CodeSample>{installationExample("button", "card")}</CodeSample>
         <p className="content-note">
-          The stage sizes its backdrop to the space you give it. On browsers
-          with the required HTML-in-Canvas and WebGL 2 APIs, look for a bend
-          where the stripes cross the rounded edge. The CSS version softens
-          the stripes and keeps their direction.
+          If your app already has a <code>GlassRoot</code>, copy just the card
+          and its state. The label stays in the foreground. With native
+          HTML-in-Canvas and WebGL 2 support, the stripes bend near the rim.
+          The CSS fallback softens the stripes and keeps their direction.
         </p>
       </section>
 
@@ -176,15 +143,16 @@ export function GlassPreview() {
           <article>
             <h3>Size and shape</h3>
             <p>
-              Set width and height in pixels or CSS units. The rim follows the
-              measured shape, from a 48 px circle to a full-width panel.
+              Set <code>size="lg"</code> on a button. For a custom shape, give{" "}
+              <code>LiquidGlass</code> a width, height and corner radius.
             </p>
           </article>
           <article>
             <h3>Material</h3>
             <p>
-              Start with control, navigation or panel. Override fill, tint
-              and CSS blur on one surface without changing its neighbors.
+              Start with <code>material="control"</code> or choose a preset
+              such as <code>navigation</code> or <code>panel</code>. Override
+              fill, tint and CSS blur on individual controls.
             </p>
           </article>
           <article>
@@ -195,10 +163,10 @@ export function GlassPreview() {
             </p>
           </article>
           <article>
-            <h3>Stage settings</h3>
+            <h3>Shared settings</h3>
             <p>
-              Lenses in a stage share the same settings. Adjust thickness,
-              dispersion and reflections once to update the whole group.
+              Set <code>settings</code> on <code>GlassRoot</code> to adjust
+              thickness, dispersion and reflections across your app.
             </p>
           </article>
         </div>
@@ -218,15 +186,15 @@ export function LiquidGlassShadcnPage() {
     >
       <GlassControls />
       <section className="content-section">
-        <h2>Install the surface and stage</h2>
+        <h2>Install a single button</h2>
         <CodeSample>{installCommand}</CodeSample>
         <p className="content-note">
           Run this in a shadcn project. With npm, start the command with{" "}
-          <code>npx shadcn@latest add</code>. The core item includes both{" "}
-          <code>LiquidGlass</code> and <code>LiquidGlassStage</code> under{" "}
-          <code>components/liquid-glass/</code>.
-          {" "}<a href="/#installation">Preview the original compositions and copy a TSX example</a>
-          {" "}for a card, fixed navigation or a scrolling page.
+          <code>npx shadcn@latest add</code>. The button includes{" "}
+          <code>GlassRoot</code> and <code>LiquidGlass</code> under{" "}
+          <code>components/liquid-glass/</code>.{" "}
+          <a href="/#installation">Preview a component and copy a TSX example</a>
+          {" "}for a card, fixed navigation or a scroll area.
         </p>
       </section>
 
@@ -242,7 +210,7 @@ export function LiquidGlassShadcnPage() {
               <tr><td><code>slider</code></td><td>Adjust a value or range</td><td>No</td></tr>
               <tr><td><code>segmented-control</code></td><td>Drag or use arrow keys to select a segment</td><td>Yes</td></tr>
               <tr><td><code>tab-bar</code></td><td>Switch between linked panels</td><td>No</td></tr>
-              <tr><td><code>liquid-glass</code></td><td>WebGL stage and CSS glass surface</td><td>No</td></tr>
+              <tr><td><code>liquid-glass</code></td><td>Automatic root, glass surface and explicit stage</td><td>No</td></tr>
               <tr><td><code>liquid-glass-icon-pill</code></td><td>Circular glass for an icon action</td><td>No</td></tr>
               <tr><td><code>liquid-glass-magnetic-pointer</code></td><td>Pull controls toward the native cursor</td><td>No</td></tr>
               <tr><td><code>liquid-glass-navigation</code></td><td>Drag a selection that stretches and snaps into place</td><td>Yes</td></tr>
@@ -267,10 +235,10 @@ export function LiquidGlassShadcnPage() {
       <section className="content-section content-prose">
         <h2>Updating an earlier install</h2>
         <p>
-          Review local changes before replacing shared files. For refraction,
-          put the controls inside <code>LiquidGlassStage</code> and pass it
-          the scene as <code>backdrop</code>. Use the customizer to generate
-          the stage settings and the material for each control.
+          Review local changes before replacing shared files. Wrap your app
+          in <code>GlassRoot</code> once and keep each control in its usual
+          position in the DOM. For custom layers with an explicit backdrop,
+          you can keep using <code>LiquidGlassStage</code>.
         </p>
       </section>
 
@@ -414,29 +382,24 @@ export function BrowserSupportPage() {
           The stage checks for WebGL 2 and native drawing
           features including <code>moveBefore</code>, <code>requestPaint</code>,{" "}
           <code>updateElementGeometry</code> and <code>texElementSubImage2D</code>.
-          Inspect <code>data-glass-renderer</code> on the stage or add a
-          callback to a stage in a client component.
+          Inspect <code>data-glass-renderer</code> on a detected scene or
+          add a callback at the application root.
         </p>
-        <CodeSample>{`<LiquidGlassStage
-  backdrop={scene}
-  onRendererChange={(mode) => console.log(mode)}
->
-  <LiquidGlass material="control">Preview</LiquidGlass>
-</LiquidGlassStage>`}</CodeSample>
+        <CodeSample>{`<GlassRoot onRendererChange={mode => console.log(mode)}>
+  <App />
+</GlassRoot>`}</CodeSample>
         <p>
-          The callback starts with <code>css</code> and reports <code>webgl</code>
-          {" "}after the first successful draw. To
-          compare the CSS material in the same browser, set{" "}
-          <code>renderer="css"</code> on the stage. If the WebGL context is
-          lost, the stage returns to CSS. Use <code>onRendererFallback</code> to
-          detect when automatic refraction is unavailable.
+          A scene reports <code>webgl</code> after its first successful draw.
+          Set <code>quality="css"</code> on <code>GlassRoot</code> to compare
+          the CSS material. If the WebGL context is lost, the controls return
+          to CSS. Use <code>onRendererFallback</code> to detect a rendering failure.
         </p>
       </section>
 
       <section className="content-section content-prose">
         <h2>What stays in the document?</h2>
         <p>
-          The stage draws the single backdrop passed to it. Controls, labels
+          Each scene draws its own background. Controls, labels
           and their event handlers stay above it. The component never takes
           a screenshot of the surrounding page, clones the document or applies
           a filter to the page content behind the glass.
@@ -468,9 +431,9 @@ const questions = [
     question: "Do I need WebGL to use Liquid Glass?",
     answer: (
       <>
-        A standalone <code>LiquidGlass</code> surface uses CSS for blur, tint and
-        highlights. For refraction and reflections, wrap it in <code>LiquidGlassStage</code>
-        {" "}and supply a backdrop. The stage uses WebGL 2 on browsers with HTML-in-Canvas.
+        Standalone controls use CSS for blur, tint and highlights. Wrap your
+        app in <code>GlassRoot</code> once to enable refraction and reflections
+        on browsers with WebGL 2 and HTML-in-Canvas support.
       </>
     ),
   },
@@ -478,9 +441,10 @@ const questions = [
     question: "What can the glass refract?",
     answer: (
       <>
-        Pass an image, a CSS gradient or a React element to the stage’s <code>backdrop</code>
-        {" "}prop. All lenses in that stage share the same scene. Your text and controls
-        stay sharp in the foreground.
+        <code>GlassRoot</code> can use an image, a CSS gradient or live
+        content behind your controls. In a card, place the artwork and
+        controls in separate layers. On a page, keep fixed navigation
+        alongside the scrolling content. Labels and icons stay in the foreground.
       </>
     ),
   },
@@ -488,7 +452,8 @@ const questions = [
     question: "Can I keep my existing buttons and links?",
     answer: (
       <>
-        Yes. Wrap your button or link in <code>LiquidGlass</code>. It keeps its
+        Yes. Use <code>Button asChild</code> with an existing link or wrap a custom
+        control in <code>LiquidGlass</code>. It keeps its
         keyboard focus, click handlers and accessible name. Use the{" "}
         <a href="/customize">customizer</a> to match the glass to its corner radius.
       </>
@@ -498,7 +463,7 @@ const questions = [
     question: "Which components need Motion?",
     answer: (
       <>
-        Navigation, Capsule and Morph Menu use Motion for dragging and transitions.
+        Segmented Control, Navigation, Capsule and Morph Menu use Motion for dragging and transitions.
         The glass surface, Icon Pill and Magnetic Pointer work with React alone.
         The shadcn CLI installs the dependencies for your selection.
       </>

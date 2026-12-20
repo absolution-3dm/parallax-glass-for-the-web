@@ -89,24 +89,6 @@ body {
   min-height: 100%;
 }
 
-.site-navigation__appear {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  width: 100%;
-  pointer-events: none;
-}
-
-.site-navigation__appear > * {
-  pointer-events: auto;
-  justify-self: start;
-}
-
-.site-navigation__appear > .site-nav-mobile {
-  grid-column: 3;
-  justify-self: end;
-}
-
 @layer base {
   button, a {
     color: inherit;
@@ -267,38 +249,6 @@ a {
   }
 }
 
-.site-navigation {
-  --nav-inset: clamp(16px, 1.6vw, 24px);
-  position: fixed;
-  z-index: 100;
-  top: calc(var(--banner-height) + var(--nav-inset));
-  right: var(--page-gutter);
-  left: var(--page-gutter);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  pointer-events: none;
-}
-
-.site-navigation::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  /* Stay pinned to the viewport top even when the nav has inset. */
-  top: calc(-1 * var(--nav-inset));
-  left: 50%;
-  width: 100vw;
-  height: 112px;
-  transform: translateX(-50%);
-  background: linear-gradient(180deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.16) 42%, transparent);
-  pointer-events: none;
-}
-
-.site-navigation .site-brand {
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.5);
-}
-
 .site-brand {
   color: #f7f8f8;
   font-size: 0.95rem;
@@ -306,36 +256,9 @@ a {
   letter-spacing: -0.03em;
 }
 
-.site-nav-link {
-  color: #d0d4dc;
-  font-size: 0.84375rem;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
-}
-
-.site-nav-link:hover,
-.site-nav-link[aria-selected="true"] {
-  color: white;
-}
-
-.site-nav-mobile {
-  display: none;
-}
-
 .site-nav-mobile__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
+  --pg-size: 44px;
   color: var(--muted-strong);
-  background: transparent;
-  cursor: pointer;
-  transition: color 140ms ease;
 }
 
 .site-nav-mobile__icon:hover,
@@ -437,149 +360,6 @@ main {
   padding: 0 0 120px;
 }
 
-/* Contiguous full-width regions let the navigation reuse each section
-   independently. Keep document scrolling on the window. */
-main[data-glass-regions] {
-  width: 100%;
-  padding: 0;
-  overflow-x: clip;
-}
-
-.home-region {
-  display: flow-root;
-  padding-inline: max(var(--page-gutter), (100% - var(--page-width)) / 2);
-  background: var(--canvas);
-}
-
-.home-region .content-site-footer {
-  width: 100%;
-}
-
-/* Bleed under the fixed navigation. Allow short landscape screens to scroll. */
-.hero {
-  position: relative;
-  isolation: isolate;
-  width: 100%;
-  height: max(100svh - var(--banner-height), 530px);
-  scroll-margin-top: var(--banner-height);
-  overflow: hidden;
-  border-radius: 0;
-}
-
-.scene-art {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.hero-media, .showcase-art {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background-color: var(--canvas);
-}
-
-.hero-media__scene,
-.hero-media__veil {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.hero-media__scene {
-  object-fit: cover;
-  /* Keep Tahoe's bright ridge behind the floating panes. */
-  object-position: center 4%;
-}
-
-.hero-media__veil {
-  background:
-    linear-gradient(100deg, rgb(2 4 11 / 0.58), transparent 62%),
-    linear-gradient(to top, var(--canvas), transparent 14%);
-}
-
-.hero-inner {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(340px, 1.15fr);
-  gap: 24px 32px;
-  align-items: stretch;
-  box-sizing: border-box;
-  width: min(var(--page-width), calc(100% - (var(--page-gutter) * 2)));
-  height: 100%;
-  margin: 0 auto;
-  padding: 120px 0 56px;
-}
-
-.hero-copy {
-  position: relative;
-  z-index: 2;
-  align-self: center;
-  max-width: 34rem;
-  padding-bottom: 0;
-  color: #f7f8f8;
-}
-
-.hero-copy h1 {
-  color: #f7f8f8;
-  text-shadow: 0 1px 18px rgb(1 1 2 / 0.35);
-}
-
-.hero-orbit {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  overflow: visible;
-  touch-action: pan-y pinch-zoom;
-}
-
-.hero-orbit__appear,
-.hero-orbit__root {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-.hero-orbit__stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.hero-orbit__cluster {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.hero-orbit__capsule {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-  pointer-events: none;
-}
-
-/* Once drawn, keep the transparent DOM stationary. Moving it too would
-   invalidate the navigation backdrop twice per animation step. */
-.hero-orbit__capsule-glass:not([data-glass-optics="lit"]) {
-  translate: 0 calc(var(--glass-offset-y, 0) * 1px);
-  will-change: transform, translate;
-}
-
 h1,
 h2,
 h3,
@@ -597,146 +377,12 @@ h1 {
   text-wrap: balance;
 }
 
-.hero-copy h1 {
-  max-width: 16ch;
-}
-
-.hero-lede {
-  max-width: 42ch;
-  margin-bottom: 28px;
-  color: rgb(232 236 242 / 0.92);
-  font-size: 1.05rem;
-  line-height: 1.55;
-  letter-spacing: -0.015em;
-  font-weight: 400;
-  text-shadow: 0 1px 14px rgb(1 1 2 / 0.28);
-}
-
-.hero-cta-group {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  width: min(100%, 332px);
-}
-
-.hero-cta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  color: #f7f8f8;
-  font-size: 0.875rem;
-  font-weight: 510;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-.hero-cta:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
-}
-
-.hero-cta__glass {
-  min-width: 0;
-}
-
-/* Tint the base before the glass rim, reflections and pointer light. */
-.hero-cta__glass--blue {
-  --glass-kit-base-rgb: var(--glass-kit-luminosity-rgb);
-  --glass-kit-base-alpha: 0.82;
-}
-
-.hero-cta__glass .glass-surface__content {
-  padding: 0;
-}
-
-.hero-cta__glass--blue .hero-cta {
-  color: #fff;
-}
-
-.component-section,
-#components,
-.home-guides {
-  scroll-margin-top: calc(88px + var(--banner-height));
-}
-
-.component-section {
-  padding: 72px 0;
-  border-top: 1px solid var(--line);
-}
-
-.hero + .home-region .component-section {
-  border-top: 0;
-}
-
-.section-heading {
-  display: grid;
-  gap: 12px;
-  max-width: 540px;
-  margin-bottom: 36px;
-}
-
-.section-heading__link {
-  display: inline-flex;
-  width: fit-content;
-  color: inherit;
-  text-decoration: none;
-}
-
-.section-heading__link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 6px;
-}
-
-.section-heading__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0;
-}
-
-.section-heading__title-arrow {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 1.05em;
-  height: 1.05em;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.1);
-  color: inherit;
-  transition: transform 180ms ease, background-color 180ms ease;
-}
-
-.section-heading__title-arrow svg {
-  width: 0.62em;
-  height: 0.62em;
-}
-
-.section-heading__link:hover .section-heading__title-arrow,
-.section-heading__link:focus-visible .section-heading__title-arrow {
-  transform: translateX(5px);
-  background: rgb(255 255 255 / 0.16);
-}
-
 h2 {
   margin-bottom: 0;
   font-size: clamp(1.75rem, 3.2vw, 2.25rem);
   font-weight: 510;
   line-height: 1.15;
   letter-spacing: -0.035em;
-}
-
-.section-heading p {
-  margin: 0;
-  color: #a6abb5;
-  font-size: 0.95rem;
-  line-height: 1.55;
-  letter-spacing: -0.01em;
 }
 
 html.customize-page-active,
@@ -755,7 +401,6 @@ html.customize-page-active #root {
   width: 100%;
   height: calc(100dvh - var(--banner-height));
   padding: 0;
-  overflow: hidden;
 }
 
 .customizer-toolbar {
@@ -769,393 +414,13 @@ html.customize-page-active #root {
   pointer-events: none;
 }
 
-.customizer-toolbar .glass-surface {
+.customizer-action {
+  --pg-size: 44px;
   pointer-events: auto;
 }
 
-.customizer-action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: transparent;
-  color: white;
-  font-size: 0.875rem;
-  font-weight: 510;
-  letter-spacing: -0.02em;
-  cursor: pointer;
-}
+.customizer-action > svg { width: 23px; height: 23px; }
 
-.customizer-action:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
-}
-
-.material-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.material-grid > .showcase-card {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 7 / 6;
-  max-height: 300px;
-}
-
-.showcase-card {
-  position: relative;
-  isolation: isolate;
-  height: 380px;
-  overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 28px;
-  background: var(--surface-1);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
-}
-
-.showcase-card__scene,
-.showcase-card__veil {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.showcase-card__scene {
-  z-index: 0;
-  object-fit: cover;
-  filter: brightness(0.72) contrast(1.08);
-}
-
-.showcase-card__veil {
-  z-index: 1;
-  background: linear-gradient(180deg, rgb(1 1 2 / 0.18), rgb(1 1 2 / 0.64));
-}
-
-/* Scale the entire scene uniformly and crop only the outer backdrop. */
-.material-preview {
-  padding: 22px;
-}
-
-.material-preview picture {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.material-preview img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.showcase-card__copy {
-  position: relative;
-  z-index: 2;
-}
-
-.showcase-card h3 {
-  margin: 0;
-  color: #f7f8f8;
-  font-size: 1.15rem;
-  font-weight: 510;
-  letter-spacing: -0.025em;
-}
-
-.showcase-card__stage {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-}
-
-.showcase-card__description {
-  position: absolute;
-  top: 54px;
-  left: 22px;
-  right: 22px;
-  margin: 0;
-  color: #e7e9f0;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  text-shadow: 0 1px 6px #000;
-  pointer-events: none;
-}
-
-.showcase-card--pointer-demo .installation-preview__magnetic,
-.showcase-card--pointer-demo .installation-preview__magnetic * {
-  cursor: none !important;
-}
-
-.showcase-card__mock-pointer {
-  position: absolute;
-  z-index: 4;
-  width: 22px;
-  height: 22px;
-  transform: translate(-2px, -2px);
-  color: white;
-  fill: rgb(8 9 11 / 0.88);
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.55));
-  pointer-events: none;
-}
-
-.showcase-card__menu-states {
-  overflow: hidden;
-}
-
-/* Reserve space for the fixed trigger, the gap and the open menu panel. */
-.showcase-card__menu-preview {
-  position: relative;
-  width: 248px;
-  height: 254px;
-}
-
-.showcase-card__segment-states {
-  display: grid;
-  gap: 28px;
-  justify-items: center;
-}
-
-.showcase-card__state--segment {
-  padding: 8px;
-}
-
-.showcase-card__state--resting .glass-segmented-surface .glass-surface__state {
-  overflow: hidden;
-  border-radius: inherit;
-}
-
-.component-menu__shell {
-  color: white;
-  box-shadow:
-    0 1px 1px rgb(0 0 0 / 0.35),
-    0 12px 32px rgb(0 0 0 / 0.35);
-}
-
-.surface-toggle,
-.showcase-card__icon-button {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 100%;
-  border-radius: 999px;
-  background: transparent;
-  color: #fff;
-  font-size: 1.05rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  cursor: pointer;
-}
-
-[data-glass-mode="light"] .surface-toggle {
-  color: #12141a;
-}
-
-.showcase-card__icon-button[aria-pressed="true"] svg {
-  fill: currentColor;
-}
-
-.glass-segmented-surface nav {
-  position: relative;
-  display: flex;
-  width: 100%;
-  height: 100%;
-  align-items: center;
-  padding: 4px;
-  border-radius: 999px;
-}
-
-.glass-segmented-item {
-  position: relative;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 999px;
-  color: rgb(255 255 255 / 0.68);
-  background: transparent;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.glass-segmented-item[aria-selected="true"] {
-  color: white;
-}
-
-.installation-split,
-.home-guides {
-  display: grid;
-  grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
-  gap: clamp(24px, 4vw, 56px);
-}
-
-.installation-demo {
-  position: relative;
-  min-height: 440px;
-}
-
-.installation-demo .installation-preview {
-  position: absolute;
-  inset: 0;
-  height: auto;
-}
-
-.installation-preview .showcase-card__copy {
-  padding: 22px;
-  width: fit-content;
-  pointer-events: none;
-}
-
-.installation-preview .showcase-card__stage {
-  padding: 80px 12px 104px;
-}
-
-.showcase-art .showcase-card__scene {
-  filter: none;
-}
-
-.showcase-art .showcase-card__veil {
-  background:
-    linear-gradient(180deg, rgb(0 0 0 / 0.68), transparent 34%, transparent 62%, rgb(0 0 0 / 0.84)),
-    linear-gradient(120deg, #e3ae8c, #e8f1ff 44%, #85baff 75%, #45649f);
-  mix-blend-mode: multiply;
-}
-
-.installation-preview__label {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  color: #f7f8f8;
-  font-size: 0.875rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-}
-
-.installation-preview__icons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-}
-
-.installation-preview__magnetic,
-.installation-preview__capsule {
-  position: absolute;
-  inset: 92px 16px 112px;
-  display: grid;
-  place-items: center;
-}
-
-.installation-preview__magnetic-target {
-  display: grid;
-  place-items: center;
-  will-change: transform;
-}
-
-.component-picker {
-  display: grid;
-  gap: 4px;
-}
-
-.component-choice {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 16px;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  color: #e3e5e9;
-  font-size: 0.96rem;
-  font-weight: 510;
-  line-height: 1.4;
-  letter-spacing: -0.018em;
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease;
-}
-
-.component-choice input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.component-choice:hover {
-  background: var(--fr-hover-fill);
-}
-
-.component-choice:has(:checked) {
-  color: white;
-  border-color: rgb(152 197 255 / 0.22);
-  background: linear-gradient(110deg, #172435, #10151e);
-}
-
-.component-choice:has(:focus-visible) {
-  outline: 2px solid #99c9ff;
-  outline-offset: 1px;
-}
-
-.component-choice__description {
-  display: block;
-  margin-top: 4px;
-  color: #9ea4af;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  letter-spacing: -0.008em;
-}
-
-.component-choice__icon {
-  flex: none;
-  color: #a7abb5;
-}
-
-.component-choice__arrow {
-  margin-left: auto;
-  opacity: 0;
-}
-
-.component-choice:has(:checked) svg {
-  color: #9cccff;
-  opacity: 1;
-}
-
-/* Keep the interactive demo outside the navigation's source at #installation. */
-.component-section.installation-intro {
-  padding-bottom: 0;
-}
-
-.installation-details {
-  padding-bottom: 72px;
-}
-
-.installation-section .section-heading {
-  grid-template-columns: minmax(0, 1fr) auto;
-  max-width: none;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.installation-section h2 {
-  grid-column: 1 / -1;
-}
-
-.installation-section .section-heading a,
-.installation-notes a,
 .home-guides nav a {
   display: inline-flex;
   align-items: center;
@@ -1165,151 +430,9 @@ html.customize-page-active #root {
   font-size: 0.92rem;
 }
 
-.installation-section .section-heading a:hover,
-.installation-notes a:hover,
 .content-note a:hover,
 .home-guides a:hover {
   color: white;
-}
-
-.installation-usage {
-  margin-top: 40px;
-  align-items: start;
-}
-
-.installation-example {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.installation-usage h3 {
-  margin: 0 0 18px;
-  font-size: 1.3125rem;
-  font-weight: 510;
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-  color: #f7f8f8;
-}
-
-.installation-notes {
-  color: #a6abb5;
-  font-size: 0.875rem;
-  line-height: 1.6;
-  letter-spacing: -0.008em;
-}
-
-.installation-notes h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #e3e5e9;
-  font-weight: 510;
-  font-size: 0.9375rem;
-}
-
-.installation-notes h4:not(:first-of-type) {
-  margin-top: 22px;
-}
-
-.installation-notes svg {
-  color: #9cccff;
-}
-
-.installation-notes p {
-  margin-top: 8px;
-}
-
-.installation-notes code {
-  font: 0.8125rem var(--font-mono);
-  color: #bfdcff;
-}
-
-.installation-notes a {
-  margin-top: 14px;
-  font-size: 0.875rem;
-}
-
-.installation-notes summary {
-  margin-top: 14px;
-  color: #a3cfff;
-  cursor: pointer;
-}
-
-.installation-example .code-block pre {
-  padding: 16px 18px;
-  height: 370px;
-  overflow: auto;
-}
-
-.installation-demo .code-block {
-  position: absolute;
-  inset: auto 22px 22px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  text-shadow: 0 1px 3px #000, 0 0 10px rgb(0 0 0 / 0.65);
-}
-
-.installation-demo .code-block__header {
-  border: 0;
-  padding: 0 0 6px;
-}
-
-.installation-demo .code-block pre {
-  padding: 0;
-  color: white;
-  font-size: 0.78125rem;
-  line-height: 1.55;
-}
-
-.installation-section .code-block code {
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.installation-demo .code-options {
-  gap: 16px;
-}
-
-.installation-demo .code-options button {
-  color: #bec3ce;
-  text-shadow: inherit;
-  font-family: var(--font-mono);
-}
-
-.installation-demo .code-options button[aria-pressed="true"] {
-  box-shadow: inset 0 -1px 0;
-  color: white;
-}
-
-.installation-demo .code-options button:hover {
-  color: white;
-}
-
-.installation-demo .code-block__copy {
-  text-shadow: inherit;
-  padding: 0;
-}
-
-.installation-demo .code-block__copy:hover {
-  background: transparent;
-  color: white;
-}
-
-.installation-demo .code-block button:focus-visible {
-  outline: 2px solid #99c9ff;
-  outline-offset: -2px;
-}
-
-.installation-section .code-block__copy {
-  flex: none;
-  height: 34px;
-  color: var(--muted-strong);
-}
-
-.installation-section .code-block__copy span {
-  font-size: 0.8125rem;
 }
 
 .code-block {
@@ -1360,7 +483,7 @@ html.customize-page-active #root {
   transition: color 120ms ease, background 120ms ease;
 }
 
-.installation-example .code-options {
+.usage .code-options {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--line);
@@ -1368,13 +491,13 @@ html.customize-page-active #root {
   background: rgb(255 255 255 / 0.025);
 }
 
-.installation-example .code-options button {
+.usage .code-options button {
   padding: 0 10px;
   border-radius: 6px;
 }
 
-.installation-example .code-options button:hover,
-.installation-example .code-options button[aria-pressed="true"] {
+.usage .code-options button:hover,
+.usage .code-options button[aria-pressed="true"] {
   color: #fff;
   background: rgb(255 255 255 / 0.1);
 }
@@ -1794,90 +917,16 @@ main.content-page {
   html {
     scroll-behavior: auto;
   }
-
-  .hero-cta__glass[data-ios-pointer-attracted] {
-    translate: none;
-    scale: none;
-  }
 }
 
 @media (max-width: 740px) {
-  .site-navigation, .site-nav-mobile__panel {
+  .site-nav-mobile__panel {
     --nav-inset: 14px;
     gap: 16px;
-  }
-
-  .site-nav-links {
-    display: none;
-  }
-
-  .site-nav-mobile {
-    display: block;
-    flex-shrink: 0;
   }
 }
 
 @media (max-width: 900px) {
-  .hero-inner {
-    grid-template-columns: minmax(0, 0.92fr) minmax(240px, 1.08fr);
-    gap: 16px 0;
-    padding: 100px 0 44px;
-  }
-
-  .hero-copy {
-    max-width: none;
-    padding-right: 6%;
-  }
-
-  .hero-cta-group {
-    width: min(100%, 320px);
-  }
-
-  .material-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .material-grid > .showcase-card {
-    max-height: 288px;
-  }
-
-  .installation-split,
-  .home-guides {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .component-picker {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .component-choice {
-    justify-content: center;
-    gap: 8px;
-    padding: 12px 4px;
-    border-color: var(--line-strong);
-    font-size: 0.875rem;
-    border-radius: 12px;
-  }
-
-  .component-choice__description,
-  .component-choice__arrow {
-    display: none;
-  }
-
-  .installation-example {
-    grid-column: 1;
-  }
-
-  .installation-notes {
-    margin-top: 12px;
-  }
-
-  .home-guides {
-    gap: 48px;
-    padding: 56px 0;
-  }
-
   .content-site-header {
     min-height: 64px;
   }
@@ -1888,107 +937,10 @@ main.content-page {
   }
 }
 
-/* Reserve the copy's height before fitting the projected stack. */
-@media (max-width: 720px) {
-  .hero {
-    height: max(100svh - var(--banner-height), 568px);
-  }
-
-  .hero-inner {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
-    gap: 14px;
-    padding: 88px 0 max(28px, env(safe-area-inset-bottom, 0px));
-  }
-
-  .hero-media__scene {
-    object-position: 74% center;
-  }
-
-  .hero-media__veil {
-    background: linear-gradient(to top, var(--canvas), rgb(2 4 12 / 0.86) 28%, transparent 52%);
-  }
-
-  .hero-orbit {
-    grid-area: 1 / 1;
-    place-self: center;
-    width: min(100%, 420px);
-    max-height: 480px;
-  }
-
-  .hero-copy {
-    grid-area: 2 / 1;
-    justify-self: center;
-    width: 100%;
-    max-width: 28rem;
-    margin-bottom: 3.5svh;
-    padding: 0;
-    text-align: center;
-    text-shadow:
-      0 1px 18px rgb(1 1 2 / 0.45),
-      0 8px 28px rgb(1 1 2 / 0.35);
-  }
-
-  .hero-copy h1 {
-    max-width: 14ch;
-    margin-inline: auto;
-    margin-bottom: 12px;
-  }
-
-  .hero-lede {
-    max-width: 34ch;
-    margin-inline: auto;
-    margin-bottom: 20px;
-  }
-
-  .hero-cta-group {
-    width: min(100%, 300px);
-    margin-inline: auto;
-  }
-}
-
-/* Short phones and landscape windows. */
-@media (max-width: 720px) and (max-height: 740px) {
-  .hero-inner {
-    padding-top: 72px;
-    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
-  }
-
-  .hero-media__veil {
-    /* Keep the bright crossing behind the glass clear of the title on short phones. */
-    background: linear-gradient(to top, var(--canvas), rgb(2 4 12 / 0.88) 278px, transparent 62%);
-  }
-
-  .hero-copy {
-    margin-bottom: 2.5svh;
-  }
-
-  .hero-copy h1 {
-    margin-bottom: 8px;
-    font-size: clamp(2rem, 9vw, 2.75rem);
-  }
-
-  .hero-lede {
-    margin-bottom: 14px;
-    font-size: 0.95rem;
-    line-height: 1.45;
-  }
-
-  .hero-cta-group {
-    width: min(100%, 280px);
-  }
-}
-
 @media (max-width: 620px) {
-  .site-navigation, .site-nav-mobile__panel {
+  .site-nav-mobile__panel {
     --nav-inset: max(12px, env(safe-area-inset-top, 0px));
     right: max(var(--page-gutter), env(safe-area-inset-right, 0px));
-  }
-
-  .site-navigation {
-    left: max(var(--page-gutter), env(safe-area-inset-left, 0px));
-    align-items: center;
-    gap: 12px;
   }
 
   .site-brand {
@@ -2002,89 +954,8 @@ main.content-page {
     width: min(var(--page-width), calc(100% - (var(--page-gutter) * 2)));
   }
 
-  .hero-inner {
-    padding: 76px 0 max(28px, env(safe-area-inset-bottom, 0px));
-  }
-
-  .hero-copy {
-    max-width: 22rem;
-    margin-bottom: 3svh;
-  }
-
-  .hero-lede {
-    margin-bottom: 16px;
-    font-size: 1rem;
-  }
-
-  .hero-cta-group {
-    width: min(100%, 288px);
-    margin-inline: auto;
-  }
-
   h1 {
     font-size: clamp(2.25rem, 10.5vw, 3.25rem);
-  }
-
-  .component-section {
-    padding: 52px 0;
-  }
-
-  .installation-details {
-    padding-bottom: 52px;
-  }
-
-  .section-heading {
-    margin-bottom: 24px;
-  }
-
-  .component-choice {
-    flex-direction: column;
-    text-align: center;
-    font-size: 0.75rem;
-    text-wrap: balance;
-  }
-
-  .installation-split {
-    gap: 14px;
-  }
-
-  .installation-section .section-heading {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .installation-example .code-block__header {
-    gap: 4px;
-    padding: 8px;
-  }
-
-  .installation-example .code-block__copy {
-    padding: 0 6px;
-  }
-
-  .installation-example .code-block pre {
-    padding: 14px;
-    font-size: 0.75rem;
-    height: min(380px, 55dvh);
-  }
-
-  .installation-usage {
-    margin-top: 28px;
-  }
-
-  .installation-example .code-options button {
-    min-width: 0;
-    padding-inline: 8px;
-    font-size: 0.75rem;
-    line-height: 1.1;
-  }
-
-  .material-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-
-  .showcase-card {
-    height: 360px;
   }
 
   footer {
@@ -2135,46 +1006,6 @@ main.content-page {
   }
 }
 
-@media (max-width: 470px) {
-  .installation-preview .showcase-card__stage {
-    padding-bottom: 136px;
-  }
-
-  .installation-preview__magnetic,
-  .installation-preview__capsule {
-    bottom: 136px;
-  }
-
-  .installation-example .code-block__meta,
-  .installation-example .code-options {
-    flex: 1;
-  }
-
-  .installation-example .code-options button {
-    flex: auto;
-    height: 38px;
-    padding: 0 4px;
-    text-wrap: balance;
-  }
-
-  .installation-example .code-block__copy {
-    width: 36px;
-    justify-content: center;
-  }
-
-  .installation-example .code-block__copy span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-
-  .installation-demo .code-block pre {
-    font-size: 0.75rem;
-  }
-}
-
 /* CSS superellipse(k) uses power 2^k. A cubic joins a straight edge at
    zero curvature. Keep circles, pills and their selection tracks round. */
 @supports (corner-shape: superellipse(1.5849625)) {
@@ -2182,7 +1013,7 @@ main.content-page {
     --continuous-corner: superellipse(1.5849625);
   }
 
-  :where(.showcase-card, .component-choice, .code-block, .code-options,
+  :where(.code-block, .code-options,
     .code-options button, .code-block__copy, .content-card-grid article,
     .content-code, .content-table-wrap, .content-link-grid a,
     .dialkit-select-trigger, .dialkit-select-option, .dialkit-preset-item,
@@ -2194,8 +1025,7 @@ main.content-page {
   }
 
   /* The shader and the CSS edge paths read the same corner profile. */
-  :is(.hero-orbit__capsule-glass,
-    .dialkit-panel-inner, .dialkit-root [popover], .dialkit-root[popover], .customizer-tip,
+  :is(.customizer-panel .dialkit-panel-wrapper, .dialkit-root [popover], .dialkit-root[popover], .customizer-tip,
     .customizer-code > .glass-surface,
     .pexels-picker > .glass-surface) {
     --glass-corner-power: 3;
@@ -2217,14 +1047,19 @@ main.content-page {
 .pg-preview label { font-size: 13px; font-weight: 550; cursor: pointer; }
 .pg-preview-title label { color: var(--muted-strong); white-space: nowrap; }
 .pg-preview-scene {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #243959;
+}
+.pg-preview-background { position: absolute; inset: 0; overflow: hidden; }
+.pg-preview-content {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 32px;
   padding: 22px clamp(10px, 3vw, 28px) 42px;
-  border-radius: 24px;
-  overflow: hidden;
-  background: #243959;
 }
 .pg-preview-top { width: 100%; margin-bottom: 6px; }
 .pg-preview-top label, .pg-preview-top > span, .pg-preview output {
@@ -2247,5 +1082,5 @@ main.content-page {
 @media (max-width: 440px) {
   .pg-preview-tabs .pg-tabs-trigger > svg { display: none; }
   .pg-preview-title h2 { font-size: 22px; }
-  .pg-preview-scene { padding-inline: 8px; }
+  .pg-preview-content { padding-inline: 8px; }
 }

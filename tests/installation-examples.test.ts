@@ -6,6 +6,12 @@ import { installationExample, type RegistryName } from "../src/playground/instal
 import config from "../tsconfig.app.json";
 
 const components: Record<RegistryName, string> = {
+  button: "Button",
+  "icon-button": "IconButton",
+  switch: "Switch",
+  slider: "Slider",
+  "segmented-control": "SegmentedControl",
+  "tab-bar": "TabsList",
   "liquid-glass": "LiquidGlass",
   "liquid-glass-icon-pill": "GlassIconPill",
   "liquid-glass-magnetic-pointer": "IOSPointer",
@@ -55,15 +61,19 @@ it.each(examples)("$name uses its own files and controls for $layout", ({ name, 
   }
   visit(source);
   expect(tags.map(({ tag }) => tag)).toContain(components[name]);
-  const stages = tags.filter(({ tag }) => tag === "LiquidGlassStage");
+  const roots = tags.filter(({ tag }) => tag === "GlassRoot");
+  expect(source.text).not.toMatch(/LiquidGlassStage|GlassStack|data-glass-(regions|ink|layer)|backdrop=/);
   if (name === "liquid-glass-magnetic-pointer") {
-    expect(stages).toHaveLength(0);
+    expect(roots).toHaveLength(0);
     expect(tags.some(({ props }) => props.includes("data-ios-pointer-target"))).toBe(true);
     return;
   }
-  expect(stages).toHaveLength(1);
-  expect(stages[0].props).toContain("backdrop");
-  expect(stages[0].props.includes("viewport")).toBe(layout !== "card");
-  expect(tags.some(({ props }) => props.includes("data-glass-regions"))).toBe(layout === "sections");
-  if (layout === "sections") expect(stages[0].props).toContain("maxPixelRatio");
+  expect(roots).toHaveLength(1);
+  expect(roots[0].props).toEqual([]);
+  if (layout === "card") expect(source.text).toContain('overflow: "hidden"');
+  if (layout === "navigation") expect(source.text).toContain('position: "fixed"');
+  if (layout === "sections") {
+    expect(source.text).toContain('overflowY: "auto"');
+    expect(source.text).toContain('position: "sticky"');
+  }
 });

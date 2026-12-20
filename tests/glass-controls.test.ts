@@ -14,6 +14,7 @@ describe("glass controls", () => {
     const link = render(h(Button, { asChild: true, size: "lg" }, h("a", { href: "#save" }, "Save")));
     expect(link).toMatch(/^<a [^>]*href="#save"/);
     expect(link).toContain('data-size="lg"');
+    expect(link).toMatch(/^<a [^>]*data-ios-pointer-target=""/);
     expect(link).toContain("glass-surface__lens");
     expect(link).not.toMatch(/<button|<div/);
     expect(render(h(Button, { type: "submit" }, "Save"))).toContain('type="submit"');
@@ -22,6 +23,38 @@ describe("glass controls", () => {
     expect(icon).toContain('data-size="icon-sm"');
     expect(icon).toContain('type="button"');
     expect(icon).toContain('disabled=""');
+    expect(icon).not.toContain("data-ios-pointer-target");
+  });
+
+  it("keeps button motion independent of lighting and native drag targets", () => {
+    const icon = render(h(IconButton, { "aria-label": "Save", pointerHighlight: false }, "+"));
+    expect(icon).toContain('data-ios-pointer-target=""');
+    expect(icon).toContain('data-glass-pointer="false"');
+    for (const props of [
+      { pointerAttraction: false }, { "aria-disabled": true }, { variant: "link" }, { draggable: true },
+    ] as const) {
+      const button = render(h(Button, props, "Save"));
+      expect(button).not.toMatch(/data-ios-pointer-target|pointerattraction=/i);
+    }
+  });
+
+  it("routes optical options to the lens and keeps them off native controls", () => {
+    const glass = { renderer: "css", reflectionWidth: 6, pointerHighlight: false } as const;
+    const controls = [
+      h(Button, glass, "Save"),
+      h(IconButton, { ...glass, "aria-label": "Save" }, "+"),
+      h(Switch, glass),
+      h(Slider, glass),
+      h(SegmentedControl, { ...glass, items: [{ value: "a", label: "A" }] }),
+      h(Tabs, { defaultValue: "a" }, h(TabsList, glass, h(TabsTrigger, { value: "a" }, "A"))),
+    ];
+    for (const element of controls) {
+      const html = render(element);
+      expect(html).toContain('data-glass-css=""');
+      expect(html).toContain('data-glass-pointer="false"');
+      expect(html).toContain('data-glass-reflection-width="6"');
+      expect(html).not.toMatch(/ (renderer|pointerHighlight|reflectionWidth)=|class="glass-pointer-highlight/i);
+    }
   });
 
   it("renders the initial switch state and forwards form attributes", () => {

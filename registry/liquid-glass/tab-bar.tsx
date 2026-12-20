@@ -2,7 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { Tabs as Primitive } from "radix-ui";
-import { ControlSurface, type GlassControlProps } from "./control-surface";
+import { ControlSurface, splitControlProps, type GlassControlProps } from "./control-surface";
 
 export function GlassTabBar({ className = "", ...props }: ComponentProps<typeof Primitive.Root>) {
   return <Primitive.Root data-slot="tabs" className={`pg-tabs ${className}`.trim()} {...props} />;
@@ -11,16 +11,18 @@ export function GlassTabBar({ className = "", ...props }: ComponentProps<typeof 
 export type GlassTabBarListProps = Omit<ComponentProps<typeof Primitive.List>, "asChild"> & GlassControlProps;
 
 export function GlassTabBarList({
-  className = "", children, material = "navigation", materialMode = "dark", renderer, ...props
+  className = "", children, ...rest
 }: GlassTabBarListProps) {
+  const { glass, props } = splitControlProps(rest);
   return (
     <Primitive.List
       data-slot="tabs-list"
-      data-mode={materialMode}
+      data-mode={glass.materialMode}
+      data-glass-control=""
       className={`pg-tabs-list ${className}`.trim()}
       {...props}
     >
-      <ControlSurface material={material} materialMode={materialMode} renderer={renderer} />
+      <ControlSurface {...glass} material={glass.material ?? "navigation"} />
       {children}
     </Primitive.List>
   );

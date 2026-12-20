@@ -1,3 +1,32 @@
+/* The offline scene fills the export canvas in both aspect ratios. */
+.showcase-card__scene,
+.showcase-card__veil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.showcase-card__scene {
+  z-index: 0;
+  object-fit: cover;
+  filter: brightness(0.72) contrast(1.08);
+}
+
+.showcase-card__veil {
+  z-index: 1;
+  background: linear-gradient(180deg, rgb(1 1 2 / 0.18), rgb(1 1 2 / 0.64));
+}
+
+.showcase-card__stage {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
 /* The stage samples these lights directly. Keep the lens area clear of
    the title veil so the examples retain their full contrast. */
 .optics-scene {
@@ -13,6 +42,18 @@
   --y: 42%;
   background: radial-gradient(circle 72px at var(--x) var(--y),
     rgb(255 255 255 / 0.23), rgb(235 244 255 / 0.12) 40%, transparent);
+}
+
+.showcase-card__mock-pointer {
+  position: absolute;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  transform: translate(-2px, -2px);
+  color: white;
+  fill: rgb(8 9 11 / 0.88);
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.55));
+  pointer-events: none;
 }
 
 .optics-hover .showcase-card__mock-pointer {
