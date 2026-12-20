@@ -323,10 +323,6 @@ a {
   display: none;
 }
 
-.site-nav-mobile__root {
-  position: relative;
-}
-
 .site-nav-mobile__icon {
   display: inline-flex;
   align-items: center;
@@ -348,9 +344,10 @@ a {
 }
 
 .site-nav-mobile__panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  --nav-inset: clamp(16px, 1.6vw, 24px);
+  position: fixed;
+  top: calc(var(--banner-height) + var(--nav-inset) + 52px);
+  right: var(--page-gutter);
   z-index: 110;
 }
 
@@ -469,14 +466,19 @@ main[data-glass-regions] {
   border-radius: 0;
 }
 
-.hero-media {
+.scene-art {
   position: absolute;
-  z-index: 0;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
+}
+
+.hero-media, .showcase-art {
+  position: relative;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   background-color: var(--canvas);
-  /* The stage samples this backdrop at the hero's own dimensions. */
 }
 
 .hero-media__scene,
@@ -1010,6 +1012,7 @@ html.customize-page-active #root {
 }
 
 .installation-preview .showcase-card__copy {
+  padding: 22px;
   width: fit-content;
   pointer-events: none;
 }
@@ -1018,11 +1021,11 @@ html.customize-page-active #root {
   padding: 80px 12px 104px;
 }
 
-.installation-preview .showcase-card__scene {
+.showcase-art .showcase-card__scene {
   filter: none;
 }
 
-.installation-preview .showcase-card__veil {
+.showcase-art .showcase-card__veil {
   background:
     linear-gradient(180deg, rgb(0 0 0 / 0.68), transparent 34%, transparent 62%, rgb(0 0 0 / 0.84)),
     linear-gradient(120deg, #e3ae8c, #e8f1ff 44%, #85baff 75%, #45649f);
@@ -1129,6 +1132,15 @@ html.customize-page-active #root {
 .component-choice:has(:checked) svg {
   color: #9cccff;
   opacity: 1;
+}
+
+/* Keep the interactive demo outside the navigation's source at #installation. */
+.component-section.installation-intro {
+  padding-bottom: 0;
+}
+
+.installation-details {
+  padding-bottom: 72px;
 }
 
 .installation-section .section-heading {
@@ -1790,7 +1802,7 @@ main.content-page {
 }
 
 @media (max-width: 740px) {
-  .site-navigation {
+  .site-navigation, .site-nav-mobile__panel {
     --nav-inset: 14px;
     gap: 16px;
   }
@@ -1968,9 +1980,12 @@ main.content-page {
 }
 
 @media (max-width: 620px) {
-  .site-navigation {
+  .site-navigation, .site-nav-mobile__panel {
     --nav-inset: max(12px, env(safe-area-inset-top, 0px));
     right: max(var(--page-gutter), env(safe-area-inset-right, 0px));
+  }
+
+  .site-navigation {
     left: max(var(--page-gutter), env(safe-area-inset-left, 0px));
     align-items: center;
     gap: 12px;
@@ -2012,6 +2027,10 @@ main.content-page {
 
   .component-section {
     padding: 52px 0;
+  }
+
+  .installation-details {
+    padding-bottom: 52px;
   }
 
   .section-heading {

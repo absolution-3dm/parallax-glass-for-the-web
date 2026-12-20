@@ -11,7 +11,10 @@ async page => {
   async function measure(mode, milliseconds) {
     const start = await metrics();
     const data = await page.evaluate(async ({ mode, milliseconds }) => {
-      const gl = document.querySelector("[data-glass-viewport] canvas")?.getContext("webgl2");
+      const canvas = document.querySelector(".hero .scene-art > canvas") ??
+        document.querySelector('[data-glass-layout="viewport"]')?.shadowRoot?.querySelector("canvas[content]:not([inert])") ??
+        document.querySelector("[data-glass-viewport] canvas[content]:not([inert])");
+      const gl = canvas?.getContext("webgl2");
       if (!gl || document.hidden || devicePixelRatio !== 2) throw new Error("Expected a visible 2x WebGL stage");
       const original = {};
       const frames = [];

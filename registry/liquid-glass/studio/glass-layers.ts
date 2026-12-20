@@ -120,6 +120,37 @@ void main() {
   color = textureLod(uPage, pagePoint / uViewport, 0.0);
 }`;
 
+// Restore the input beneath a moving portal with one exact read per pixel.
+// A lower pass is already framebuffer-aligned. The native page is a top-down
+// circular texture, so count back from its last visible row and wrap once.
+export function createPortalCopy(gl: WebGL2RenderingContext, compile: (fragment: string) => WebGLProgram) {
+  const program = compile(`#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uPage;
+uniform int uBottomRow;
+out vec4 color;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (uBottomRow >= 0) {
+    p.y = uBottomRow - p.y;
+    int rows = textureSize(uPage, 0).y;
+    if (p.y >= rows) p.y -= rows;
+  }
+  color = texelFetch(uPage, p, 0);
+}`);
+  const row = gl.getUniformLocation(program, "uBottomRow");
+  return {
+    draw(bottomRow: number) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.useProgram(program);
+      gl.uniform1i(row, bottomRow);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+    dispose() { gl.deleteProgram(program); },
+  };
+}
+
 type Target = { texture: WebGLTexture; framebuffer: WebGLFramebuffer };
 
 /** Alternate two RGBA targets, including for deeper stacks. The texture being

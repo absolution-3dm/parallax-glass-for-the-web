@@ -20,7 +20,11 @@ uniform vec4 uShells[8];
 uniform vec2 uFaceSizes[8]; // local half extents, zero for screen-aligned lenses
 uniform mat3 uInverses[8];
 uniform float uRadii[8];
+#ifdef SINGLE_LENS
+const int uCount = 1;
+#else
 uniform int uCount;
+#endif
 
 // A negative radius selects x³ + y³ = r³ in the corner quadrant.
 // Normalize by the gradient at the rim for pixel-width antialiasing.
@@ -52,8 +56,11 @@ vec2 facePoint(int i, vec2 point, out vec2 halfSize) {
 
 // A single draw computes both axes, dispersion, reflections and lighting
 // for every active lens. The prefiltered backdrop is shared by all of them.
-export function fragmentShader(scrolling: boolean) {
+// Single-lens passes share the same optics. A compile-time count lets the
+// driver remove the eight-hit stack and the loops for multi-lens rays.
+export function fragmentShader(scrolling: boolean, single = false, overlay = false) {
   return `#version 300 es
+${single ? "#define SINGLE_LENS" : ""}
 precision highp float;
 
 uniform sampler2D uPage;
@@ -538,7 +545,7 @@ void main() {
   vec2 stepPx = vec2(dFdx(pagePoint.x), -dFdy(pagePoint.y));
   float pixel = max(stepPx.x, stepPx.y);
   float footprint = 0.75 * pixel; // round up the half diagonal
-  color = rawPage(pageUV(pagePoint));
+  color = ${overlay ? "vec4(0.0)" : "rawPage(pageUV(pagePoint))"};
   float pad = footprint;
   float tail = u_shadowFactor > 0.0 ? 5.0 * u_shadowExpand : 0.0;
   pad += tail + abs(u_shadowPosition.y);

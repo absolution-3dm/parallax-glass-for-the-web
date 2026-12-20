@@ -2,12 +2,12 @@
 // particular frame reuses some of them. A resolution change evicts the cache.
 export function createViewportBudget() {
   let width = 0, height = 0, target = 2, density = 2;
-  let last = -Infinity, count = 0, elapsed = 0, smooth = 0;
+  let last = -Infinity, count = 0, late = 0, elapsed = 0, smooth = 0;
 
   function reset() {
     density = target;
     last = -Infinity;
-    count = elapsed = smooth = 0;
+    count = late = elapsed = smooth = 0;
   }
 
   function ratio(w: number, h: number, dpr: number, passes: number) {
@@ -25,25 +25,28 @@ export function createViewportBudget() {
     return density;
   }
 
-  // Sample active paint cadence only. Coalesce duplicate notifications,
-  // ignore idle gaps and limit the influence of an isolated long frame.
-  function sample(time: number) {
-    const interval = time - last;
-    if (interval < 4) return;
-    last = time;
-    if (interval > 100) {
-      count = elapsed = smooth = 0;
+  // Input frequency describes demand, not load. Only use draw timestamps
+  // to separate gestures. Measure how soon the browser could run another
+  // frame after each draw, even if the next input arrives much later.
+  function sample(start: number, frameMs: number) {
+    const gap = start - last;
+    if (gap < 4) return;
+    last = start;
+    if (gap > 100 || frameMs > 100) {
+      count = late = elapsed = smooth = 0;
       return;
     }
-    elapsed += Math.min(50, interval);
+    elapsed += Math.min(50, frameMs);
+    if (frameMs >= 24) late++;
     if (++count < 12) return;
     const mean = elapsed / count;
-    count = elapsed = 0;
+    const pressured = late >= 6 && mean >= 24;
+    count = late = elapsed = 0;
 
     // Reduce after one slow window. Require six smooth windows for
     // each step back up. Skip the cost of reallocating on the next paint.
     smooth = mean <= 18.5 ? smooth + 1 : 0;
-    if (mean >= 24 && density > 0.8) density = Math.max(0.8, density * 0.875);
+    if (pressured && density > 0.8) density = Math.max(0.8, density * 0.875);
     else if (smooth >= 6 && density < target) density = Math.min(target, density + 0.125);
     else return;
     smooth = 0;

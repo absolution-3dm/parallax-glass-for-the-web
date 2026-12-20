@@ -1,39 +1,77 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { supportsGlassStage } from "./browser-support";
 import { GlassMaterialContext } from "./paint/glass-paint";
 import { samePage } from "./page-order";
 import { discoverScenes, portalMount, projectScene, surfaceSelector, type ScenePlan } from "./root-planes";
+import { materials, watchPreviews } from "./region-previews";
 import { observeNearViewport } from "./viewport-visibility";
-import type { GlassRenderer, renderGlass } from "./studio/render-glass";
+import type { GlassLayer } from "./studio/glass-layers";
+import type { GlassRenderer } from "./studio/render-glass";
 import type { StudioSettings } from "./studio/studio-settings";
 
 const limits = { auto: "auto", high: 2, balanced: 1.5, low: 1, css: 1 } as const;
 export type GlassRootProps = {
   children: ReactNode;
   quality?: keyof typeof limits;
+  onRendererChange?: (mode: "webgl" | "css") => void;
+  onRendererFallback?: () => void;
   settings?: Partial<StudioSettings>;
 };
-type Options = { ratio: number | "auto"; settings?: Partial<StudioSettings> };
+type Options = Omit<GlassRootProps, "children" | "quality"> & { ratio: number | "auto" };
 
-function mountScene(host: HTMLElement, plan: ScenePlan, draw: typeof renderGlass, options: Options) {
+/** Share one optical preset across a region preview or a portal panel. */
+export function GlassMaterial({ settings, children }: Pick<GlassRootProps, "settings" | "children">) {
+  const parent = useContext(GlassMaterialContext);
+  const value = useMemo(() => settings ? { ...parent, settings, local: settings } : parent, [parent, settings]);
+  return <GlassMaterialContext.Provider value={value}>{children}</GlassMaterialContext.Provider>;
+}
+
+function mountScene(host: HTMLElement, plan: ScenePlan, module: typeof import("./studio/render-glass"), options: Options) {
   const scene = projectScene(host, plan);
   let renderer: GlassRenderer | undefined;
+  let previews: ReturnType<typeof watchPreviews> | undefined;
+  // A portal always owns a pass. Preserve the base material when the
+  // front panel overrides the lighting or blur.
+  const defaults = {};
+  function configure(plan: ScenePlan, opts: Options): { settings?: Options["settings"]; layers: GlassLayer[] } {
+    const panels = plan.page?.portals;
+    if (!panels?.length) return { settings: opts.settings, layers: scene.layers };
+    const top = materials.get(panels[panels.length - 1]);
+    return {
+      settings: top ?? opts.settings,
+      layers: scene.layers.map((layer, index) => {
+        const panel = panels.find(p => plan.page?.levels.get(p) === index);
+        return { ...layer, settings: (panel && materials.get(panel)) ?? (top ? opts.settings ?? defaults : undefined) };
+      }),
+    };
+  }
+  let config = configure(plan, options);
   let live = true;
   function dispose() {
     if (!live) return;
     live = false;
+    previews?.dispose();
     renderer?.dispose();
     scene.release();
   }
   try {
-    renderer = draw(host, scene.drawable, options.settings, mode => {
+    renderer = module.renderGlass(host, scene.drawable, config.settings, mode => {
+      options.onRendererChange?.(mode);
       host.dataset.glassRenderer = mode;
-    }, plan.mode === "scroll" || plan.mode === "viewport", options.ratio, undefined, {
-      layers: scene.layers, projection: scene.projection, onFallback: dispose,
+    }, plan.mode === "scroll" || (plan.mode === "viewport" && !plan.native), options.ratio, undefined, {
+      layers: config.layers, projection: scene.projection, onFallback: () => {
+        options.onRendererFallback?.();
+        dispose();
+      },
     });
-    if (!renderer) dispose();
+    if (!renderer) {
+      options.onRendererFallback?.();
+      dispose();
+    } else if (plan.regions && host.parentElement) {
+      previews = watchPreviews(plan.regions, host.parentElement, module, options.ratio, options.settings, renderer.publish);
+    }
   } catch (error) {
     dispose();
     throw error;
@@ -46,9 +84,13 @@ function mountScene(host: HTMLElement, plan: ScenePlan, draw: typeof renderGlass
       const changed = !samePage(next.page, plan.page) || next.header !== plan.header || next.footer !== plan.footer || next.planes.some((group, i) => group.length !== plan.planes[i].length ||
         group.some((node, j) => node !== plan.planes[i][j]));
       if (changed) scene.assign(next);
-      if (changed || opts.settings !== options.settings) {
-        renderer?.update(opts.settings, null, null, scene.layers);
+      const nextConfig = configure(next, opts);
+      if (changed || nextConfig.settings !== config.settings || opts.settings !== options.settings ||
+          nextConfig.layers.some((layer, i) => layer.settings !== config.layers[i]?.settings)) {
+        config = nextConfig;
+        renderer?.update(config.settings, null, null, config.layers);
       }
+      previews?.sync(opts.ratio, opts.settings);
       options = opts;
       plan = next;
     },
@@ -61,13 +103,16 @@ function watchScene(host: HTMLElement, plan: ScenePlan, opts: Options) {
   const stop = observeNearViewport(host, near => {
     if (!near || started) return;
     started = true;
-    void import("./studio/render-glass").then(({ renderGlass }) => {
-      if (!disposed) active = mountScene(host, plan, renderGlass, opts);
-    }).catch(error => console.warn("Using CSS glass", error));
+    void import("./studio/render-glass").then(module => {
+      if (!disposed) active = mountScene(host, plan, module, opts);
+    }).catch(error => {
+      if (!disposed) opts.onRendererFallback?.();
+      console.warn("Using CSS glass", error);
+    });
   });
   return {
     matches(next?: ScenePlan) {
-      return next?.mode === plan.mode && next.planes.length === plan.planes.length;
+      return next?.mode === plan.mode && next.regions === plan.regions && next.native === plan.native && next.planes.length === plan.planes.length;
     },
     update(next: ScenePlan, options: Options) {
       plan = next;
@@ -85,6 +130,30 @@ function watchScene(host: HTMLElement, plan: ScenePlan, opts: Options) {
 function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLElement>) {
   const hosts = new Map<HTMLElement, ReturnType<typeof watchScene>>();
   let ancestors = new WeakSet<HTMLElement>();
+  // Only oversubscribed pages need to exchange slots when a candidate
+  // crosses the viewport. Keep observations stable across rediscovery.
+  let watched = new Set<Element>();
+  let visibility: IntersectionObserver | undefined;
+  function watchOverflow(plans: Map<HTMLElement, ScenePlan>) {
+    if (typeof IntersectionObserver === "undefined") return;
+    const next = new Set<Element>();
+    for (const plan of plans.values()) {
+      for (const node of plan.page?.watch ?? []) next.add(node);
+    }
+    if (!next.size) {
+      visibility?.disconnect();
+      watched.clear();
+      return;
+    }
+    // A rect touching the edge has zero visible area. Also notify when
+    // it actually crosses that edge on the following frame.
+    visibility ??= new IntersectionObserver(entries => {
+      if (entries.some(entry => watched.has(entry.target))) sync();
+    }, { threshold: [0, 0.000001] });
+    for (const node of watched) if (!next.has(node)) visibility.unobserve(node);
+    for (const node of next) if (!watched.has(node)) visibility.observe(node);
+    watched = next;
+  }
   // Only registered mounts affect order. Moving a panel changes its geometry,
   // but only a change in paint order or eligibility needs rediscovery.
   const order = (mount: Element) => {
@@ -104,17 +173,24 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
   });
   function sync() {
     mounts.disconnect();
-    if (portals.size > 1) mounts.observe(document.body, { childList: true });
+    // A single auto-z portal can also move behind its application.
+    if (portals.size) mounts.observe(document.body, { childList: true });
     for (const shell of portals) {
       const mount = portalMount(shell);
       if (!mount) continue;
-      ordering.set(mount, order(mount));
-      const filter = ["data-glass-css", "data-glass-backdrop"];
-      mounts.observe(mount, { attributes: true, attributeFilter: ["class", "style", "hidden", ...filter] });
-      if (mount !== shell) mounts.observe(shell, { attributes: true, attributeFilter: filter });
+      // The inner surface can hide independently of its fixed mount.
+      for (let node: HTMLElement | null = shell; node && node !== document.body; node = node.parentElement) {
+        ordering.set(node, order(node));
+        mounts.observe(node, { attributes: true,
+          attributeFilter: ["class", "style", "hidden", "data-glass-css", "data-glass-backdrop"] });
+      }
     }
     ancestors = new WeakSet();
     const plans = discoverScenes(root, ancestors, portals);
+    watchOverflow(plans);
+    // All budget candidates can be off screen. Keep the intersection
+    // observer alive without allocating an empty viewport.
+    for (const [host, plan] of plans) if (plan.page?.passes === 0) plans.delete(host);
     for (const [host, scene] of hosts) {
       if (!scene.matches(plans.get(host))) {
         scene.dispose();
@@ -151,7 +227,7 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
     })) sync();
   });
   observer.observe(root, { subtree: true, childList: true, attributes: true,
-    attributeFilter: ["data-glass-backdrop", "data-glass-css", "class", "style"] });
+    attributeFilter: ["data-glass-backdrop", "data-glass-css", "class", "style", "hidden"] });
   window.addEventListener("resize", sync);
   sync();
   return {
@@ -161,20 +237,23 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
       window.removeEventListener("resize", sync);
       observer.disconnect();
       mounts.disconnect();
+      watched.clear();
+      visibility?.disconnect();
       for (const scene of hosts.values()) scene.dispose();
     },
   };
 }
 
-/** Experimental. Discover bounded scenes and fixed navigation below one app root. */
-export function GlassRoot({ children, quality = "auto", settings }: GlassRootProps) {
+/** Experimental. Discover bounded scenes, page navigation and React portals under one app root. */
+export function GlassRoot({ children, quality = "auto", settings, onRendererChange, onRendererFallback }: GlassRootProps) {
   const element = useRef<HTMLDivElement>(null);
   const watcher = useRef<ReturnType<typeof observeRoot> | undefined>(undefined);
   const options = useRef<Options>({ ratio: limits[quality], settings });
   const portals = useRef(new Set<HTMLElement>());
   const pending = useRef(false);
-  const register = useCallback((node: HTMLElement) => {
-    if (node.closest("[data-glass-root]")) return () => {};
+  const register = useCallback((node: HTMLElement, local?: Options["settings"]) => {
+    const portal = !node.closest("[data-glass-root]");
+    if (!portal && !local) return () => {};
     const notify = () => {
       if (pending.current) return;
       pending.current = true;
@@ -183,16 +262,21 @@ export function GlassRoot({ children, quality = "auto", settings }: GlassRootPro
         watcher.current?.sync();
       });
     };
-    portals.current.add(node);
+    if (local) materials.set(node, local);
+    if (portal) portals.current.add(node);
     notify();
-    return () => { portals.current.delete(node); notify(); };
+    return () => {
+      if (local) materials.delete(node);
+      if (portal) portals.current.delete(node);
+      notify();
+    };
   }, []);
   const material = useMemo(() => ({ settings, register }), [settings, register]);
   const enabled = quality !== "css";
   useLayoutEffect(() => {
-    options.current = { ratio: limits[quality], settings };
+    options.current = { ratio: limits[quality], settings, onRendererChange, onRendererFallback };
     watcher.current?.update(options.current);
-  }, [quality, settings]);
+  }, [quality, settings, onRendererChange, onRendererFallback]);
   useLayoutEffect(() => {
     if (!enabled || !element.current || !supportsGlassStage()) return;
     const current = watcher.current = observeRoot(element.current, options.current, portals.current);

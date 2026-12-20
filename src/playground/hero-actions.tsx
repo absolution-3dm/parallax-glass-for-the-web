@@ -10,7 +10,6 @@ export function HeroActions() {
   return (
     <AppearItem
       className="hero-cta-group"
-      data-glass-layer="pane-1"
       onDragStartCapture={(event) => event.preventDefault()}
     >
       <LiquidGlass

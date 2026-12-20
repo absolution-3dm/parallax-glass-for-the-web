@@ -100,6 +100,25 @@ async page => {
   assert((await state()).lower.join() === "ad-artwork", "Equal z-index should follow body order");
   await click("Reset layout");
   await click("Toggle Details");
+  // All three portals stay live when the last fixed branches disappear.
+  // Restore the exact React-owned nodes before interacting with them again.
+  const alone = await host.evaluate(async node => {
+    const nav = node.querySelector(".ad-fixed"), dock = node.querySelector(".ad-footer");
+    const canvas = node.shadowRoot.querySelector("canvas");
+    nav.remove();
+    dock.remove();
+    try {
+      await new Promise(resolve => setTimeout(resolve, 430));
+      return {
+        same: canvas.isConnected, layers: Number(node.dataset.glassPlanes),
+        lit: document.querySelectorAll('.ad-portal [data-glass-optics="lit"]').length,
+        lower: [...document.querySelectorAll(".ad-portal")].filter(n =>
+          n.firstElementChild.shadowRoot?.querySelector("canvas")?.style.opacity === "0").length,
+      };
+    } finally { node.prepend(nav); node.append(dock); }
+  });
+  assert(alone.same && alone.layers === 3 && alone.lit === 3 && alone.lower === 2, "Portal-only stack " + JSON.stringify(alone));
+  assert((await state()).active === 7, "Did not restore fixed surfaces");
   await click("Stress test");
   const stress = await state();
   assert(stress.active === 12 && stress.live === 12 && stress.total === 12 &&
@@ -127,6 +146,38 @@ async page => {
   await click("Overlap samples");
   const packed = await state();
   assert(packed.passes === 8 && packed.live === 12, "Did not infer overlapping contexts");
+  // Six overlapping fixed samples and three portals would need nine
+  // passes. Only decorations may lose their slot, even after reordering.
+  const allocation = async () => {
+    await wait();
+    return host.evaluate(node => {
+      const lit = '[data-glass-optics="lit"]';
+      return {
+        passes: Number(node.dataset.glassPlanes), total: Number(node.dataset.glassTotal),
+        controls: node.querySelectorAll(".ad-header " + lit + ",.ad-footer " + lit).length,
+        samples: node.querySelectorAll(".ad-sample" + lit).length,
+        portals: [...document.querySelectorAll(".ad-portal")].filter(p => p.querySelector(lit))
+          .sort((a, b) => a.style.zIndex - b.style.zIndex).map(p => p.dataset.panel),
+      };
+    });
+  };
+  await click("Add sample");
+  const limited = await allocation();
+  assert(limited.passes === 8 && limited.total === 13 && limited.samples === 5 &&
+    limited.controls === 4 && limited.portals.join() === "artwork,stack,details", "Lost a control " + JSON.stringify(limited));
+  await click("Move Artwork");
+  const raised = await allocation();
+  assert(raised.portals.join() === "stack,details,artwork", "Did not protect raised portal");
+  const front = page.locator("#ad-artwork");
+  await front.evaluate(node => node.style.left = "110vw");
+  const outside = await allocation();
+  assert(outside.portals.length === 2 && outside.samples === 6, "Offscreen portal kept its slot " + JSON.stringify(outside));
+  await front.evaluate(node => node.style.removeProperty("left"));
+  const returned = await allocation();
+  assert(returned.portals.join() === raised.portals.join() && returned.samples === 5, "Portal did not reclaim slot");
+  await click("Move Details");
+  await click("Remove sample");
+  assert((await state()).live === 12, "Did not restore the sample stack");
   const assigned = () => host.evaluate(node => [...node.querySelectorAll(".ad-sample")].map(shell =>
     shell.querySelector(".glass-surface__content").hasAttribute("drawable")));
   assert((await assigned()).join() === "true,true,true,true,false", "Local z-index escaped its parent");
@@ -162,5 +213,5 @@ async page => {
   await click("Reset layout");
   await click("Show Tahoe");
   assert(await host.locator("h1").textContent() === "Tahoe", "Lost portal interaction on CSS");
-  return { initial, optics, stress, overflow, packed, mobile };
+  return { initial, optics, alone, stress, overflow, packed, limited, raised, outside, returned, mobile };
 }

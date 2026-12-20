@@ -18,11 +18,31 @@ export const surfaceSelector = '[data-glass-backdrop="true"]:not([data-glass-css
 const boundary = "[data-glass-root], [data-glass-renderer]:not([data-glass-planes]), [data-glass-source], canvas";
 const owned = new WeakMap<ShadowRoot, HTMLSlotElement>();
 const assigned = new WeakMap<HTMLElement, string>();
-const labelDrawables = new WeakSet<Element>();
+// Only the owning projection can admit a nested native section or a
+// display-only preview canvas. Foreign canvases still disqualify a page.
+export const managedDrawables = new WeakSet<Element>();
+
+// Only move a full-size, purely decorative child. Keep the inert frame
+// in its original place so a keyed preview can unmount as a unit.
+export function regionArtwork(frame: HTMLElement) {
+  const host = frame.parentElement;
+  const art = frame.firstElementChild;
+  if (!host || !frame.inert || frame.childElementCount !== 1 || hasText(frame) ||
+      !(art instanceof HTMLDivElement) || art.inert || art.getAttribute("aria-hidden") !== "true" ||
+      art.querySelector(surfaceSelector + ",a,button,input,select,textarea,[contenteditable],[tabindex]") ||
+      !host.querySelector(surfaceSelector)) return;
+  const css = getComputedStyle(frame);
+  if (css.position !== "absolute" || css.inset !== "0px" || getComputedStyle(host).position === "static" ||
+      !frame.clientWidth || !frame.clientHeight || art.offsetWidth !== frame.clientWidth ||
+      art.offsetHeight !== frame.clientHeight) return;
+  return art;
+}
 
 export type ScenePlan = {
   mode: "overlay" | "flow" | "scroll" | "viewport";
   page?: PageOrder;
+  regions?: HTMLElement;
+  native?: boolean;
   planes: HTMLElement[][];
   header?: HTMLElement;
   footer?: HTMLElement;
@@ -69,7 +89,7 @@ export function portalMount(shell: HTMLElement) {
 
 // The scene must span the document, not an arbitrary ancestor of a
 // fixed control. Never include a sibling application or an unrelated portal.
-function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElement>): ScenePlan | undefined {
+function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElement>, portalOnly: boolean): ScenePlan | undefined {
   // A display:contents wrapper has no paint or containing block. Classify
   // fixed-only subtrees without pulling ordinary scrolling content forward.
   function fixedZ(node: HTMLElement): number | undefined {
@@ -88,13 +108,17 @@ function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElemen
     const z = fixedZ(branch.node);
     return z === undefined ? [] : [{ ...branch, z }];
   });
-  if (!fixed.length || fixed.some(b => b.z <= 0 || !b.glass)) return;
+  if ((!fixed.length && !portalOnly) || fixed.some(b => b.z <= 0 || (!portalOnly && !b.glass))) return;
   const page = branches.filter(b => !fixed.some(bar => bar.node === b.node));
   if (!page.length || page.some(b => !["relative", "static"].includes(b.style.position) || b.z > 0)) return;
-  const rect = host.getBoundingClientRect();
+  // GlassRoot itself is display:contents. For direct page content measure
+  // the actual blocks that will be projected, never the application outside it.
+  const contents = getComputedStyle(host).display === "contents";
+  const rect = (contents ? page[0].node : host).getBoundingClientRect();
+  const bottom = contents ? page[page.length - 1].node.getBoundingClientRect().bottom : rect.bottom;
   if (Math.abs(rect.top + window.scrollY) > 1 || Math.abs(rect.left) > 1 ||
       Math.abs(rect.width - document.documentElement.clientWidth) > 1 ||
-      rect.bottom + window.scrollY < window.innerHeight - 1) return;
+      bottom + window.scrollY < window.innerHeight - 1) return;
   for (let ancestor: HTMLElement | null = host; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
     const style = getComputedStyle(ancestor);
     if (style.transform !== "none" || style.filter !== "none" || style.perspective !== "none" ||
@@ -106,39 +130,61 @@ function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElemen
     const mount = portalMount(shell);
     if (!mount || !shell.matches(surfaceSelector)) continue;
     const style = getComputedStyle(mount);
-    if (style.display === "none" || style.position !== "fixed" || !(Number(style.zIndex) > fixed[fixed.length - 1].z)) continue;
+    if (style.display === "none" || style.position !== "fixed") continue;
+    const z = Number(style.zIndex) || 0;
+    if (fixed.length ? z <= fixed[fixed.length - 1].z :
+      z < 0 || (z === 0 && !(host.compareDocumentPosition(mount) & Node.DOCUMENT_POSITION_FOLLOWING))) continue;
     if (!shell.matches("div.glass-surface") || shell.querySelector(boundary + ",iframe,video,dialog,[popover]")) continue;
     popups.push(shell);
   }
-  return { mode: "viewport", planes: [page.map(b => b.node), pinned, []],
-    page: orderPage(host, pinned, popups, surfaceSelector) };
+  const order = orderPage(host, pinned, popups, surfaceSelector);
+  if (portalOnly && !order.portals.length && !order.watch) return;
+  const regions = page.length === 1 && page[0].node.hasAttribute("data-glass-regions") ? page[0].node : undefined;
+  // A single fixed plane over animated sections needs no foreground copy.
+  const direct = regions && order.passes === 1 && !order.portals.length;
+  const native = !!direct && regions?.dataset.glassRegions === "native" && !!order.levels.size &&
+    fixed.length === 1 && fixed[0].style.position === "fixed";
+  return { mode: "viewport", planes: [native ? [] : page.map(b => b.node), direct ? [] : pinned, direct ? pinned : []],
+    page: order, regions, native };
 }
 
-function plan(host: HTMLElement, root: HTMLElement, portals: Set<HTMLElement>): ScenePlan | undefined {
+function hasText(host: HTMLElement) {
+  return Array.from(host.childNodes).some(n => n.nodeType === 3 && n.textContent?.trim());
+}
+
+function unpaddedBlock(style: CSSStyleDeclaration) {
+  return (style.display === "block" || style.display === "flow-root") &&
+    style.writingMode === "horizontal-tb" && ![style.paddingLeft, style.paddingTop,
+      style.paddingRight, style.paddingBottom].some(value => parseFloat(value));
+}
+
+function plan(host: HTMLElement, root: HTMLElement, portals: Set<HTMLElement>, portalOnly = false): ScenePlan | undefined {
+  const contents = host === root;
   if (!host.matches("div,section,article,main,aside,header,footer,nav,figure") ||
       (host.shadowRoot && !owned.has(host.shadowRoot)) ||
-      host.children.length < 2 || !host.clientWidth || !host.clientHeight) return;
+      host.children.length < (portalOnly ? 1 : 2) || (!contents && (!host.clientWidth || !host.clientHeight))) return;
   const layout = getComputedStyle(host);
   const clipped = (overflow: string) => overflow === "hidden" || overflow === "clip";
   const scroll = layout.overflowY === "auto" || layout.overflowY === "scroll";
-  const viewport = layout.overflowY === "visible" && (host.parentElement === root ||
+  const viewport = layout.overflowY === "visible" && (portalOnly || host.parentElement === root ||
     Array.from(host.children).some(child => getComputedStyle(child).position === "fixed"));
+  if (portalOnly && !viewport) return;
   if ((!scroll && !viewport && (layout.position === "static" || !clipped(layout.overflowX) || !clipped(layout.overflowY))) ||
-      host.querySelector(boundary + ",iframe,video,dialog,[popover]") ||
-      Array.from(host.querySelectorAll("[drawable]")).some(node => !labelDrawables.has(node)) ||
-      Array.from(host.childNodes).some(n => n.nodeType === 3 && n.textContent?.trim())) return;
+      Array.from(host.querySelectorAll(boundary + ",[drawable],iframe,video,[popover]," +
+        (contents ? ":scope > * dialog" : "dialog"))).some(node => !managedDrawables.has(node)) ||
+      hasText(host)) return;
   const branches: Branch[] = [];
-  const block = (layout.display === "block" || layout.display === "flow-root") &&
-    layout.writingMode === "horizontal-tb" && ![layout.paddingLeft, layout.paddingTop,
-      layout.paddingRight, layout.paddingBottom].some(value => parseFloat(value));
+  const block = unpaddedBlock(contents && host.parentElement ? getComputedStyle(host.parentElement) : layout);
   for (const node of host.children) {
     if (!(node instanceof HTMLElement) || (node.hasAttribute("slot") && assigned.get(node) !== node.slot)) return;
     const style = getComputedStyle(node);
+    // A direct app dialog stays in the default slot, outside the drawable.
+    if ((contents && node.matches("dialog")) || (viewport && style.display === "none")) continue;
     const ordinary = style.position === "static";
     const glass = node.matches(surfaceSelector) || !!node.querySelector(surfaceSelector);
     branches.push({ node, style, z: ordinary ? 0 : Number.parseInt(style.zIndex) || 0, glass, ordinary });
   }
-  if (viewport) return block ? pagePlan(host, branches, portals) : undefined;
+  if (viewport) return block ? pagePlan(host, branches, portals, portalOnly) : undefined;
   if (scroll) return block ? scrollPlan(branches) : undefined;
   const planes = splitPlanes(branches);
   if (!planes || planes.length > 9) return;
@@ -155,6 +201,18 @@ function plan(host: HTMLElement, root: HTMLElement, portals: Set<HTMLElement>): 
   if (flow && (top.some(node => getComputedStyle(node).position !== "absolute") || host.clientHeight > 4096)) return;
   if (Number.parseInt(getComputedStyle(top[0]).zIndex) < 0) return;
   return { mode: flow ? "flow" : "overlay", planes };
+}
+
+// Reuse an unpainted page block when its last bar unmounts. A painted
+// main, direct text inside a block, or multiple siblings need projection
+// one level higher so their own background and padding are sampled too.
+function portalHost(root: HTMLElement) {
+  const visible = Array.from(root.children).filter(node => getComputedStyle(node).display !== "none");
+  const block = visible.length === 1 && visible[0];
+  if (!(block instanceof HTMLElement) || !block.childElementCount || hasText(block)) return root;
+  const style = getComputedStyle(block);
+  return unpaddedBlock(style) && style.backgroundImage === "none" &&
+    style.backgroundColor === "rgba(0, 0, 0, 0)" ? block : root;
 }
 
 export function discoverScenes(root: HTMLElement, ancestors: WeakSet<HTMLElement>, portals: Set<HTMLElement>) {
@@ -176,6 +234,17 @@ export function discoverScenes(root: HTMLElement, ancestors: WeakSet<HTMLElement
       }
     }
   }
+  // A React portal has no in-tree lens to start the usual ancestor walk.
+  // Keep discovery scoped to this root and never nest an existing scene.
+  if (portals.size && !scenes.size) {
+    ancestors.add(root);
+    const host = portalHost(root);
+    ancestors.add(host);
+    if (!host.matches(surfaceSelector) && (host === root || host.closest(boundary) === root)) {
+      const scene = plan(host, root, portals, true);
+      if (scene) scenes.set(host, scene);
+    }
+  }
   // A scrollport owns its article. Glass inside the article keeps CSS.
   // Elsewhere prefer the innermost eligible scene. Never nest drawables.
   for (const host of scenes.keys()) {
@@ -193,7 +262,11 @@ export function discoverScenes(root: HTMLElement, ancestors: WeakSet<HTMLElement
 // Only our own slots move into the canvas. React continues to own every
 // original parent/child pair, including keyed removals, focus and event paths.
 export function projectScene(host: HTMLElement, initial: ScenePlan) {
-  const { mode, planes } = initial;
+  const { mode, planes, native } = initial;
+  const regions = native ? undefined : initial.regions;
+  const sections = Array.from(regions?.children ?? []);
+  const first = sections[0]?.querySelector<HTMLElement>(":scope > [inert]");
+  const underlay = first && regionArtwork(first) ? sections[0] : undefined;
   let header: HTMLElement | undefined, footer: HTMLElement | undefined;
   const scrolling = mode === "scroll";
   const viewport = mode === "viewport";
@@ -208,8 +281,13 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
     owned.set(shadow, top);
     shadow.append(top);
   }
+  for (const section of sections) managedDrawables.add(section);
   const frame = document.createElement("div");
   frame.style.cssText = scrolling || viewport ? "position:relative;display:flow-root" : "position:absolute;inset:0";
+  if (native) {
+    const z = getComputedStyle(planes[2][0]).zIndex;
+    frame.style.cssText = "position:fixed;top:0;pointer-events:none;z-index:" + z;
+  }
   const layers = planes.slice(1, -1).map((_, index) => ({ id: String(index) }));
   function wrapper(index: number) {
     const node = document.createElement("div");
@@ -226,16 +304,16 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
     return node;
   }
   const drawable = wrapper(0);
-  const foregrounds = viewport ? [wrapper(1)] : layers.map((_, index) => wrapper(index + 1));
+  const foregrounds = native ? [] : viewport ? [wrapper(1)] : layers.map((_, index) => wrapper(index + 1));
   const leading = document.createElement("slot");
   leading.name = "pg-plane-header";
   if (scrolling) shadow.insertBefore(leading, top);
   shadow.insertBefore(frame, top);
   const spacer = document.createElement("div");
-  if (mode !== "overlay") {
+  if (!native && mode !== "overlay") {
     drawable.style.cssText = "position:relative;display:flow-root;box-sizing:border-box;width:100%;height:auto;pointer-events:none";
   }
-  if (viewport) drawable.style.minHeight = "100dvh";
+  if (viewport && !native) drawable.style.minHeight = "100dvh";
   if (mode === "flow") shadow.insertBefore(spacer, frame);
   const assignments = new Map<HTMLElement, number>();
   function assign(scene: ScenePlan) {
@@ -244,11 +322,11 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
       for (const [shell, label] of page?.labels ?? []) {
         if (scene.page.labels.get(shell) === label) continue;
         label.removeAttribute("drawable");
-        labelDrawables.delete(label);
+        managedDrawables.delete(label);
       }
       page = scene.page;
       for (const label of page.labels.values()) {
-        labelDrawables.add(label);
+        managedDrawables.add(label);
         if (!label.hasAttribute("drawable")) label.setAttribute("drawable", "");
       }
       // Keep one foreground slot even for an empty top pass. Only optical
@@ -303,8 +381,13 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
   if (mode === "flow") layout?.observe(drawable);
   if (scrolling && host.scrollTop !== savedTop) host.scrollTop = savedTop;
   function plane(node: HTMLElement) {
+    if (native && initial.regions?.contains(node)) return -1;
     const level = page?.levels.get(node);
     if (level !== undefined) return level;
+    if (page && node.classList.contains("glass-segmented-drag-surface")) {
+      const nav = node.closest<HTMLElement>(".glass-segmented-surface");
+      if (nav) return page.levels.get(nav) ?? -1;
+    }
     let branch = node;
     while (branch.parentElement && branch.parentElement !== host) branch = branch.parentElement;
     return (assignments.get(branch) ?? planes.length - 1) - 1;
@@ -312,9 +395,10 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
   function release() {
     const y = host.scrollTop;
     layout?.disconnect();
+    for (const section of sections) managedDrawables.delete(section);
     for (const label of page?.labels.values() ?? []) {
       label.removeAttribute("drawable");
-      labelDrawables.delete(label);
+      managedDrawables.delete(label);
     }
     for (const node of assignments.keys()) {
       if (assigned.has(node) && assigned.get(node) === node.slot) node.removeAttribute("slot");
@@ -335,5 +419,5 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
   host.dataset.glassLayout = mode;
   host.dataset.glassPlanes = String(page?.passes ?? planes.length - 1);
   host.dataset.glassRenderer = "css";
-  return { drawable, layers, projection: { foregrounds, plane, get page() { return page; }, scrollHost: scrolling ? host : undefined }, assign, release };
+  return { drawable, layers, projection: { foregrounds, plane, regions, underlay, native: native ? initial.regions : undefined, get page() { return page; }, scrollHost: scrolling ? host : undefined }, assign, release };
 }

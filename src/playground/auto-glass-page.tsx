@@ -133,9 +133,10 @@ function useRenderStats(container: RefObject<HTMLDivElement | null>) {
   return stats;
 }
 
-function CodeDialog({ dialog, quality, material, materialMode, scroll, page, depth }: Finish & {
+function CodeDialog({ dialog, quality, material, materialMode, scroll, page, depth, portalOnly }: Finish & {
   depth?: boolean;
   page?: boolean;
+  portalOnly?: boolean;
   scroll: boolean;
   dialog: RefObject<HTMLDialogElement | null>; quality: Quality;
 }) {
@@ -199,7 +200,9 @@ export function App() {
   return (
     <GlassRoot${quality === "auto" ? "" : ` quality="${quality}"`}>
       <div className="min-h-dvh text-white">
-        <header className="fixed top-4 left-4 z-10">
+        ${portalOnly ? `<main className="flow-root bg-indigo-950">
+          <button className="m-4 rounded-full bg-white px-5 py-3 text-indigo-950"
+            onClick={() => setOpen(true)}>Open portal</button>` : `<header className="fixed top-4 left-4 z-10">
           <LiquidGlass width={280} height={64} borderRadius={32}>
             <span className="mr-8">Gallery</span>
             <LiquidGlass width={112} height={44} borderRadius={22}>
@@ -207,7 +210,7 @@ export function App() {
             </LiquidGlass>
           </LiquidGlass>
         </header>
-        <main className="bg-indigo-950">
+        <main className="bg-indigo-950">`}
           {Array.from({ length: 12 }, (_, i) => (
             <p className="p-12 text-6xl odd:bg-indigo-600" key={i}>Art {i + 1}</p>
           ))}
@@ -279,12 +282,16 @@ function Gallery() {
           <h2 id="ag-dialog-title">Use GlassRoot</h2>
           <button onClick={() => dialog.current?.close()} aria-label="Close code"><X size={18} /></button>
         </div>
-        <p>{depth ? "One root handles nested glass and multiple React portals. Click a panel to bring it forward." : page ? "Wrap the app once. The fixed bar bends the scrolling page, the button bends the bar, and the portal bends both." :
+        <p>{depth ? "One root handles nested glass and multiple React portals. Click a panel to bring it forward." :
+          portalOnly ? "Wrap the app once. Open the portal and scroll to see the artwork bend through the panel." :
+          page ? "Wrap the app once. The fixed bar bends the scrolling page, the button bends the bar, and the portal bends both." :
           scroll ? "Wrap your app once. A sticky header stays interactive while the articles scroll under its glass. The browser owns scrolling." :
           "Wrap your app once. The artwork comes last in the markup. Its negative z-index puts it behind both lenses. Only the right lens bends the title."}</p>
         <CodeBlock label="Install with shadcn" language="bash" code={`npx shadcn@latest add ${origin}/r/liquid-glass.json`} />
         <CodeBlock label="Minimal example" code={snippet} />
-        <p>{depth ? "Fixed panels paint in z-index order. Ties follow DOM order. Auto adjusts rendering resolution as the number of layers and active paint intervals change." : page ? "Keep the page in an unpadded full-width block. Give its fixed bars a positive z-index. Use fixed portals on document.body above the navigation." :
+        <p>{depth ? "Fixed panels paint in z-index order. Ties follow DOM order. Auto adjusts rendering resolution as the number of layers and active paint intervals change." :
+          portalOnly ? "Keep the page in an unpadded full-width block. Mount the fixed portal on document.body with a positive z-index. The page can stay entirely free of glass." :
+          page ? "Keep the page in an unpadded full-width block. Give its fixed bars a positive z-index. Use fixed portals on document.body above the navigation." :
           scroll ? "Use a block scroll container without padding. Pin glass at the top or bottom with a positive z-index. Keep padding and grid layouts inside the article." :
           "Use a positioned scene with overflow hidden. Each glass branch shares one optical plane with its nested controls. Try Page for a fixed navigation bar with a portal."}</p>
       </div>
@@ -318,6 +325,7 @@ function Visibility({ label, shown, toggle }: { label: string; shown: boolean; t
 export function AutoGlassPage() {
   const [quality, setQuality] = useState<Quality>("auto");
   const [view, setView] = useState("");
+  const portalOnly = view === "#portal";
   const Scene = view === "#depth" ? DepthGallery : PageGlass;
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -328,9 +336,10 @@ export function AutoGlassPage() {
   }, []);
   return (
     <GlassRoot quality={quality}>
-      {view === "#page" || view === "#depth" ? <>
-        <Scene quality={quality} setQuality={setQuality} showCode={() => dialog.current?.showModal()} />
-        <CodeDialog dialog={dialog} page depth={view === "#depth"} scroll={false} quality={quality} material="regular" materialMode="dark" />
+      {view === "#page" || view === "#depth" || portalOnly ? <>
+        <Scene quality={quality} setQuality={setQuality} portalOnly={portalOnly} showCode={() => dialog.current?.showModal()} />
+        <CodeDialog dialog={dialog} page depth={view === "#depth"} portalOnly={portalOnly}
+          scroll={false} quality={quality} material="regular" materialMode="dark" />
       </> : <GalleryDemo quality={quality} setQuality={setQuality} />}
     </GlassRoot>
   );

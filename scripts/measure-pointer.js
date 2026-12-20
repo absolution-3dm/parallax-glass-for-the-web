@@ -6,7 +6,7 @@ async page => {
   const results = {};
   try {
     for (const [path, selectors] of [
-      ["/customize", [".customizer-action[aria-haspopup]", ".dialkit-select-trigger", ".customizer-preview__glass"]],
+      ["/customize", [".customizer-action", ".dialkit-select-trigger", ".customizer-preview__glass"]],
       ["/", [".hero-cta", ".site-nav-link"]],
     ]) {
       await page.mouse.move(6, 190);
@@ -14,32 +14,41 @@ async page => {
       await page.waitForSelector('[data-glass-optics="lit"]');
       await page.waitForTimeout(1950);
       await page.evaluate(() => {
-        const canvas = document.querySelector(".customizer-preview canvas[content], [data-glass-viewport] canvas[content]");
-        const gl = canvas?.getContext("webgl2");
-        if (!gl || document.hidden) throw new Error("Expected a visible WebGL stage");
-        let viewport = gl.getParameter(gl.VIEWPORT), box = gl.getParameter(gl.SCISSOR_BOX);
-        let clipped = gl.isEnabled(gl.SCISSOR_TEST);
+        const canvas = document.querySelector('[data-glass-layout="viewport"]')?.shadowRoot?.querySelector("canvas[content]:not([inert])") ??
+          document.querySelector(".customizer-preview canvas[content], [data-glass-viewport] canvas[content]:not([inert])");
+        const hero = document.querySelector(".hero .scene-art > canvas");
         let start = performance.now(), draws = 0, pixels = 0, uploads = 0, uploaded = 0;
-        const observe = (method, record) => {
-          const original = gl[method];
-          gl[method] = function (...args) {
-            record(...args);
-            return original.apply(this, args);
+        for (const layer of hero ? [canvas, hero] : [canvas]) {
+          const gl = layer?.getContext("webgl2");
+          if (!gl || document.hidden) throw new Error("Expected a visible WebGL stage");
+          let viewport = gl.getParameter(gl.VIEWPORT), box = gl.getParameter(gl.SCISSOR_BOX);
+          let clipped = gl.isEnabled(gl.SCISSOR_TEST);
+          const observe = (method, record) => {
+            const original = gl[method];
+            gl[method] = function (...args) {
+              record(...args);
+              return original.apply(this, args);
+            };
           };
-        };
-        observe("viewport", (...args) => { viewport = args; });
-        observe("scissor", (...args) => { box = args; });
-        observe("enable", cap => { if (cap === gl.SCISSOR_TEST) clipped = true; });
-        observe("disable", cap => { if (cap === gl.SCISSOR_TEST) clipped = false; });
-        observe("drawArrays", () => {
-          const rect = clipped ? box : viewport;
-          pixels += rect[2] * rect[3];
-          draws++;
-        });
-        observe("texElementSubImage2D", (...args) => {
-          uploaded += args[5].width * args[5].height;
-          uploads++;
-        });
+          observe("viewport", (...args) => { viewport = args; });
+          observe("scissor", (...args) => { box = args; });
+          observe("enable", cap => { if (cap === gl.SCISSOR_TEST) clipped = true; });
+          observe("disable", cap => { if (cap === gl.SCISSOR_TEST) clipped = false; });
+          observe("drawArrays", () => {
+            const rect = clipped ? box : viewport;
+            pixels += rect[2] * rect[3];
+            draws++;
+          });
+          observe("texElementSubImage2D", (...args) => {
+            uploaded += args[5].width * args[5].height;
+            uploads++;
+          });
+          observe("texSubImage2D", (...args) => {
+            if (args.length === 7) uploaded += args[6].width * args[6].height;
+            else uploaded += args[4] * args[5];
+            uploads++;
+          });
+        }
         window.takePointerSample = () => {
           const now = performance.now();
           const sample = { ms: Math.round(now - start), draws, drawMP: Math.round(pixels / 1e6),

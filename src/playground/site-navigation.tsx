@@ -19,10 +19,7 @@ function visibleSection() {
   return value;
 }
 
-export function SiteNavigation({ menuOpen, onMenuOpenChange }: {
-  menuOpen: boolean;
-  onMenuOpenChange: (open: boolean) => void;
-}) {
+export function SiteNavigation() {
   const [activeValue, setActiveValue] = useState(topNavigationItems[0].value);
   const settling = useRef(0);
 
@@ -102,12 +99,7 @@ export function SiteNavigation({ menuOpen, onMenuOpenChange }: {
           />
         </AppearItem>
         <AppearItem className="site-nav-mobile">
-          <SiteMobileNav
-            activeValue={activeValue}
-            onNavigate={navigate}
-            open={menuOpen}
-            onOpenChange={onMenuOpenChange}
-          />
+          <SiteMobileNav activeValue={activeValue} onNavigate={navigate} />
         </AppearItem>
       </Appear>
     </header>

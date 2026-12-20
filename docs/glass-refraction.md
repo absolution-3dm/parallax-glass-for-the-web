@@ -65,14 +65,31 @@ base plane. This model approximates CSS painting with rectangular bounds.
 It does not reproduce arbitrary clipping, 3D transforms or native top layers.
 
 React context identifies portal surfaces belonging to the same root.
-The observer tracks attributes on registered mounts and checks direct
-body reorders for those mounts when multiple portals are registered. Each eligible fixed mount sits
-directly under `document.body` above the bars. Portals use the same
+The observer tracks each registered surface up to its fixed mount and
+checks direct body reorders for those mounts. Each eligible fixed mount
+sits directly under `document.body` above the page and any fixed bars.
+Without bars, an auto or zero z-index also works if the mount follows
+the application in DOM order. Portals use the same
 stacking comparison and each selected portal gets a separate pass after
 the fixed surfaces. Changing the portal order or count keeps the viewport
 canvas mounted. Keep visible content inside a standard `LiquidGlass` div.
 Avoid custom slots, shadow trees, embedded canvases, iframes and videos
 in the panel.
+
+In `/auto#portal`, **Open portal** starts viewport discovery on an
+otherwise ordinary page. A full-width block at the document origin must
+span at least one viewport. The planner can reuse an unpainted page
+wrapper with just one child. For a page that paints its own background
+or has multiple direct children, the root projects those blocks together.
+A separate application or unrelated popup never supplies the backdrop.
+An existing independent scene takes precedence to avoid nested canvases.
+
+**Show bars** adds the fixed navigation and dock to the same canvas.
+**Hide bars** removes them. With no fixed foreground the lowest selected
+panel reads the scrolling page directly in pass zero. The renderer skips
+the empty foreground upload and blend. Closing or hiding the last eligible
+popup releases the canvas and restores ordinary document flow. The
+original nodes, event handlers and window scroll position survive.
 
 Native element uploads are scoped to the nearest canvas. For each lower
 portal, the [portal helper](../registry/liquid-glass/portal-ink.ts)
@@ -89,13 +106,56 @@ the cached lower passes before composition. Native paint still handles
 changes to the backdrop, labels, viewport size and stacking order. Both
 callbacks share the same press highlight sample.
 
+Automatic page canvases no longer need `preserveDrawingBuffer` for portals.
+When only the front portal translates, a simple full-screen draw reads one
+texel per pixel from the existing sharp input. A lone portal reads the
+scrolling page directly, accounting for flipped and wrapped native rows.
+A stacked portal reads the preceding pass. This restores the old location
+without allocating another texture. A single scissored refraction draw
+then covers just the current face, shadow and edge padding.
+
+Scrolling skips the portal copy. A resize, new backdrop, changed lower
+layer, material update, restack or unavailable copy program also bypasses
+the drag optimization. The independent retained paths for bounded stacks
+and animated underlays are unchanged.
+
+### Scrolling through multiple layers
+
+During a steady page scroll, the first two passes fill both alternating
+targets. Intermediate pass `i` then writes to the target holding pass
+`i - 2` from **this same frame**. Outside the combined area of passes
+`i - 1` and `i`, the old target already contains the correct pixels.
+The scissor includes the faces, shadow tails, native labels and an edge
+margin. Unbounded foregrounds require a full write and a full following
+pass. The display buffer always receives the entire viewport. No extra
+texture, page capture or copy is needed.
+
+For stacks of at least three passes the renderer computes the empty
+vertical band for each group independently. The base still samples the
+circular page texture. An upper pass with a single lens can use a second
+program compiled from the same optical shader with a constant lens count
+and a regular framebuffer input. If it fails to link, the general program
+continues to draw. The resolution, Gaussian kernel, color separation,
+sample count and foreground order stay the same. Geometry or material
+changes, reordering, resizing and final shell blur use the full path.
+
 ### Viewport budget
 
 Automatic viewport rendering has three limits. The shader accepts eight
 lenses per pass. The planner allows up to eight stacked passes. A 32-bit
 change mask tracks up to 32 measured lenses across the viewport. The
-planner prioritizes interactive controls over decorations and preserves
-paint order among the selected surfaces. Excess lenses keep CSS paint.
+planner reserves a base pass only when a fixed foreground exists.
+It reserves one pass and one slot per portal, starting at the front.
+Up to eight portals fit on a plain page, or seven with fixed bars. When
+capacity runs short, it admits fixed controls before decorations and
+recomputes dependencies in paint order. A button belongs to its nearest
+glass surface. A CSS-only predecessor still paints into the base
+foreground. Portals beyond the available passes keep their own CSS
+paint outside the canvas and cannot be sampled by higher glass.
+
+During overflow the planner excludes fully offscreen candidates. An
+IntersectionObserver watches for viewport crossings so a returning panel
+can reclaim its slot without sorting the page on each drag update.
 
 For example, on a wide screen in Depth, open **Details** and enable
 **Stress test**. The five sample lenses can share a pass with the bar
@@ -103,20 +163,28 @@ and dock. Two nested surfaces and three portals each need their own
 pass. This layout fits twelve lenses into six refraction passes.
 Choose **Overlap** to reverse the local and ancestor z-indices and
 stack the five samples across five passes. The page then uses eight
-refraction passes. Filtering and foreground blending add separate draws.
+refraction passes. Press **+** once for a sixth sample. With three portals
+the page can fit five overlapping sample passes, and one decorative
+sample gets an amber CSS outline. Moving a panel entirely offscreen frees
+its pass. Filtering and foreground blending add separate draws.
 
 With `quality="auto"`, the [budget controller](../registry/liquid-glass/studio/viewport-budget.ts)
 sets a render scale from device pixel ratio, viewport area and planned
-passes. Deeper stacks have a smaller pixel allowance. During active
-painting the controller samples intervals between redraws, ignoring idle
-gaps and duplicate notifications. Slow intervals lower the scale. The
-controller waits for sustained smooth painting before raising it again.
-After a gesture settles, one redraw restores the normal scale if needed.
+passes. Deeper stacks have a smaller pixel allowance. After a successful
+draw, a single animation frame callback measures the delay from the start
+of drawing until the browser can run another frame. The next input may
+arrive much later. Setup, texture reallocations and changes to stacking
+order are excluded. The controller lowers the scale only when at least
+six of twelve samples take 24 ms or more and their capped window average
+also reaches 24 ms. It waits for six smooth windows before increasing
+resolution during motion. After 450 ms of inactivity, a single redraw
+restores the normal scale if needed.
 The manual quality caps bypass this adjustment. The Depth dock reads
 `data-glass-planes`, `data-glass-active`, `data-glass-total` and
 `data-glass-ratio` on the page block. These describe the plan, measured
-active lenses, eligible candidates and current scale. Paint cadence is
-a scheduling signal and cannot establish GPU time or power consumption.
+active lenses, eligible candidates and current scale. These timings include
+browser scheduling and other main thread work. They cannot establish
+GPU time or power consumption.
 
 The renderer alternates between two intermediate textures. If only the
 front panel changes, it can start from the most recent completed lower
@@ -232,7 +300,7 @@ texture. When scrolling back up, a nearby section boundary can split
 prefetch across two frames so the hero and grid need separate uploads.
 Samples align to backing pixels to keep text sharp.
 
-For a page like the [playground](../src/playground.tsx), place
+For a page with independently updating sections, place
 `data-glass-regions=""` on the sole backdrop root. Its direct children
 must form a stable vertical stack of full-width opaque sections with no
 gaps, overlap or outer margins. Keep the root free of padding. Each section
@@ -247,7 +315,44 @@ ray includes the tangential spread factor `hypot(1, refSplay / 100)`.
 The window also accounts for scroll slack and kernel support. The
 full sharp texture stays available for reflections and page content.
 
-Inside this scrolling content, a stage with static artwork can opt into
+The [homepage](../src/playground.tsx) uses a single `GlassRoot`. Its fixed
+navigation and scrolling `main` are siblings. For a single fixed bar above
+the same full-width stack, `data-glass-regions="native"` on `main` keeps
+document scrolling in the browser. The bar gets a transparent WebGL
+surface covering its lenses and their sampling margin. The optical budget
+applies to this surface and to each local preview independently.
+
+Only sections meeting the bar's sampling band need a live HTML-in-Canvas
+slot. These slots stay at device resolution and move with the document.
+Content outside those sections and the bar's controls stay in ordinary
+DOM. Keep the sections short because an active slot needs backing storage
+for its full height. Split large sections at natural breaks, such as the
+heading, controls and code in the installation example. Keep the direct
+children stable and leave their slot assignments to the renderer.
+
+An animated first section can supply its own retained WebGL output. With a
+`data-glass-ink` bound, the renderer keeps the original foreground separate
+and samples it only where it can reach the bar. The preview uses an extra
+context and the bar uploads a narrow strip on scroll. This trades the
+shared page texture for smaller draws and device-resolution text. When
+the mobile menu opens in a React portal on `document.body`, the renderer
+uses the layered viewport so the menu can sample the bar too. Closing it
+restores native scrolling.
+
+Within a `data-glass-regions` page, the root also looks for decorative
+artwork behind a group of controls. Put an absolutely positioned
+`inert` frame with `inset: 0` in a positioned container. Give it one
+`aria-hidden="true"` div that fills the frame and contains only static
+artwork. Style that div independently of its ancestors. It moves into a
+sibling source canvas for native rasterization and returns to the frame
+on teardown. Keep the frame and its child mounted together. The original
+buttons, text and links stay in place. The renderer infers the order of
+the glass faces from stacking contexts and overlap. Text stays above
+the faces in these decorative previews. Wrap the controls in
+`GlassMaterial settings={…}` for a shared optical preset per preview
+or per portal panel. This provider adds no element or canvas.
+
+For explicit scenes, a stage with static artwork can opt into
 `decorativeBackdrop`. This makes its backdrop inert. Keep links, buttons
 and other interactive content in the foreground. The renderer moves the
 artwork to a separate source canvas beside the viewport canvas to avoid
@@ -268,10 +373,11 @@ shader completion when available. A viewport with an animated underlay
 can fill its offscreen cache one section at a time after the scene settles.
 Scroll or a longer sampling range releases any rows needed for that frame.
 
-For an animated first section, the playground uses `data-glass-underlay=""`
-on that section. Use this only when a single `decorativeBackdrop` stage
-fills the section edge to edge. The artwork must be opaque and the section
-and stage backgrounds transparent. Keep text and controls above the artwork
+In the composited viewport, when a decorative frame fills the first section,
+`GlassRoot` shares the viewport context with that preview. In explicit stage layouts,
+put `data-glass-underlay=""` on the first section only when a single
+`decorativeBackdrop` stage fills it edge to edge. The artwork must be opaque
+and the section background transparent. Keep text and controls above the artwork
 and avoid CSS blending or backdrop filters that depend on the artwork.
 
 In this mode both stages use the viewport's WebGL context. The decorative
@@ -517,12 +623,15 @@ playwright-cli -s=glass run-code --filename=scripts/check-fallback.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
 playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-home.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-root.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-flow.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-page.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-portal.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-depth.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-drag.js
 playwright-cli -s=glass run-code --filename=scripts/measure-glass-depth.js
+playwright-cli -s=glass run-code --filename=scripts/measure-glass-dirty.js
 playwright-cli -s=glass close
 ```
 
@@ -534,6 +643,15 @@ switching CSS and restoring content on context loss. The page probe
 compares a line behind the nested lens and text behind the portal.
 It checks the same canvas across popup changes, keyboard focus, scrolling,
 dragging after a resize and CSS recovery.
+
+Use `check-glass-home.js` for the desktop and mobile hero, the six live
+installation previews, navigation and menu focus, drag after resize,
+context loss and initial CSS fallback.
+
+Use `check-glass-portal.js` to compare the same 4px line in an article
+before and after moving the only lens over it. The probe toggles the
+bars and checks canvas reuse, focus and scroll. It also checks teardown
+on dismissal, visibility changes, stacking changes and context loss.
 
 Use `check-glass-depth.js` for the nested controls and overlapping portals
 on `/auto#depth`. In the demo, use **Stress test** to compare the dock's
@@ -550,6 +668,37 @@ moves the front panel, scrolls the document and checks idle drawing.
 Compare the render scale range, upload count, draw calls and submitted
 pixel area per update. The p50 and p95 intervals describe animation frame
 callback cadence. They do not measure frames presented on screen.
+The final check spaces input every two and four frames, then introduces
+a bounded 28 ms submission delay in the isolated test tab. Only the
+delayed draws should lower Auto resolution. The scale should recover
+after the gesture settles.
+
+`measure-glass-dirty.js` compares full-frame drawing (A) with the default
+renderer (B) on the local Vite demo. Launch on `/auto?order=ARBBRA` to
+include the previous retained-buffer implementation (R). Rotate the order
+with `RBAABR` and `BARRAB`. Run separately from other GPU workloads in
+Chrome with WebGL timer queries enabled. The probe checks viewport pixels
+during motion, after jumps, while dragging across the texture wrap and
+after reversing a scroll. A steady drag in B requires one background copy
+and one clipped refraction pass without new uploads. A scroll uses no
+copy and clips only eligible intermediate passes. The probe also checks
+both themes after a resize. GPU timings include any copies and exclude
+browser composition. The refraction area counts only pixels covered by
+the optical draw.
+
+For the multi-layer scroll comparison, open the local Vite demo on
+`/auto?scroll=layers&order=ABBA` and run the same probe. Repeat with
+`order=BAAB`. A disables the scroll optimizations, B uses the renderer
+as shipped. Both use High quality at 1280 × 800 and DPR 2. The 5-, 6-
+and 8-pass scenes include nested controls, three-panel stress and
+overlapping samples. The probe checks full-frame pixels during motion,
+at texture wraps and after reversing direction. It times individual
+scroll updates and separately replays batches of ten renders against a
+settled cache to isolate throughput. Replay time excludes actual scrolling
+and uploads. Add `&trace=1` for a separate Chrome compositor run with real
+pointer and wheel input, without GPU queries or pixel reads. It scrolls
+1800 CSS pixels down and 1200 back, tracking renderer updates separately. Use complete,
+partial and dropped presentation counts to assess frame delivery.
 
 The Dial Kit probe checks that the panel stays open, verifies the sticky
 header's blur boundary and checks the dropdown and Wallpaper placement.
@@ -560,8 +709,8 @@ just inside and outside the glass, behind an overlapping lens and on a
 raised chip. `measure-pointer.js` measures idle, hover entry, stationary
 hover, pointer motion and press on Customize and the homepage. Compare runs at the same viewport
 and device pixel ratio. `drawMP` sums submitted draw rectangles in megapixels
-after scissoring, including intermediate passes. `uploadMP` counts native
-drawable uploads in megapixels. Neither metric measures power consumption.
+after scissoring, including intermediate passes. `uploadMP` counts drawable
+and canvas uploads in megapixels. Neither metric measures power consumption.
 
 ## Measuring the homepage
 
@@ -581,11 +730,11 @@ The [probe](../scripts/measure-glass.js) measures one 5.6 s wave, a simulated
 hover sweep and one second of settled reduced motion. At 1440 × 900 and
 2× DPR, expect about 168 geometry updates per wave, a maximum idle step
 below 0.19 CSS px, zero backdrop uploads at rest and zero draws during
-settled reduced motion. Each normal update draws the five hero stages
-and the viewport once each. Additional draws prepare their Gaussian inputs.
+settled reduced motion. The probe observes the five optical passes on
+the local hero canvas. Additional draws prepare their Gaussian inputs.
 The seven active hero shells should have zero CSS paint layers and zero
 backdrop filters. `viewportRedrawPercent` reports the average area submitted
-to the final viewport draw as a percentage of its full backing resolution.
+to the final hero draw as a percentage of its full backing resolution.
 
 The probe counts WebGL submissions and reports Chrome main-thread time.
 For displayed frames use compositor traces. For power, run separately without
@@ -593,9 +742,9 @@ instrumentation, alternate builds under the same load, and record the static
 baseline. Keep system power separate from CPU and GPU counters. A desktop
 Chrome WebGL measurement does not exercise the CSS path used on iOS.
 
-The [scroll probe](../scripts/measure-scroll.js) traces a mouse scroll down
-the page, a return to the top and another descent in a fresh tab. It reports
-Chrome compositor states for each leg. Compare partial and dropped frames
+The [scroll probe](../scripts/measure-scroll.js) traces a mouse scroll
+down, up and down at 1,200 CSS pixels per second, then up and down at 7,200
+in a fresh tab. It reports Chrome compositor states for each leg. Compare partial and dropped frames
 separately. Idle frames require no update. For local Vite previews it
 serves the original scene files at the image optimization URLs. This
 measures rendering independently of production image delivery.

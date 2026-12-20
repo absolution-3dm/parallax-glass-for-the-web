@@ -6,7 +6,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { LiquidGlassStage } from "../../registry/liquid-glass/liquid-glass-stage";
+import { GlassMaterial } from "../../registry/liquid-glass/glass-root";
 import { cn } from "../lib/utils";
 import { vercelImageSrcSet, vercelImageUrl } from "../lib/vercel-image";
 
@@ -60,12 +60,11 @@ type ShowcaseCardProps = {
   /** Title shown at the top of the card. */
   title: string;
   background: string;
-  fallbackTitle?: string;
   /** Centered object rendered in the card stage. */
   children: ReactNode;
   className?: string;
   stageClassName?: string;
-  stageSettings?: ComponentProps<typeof LiquidGlassStage>["settings"];
+  settings?: ComponentProps<typeof GlassMaterial>["settings"];
   /** Remount only the stage (demos), not the scene image. */
   stageKey?: string | number;
   loading?: "lazy" | "eager";
@@ -73,41 +72,31 @@ type ShowcaseCardProps = {
 
 export function ShowcaseCard({
   title,
-  fallbackTitle,
   background,
   children,
   className,
   stageClassName,
-  stageSettings,
+  settings,
   stageKey,
   loading = "lazy",
   ...props
 }: ShowcaseCardProps) {
-  const [active, setActive] = useState<"css" | "webgl">("css");
   return (
     <article className={cn("showcase-card", className)} {...props}>
-      <LiquidGlassStage
-        decorativeBackdrop
-        settings={stageSettings}
-        style={{ position: "absolute", inset: 0, padding: 22 }}
-        onRendererChange={setActive}
-        backdrop={
-          <>
-            <ShowcaseScene src={background} loading={loading} />
-            <div className="showcase-card__veil" aria-hidden="true" />
-          </>
-        }
-      >
-        <div className="showcase-card__copy">
-          <h3>{active === "css" ? fallbackTitle ?? title : title}</h3>
+      <div className="scene-art" inert>
+        <div className="showcase-art" aria-hidden="true">
+          <ShowcaseScene src={background} loading={loading} />
+          <div className="showcase-card__veil" />
         </div>
-        <div
-          key={stageKey}
-          className={cn("showcase-card__stage", stageClassName)}
-        >
+      </div>
+      <div className="showcase-card__copy">
+        <h3>{title}</h3>
+      </div>
+      <GlassMaterial settings={settings}>
+        <div key={stageKey} className={cn("showcase-card__stage", stageClassName)}>
           {children}
         </div>
-      </LiquidGlassStage>
+      </GlassMaterial>
     </article>
   );
 }

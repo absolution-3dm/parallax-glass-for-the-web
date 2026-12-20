@@ -94,6 +94,15 @@ describe("GlassRoot", () => {
     expect(html).not.toMatch(/<canvas|data-glass-layer=|data-glass-source=|class="av-portal"/);
   });
 
+  it("renders a regular page with no in-tree glass before opening a portal", () => {
+    const html = render(h(GlassRoot, { children: h(PageGlass, {
+      quality: "auto", setQuality: () => {}, showCode: () => {}, portalOnly: true,
+    }) }));
+    expect(html.match(/data-glass-root=""/g)).toHaveLength(1);
+    expect(html).toMatch(/<main[^>]*>.*Open portal.*Artist note.*<\/main>/);
+    expect(html).not.toMatch(/<canvas|<header|<footer|data-glass-backdrop|class="av-portal"/);
+  });
+
   it("renders one root around the whole demo, with glass first and a live background last", () => {
     const html = render(h(AutoGlassPage));
     expect(html.match(/data-glass-root=""/g)).toHaveLength(1);

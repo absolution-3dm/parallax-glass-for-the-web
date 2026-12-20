@@ -25,6 +25,8 @@
         "stack-content.ts",
         "glass-root.tsx",
         "root-planes.ts",
+        "region-previews.ts",
+        "scroll-regions.ts",
         "page-order.ts",
         "portal-ink.ts",
         "studio/viewport-budget.ts",

@@ -60,6 +60,12 @@ popup and drag it across the navigation to see the popup refract both
 layers. One `GlassRoot` handles the page and the React portal. No child
 has a reserved background position.
 
+Open `/auto#portal` for a plain page with no fixed bars or inline glass.
+Choose **Open portal** and drag the panel across the title. **Show bars**
+and **Hide bars** switch between one and three refraction passes while
+the panel stays open. Close the last panel with the bars hidden to
+return to the original page with no canvas.
+
 Open `/auto#depth` for three nested glass surfaces in the navigation bar
 and two overlapping React portals. Drag **Stack** across the title in
 **Artwork**, then click the lower panel to bring it forward. Open
@@ -92,22 +98,36 @@ active WebGL lenses out of eligible surfaces, and the render scale.
   scroll containers. Inside the bars, ordinary wrappers can separate
   nested `LiquidGlass` surfaces. Overlapping surfaces and children read
   the glass below them. Disjoint surfaces can share a pass.
+- **Decorative previews** on the [homepage](src/playground.tsx) use one
+  root for navigation, five floating panes and a live component preview.
+  The scrolling container uses `data-glass-regions="native"` so a single
+  fixed bar samples the sections behind it. The browser scrolls the page
+  and draws the controls at device resolution. Keep the artwork in inert
+  frames. A `GlassMaterial` provider can set a shared preset for a
+  preview or a portal panel. See the [layout requirements](docs/glass-refraction.md#scrolling-backdrops).
 - **Page popups** use `createPortal(…, document.body)` from the same React
-  tree. Give each popup its own fixed mount with a z-index above all
-  fixed bars. Place a default `LiquidGlass` div inside the mount and put
-  the controls inside the glass. The popups follow z-index and then DOM
-  order. Raising one changes which text the other panels refract.
+  tree. A plain full-width page at the document origin, at least one
+  viewport tall, can be the only child of `GlassRoot`. Give each popup
+  a fixed mount above the page and any fixed bars. Put a standard
+  `LiquidGlass` div inside it, with the controls inside the glass.
+  The popups follow z-index and then DOM order. Raising one changes
+  which text the other panels refract. An existing independently rendered
+  card or scroll container keeps its own canvas and the popup keeps CSS.
 
 In Depth, choose **Overlap** after enabling the stress test to stack the
 five lenses. Their local z-indices run opposite to their parent order.
+With all three panels open, press **+** once for a sixth sample. At the
+eight-pass limit the dock shows 12 WebGL and 1 CSS. The amber outline
+marks the decorative sample that kept CSS. Press **−** to free that slot.
 
 Each viewport uses one WebGL canvas. Each portal below another active
 portal also uses a small panel-sized 2D canvas for its live content.
 The automatic viewport can measure up to 32 lenses across up to eight
-refraction passes, with eight shader slots per pass. It gives interactive
-controls priority over decorations. Excess lenses keep CSS paint.
-The default `quality="auto"` adjusts the page's
-render scale to viewport size, layer count and recent paint cadence.
+refraction passes, with eight shader slots per pass. The frontmost visible
+portals get first priority, then fixed controls, then decorations. Excess
+lenses keep CSS paint. The default `quality="auto"` adjusts the render
+scale to viewport size, layer count and sustained frame delays. Slow
+input alone keeps the normal resolution.
 Choose `high`, `balanced` or `low` for a fixed resolution cap. See the
 [viewport budget](docs/glass-refraction.md#viewport-budget) for details.
 

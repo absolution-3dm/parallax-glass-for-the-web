@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setGlassOffsetY, watchGlassPaint } from "../surface";
+import * as glassLayers from "./glass-layers";
 import { preparePreview, renderGlass } from "./render-glass";
 
 afterEach(() => {
@@ -119,9 +120,10 @@ function setup({
     Object.assign(mount, { parentElement: document.body });
     Object.assign(panel, { parentElement: mount });
   }
+  const page = { levels: new Map([[bar, 0], [panel, 1]]), labels: new Map(), portals: [panel], passes: 2, total: 2 };
   const projection = pagePortal ? {
-    foregrounds: [], plane: (node: HTMLElement) => node === panel ? 1 : 0,
-    page: { levels: new Map([[bar, 0], [panel, 1]]), labels: new Map(), portals: [panel], passes: 2, total: 2 },
+    foregrounds: layered ? [ink as unknown as HTMLElement] : [],
+    plane: (node: HTMLElement) => page.levels.get(node) ?? -1, page,
   } : localScroll ? {
     foregrounds: [], plane: () => 0,
     scrollHost: Object.assign(host, { clientHeight: 480 }) as unknown as HTMLElement,
@@ -140,7 +142,7 @@ function setup({
     notifyStyle?.();
   }
   return { gl, canvas, source, container, host, shells, popover, runtime, report, onFallback, paint, outer, drawableCanvas,
-    raster, sections, getContext, slot, ink, movePortal };
+    raster, sections, getContext, slot, ink, movePortal, page };
 }
 
 function setupPortal() {
@@ -287,6 +289,41 @@ describe("stage paint lifecycle", () => {
     expect(gl.deleteFramebuffer).toHaveBeenCalledOnce();
   });
 
+  it("skips empty foreground uploads and blends while a lone portal reads the live page", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (tick: FrameRequestCallback) => frames.push(tick));
+    const { gl, page, ink, source, runtime, paint, movePortal, slot } = setup({
+      scrolling: true, pagePortal: true, layered: true,
+    });
+    const [bar, panel] = page.levels.keys();
+    const layers = [{ id: "rear" }];
+    page.levels = new Map([[panel, 0]]);
+    page.total = page.passes = 1;
+    runtime.update({ blurRadius: 1 }, null, null, layers);
+    paint([source, ink]);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.texElementSubImage2D.mock.calls[0][4]).toBe(source);
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    gl.drawArrays.mockClear();
+    gl.texElementSubImage2D.mockClear();
+    movePortal(360);
+    frames.shift()!(16);
+    paint([ink]);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uBottomRow", 479);
+    expect(gl.scissor).toHaveBeenCalledOnce();
+    expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
+    page.levels = new Map([[bar, 0], [panel, 1]]);
+    page.total = page.passes = 2;
+    runtime.update({ blurRadius: 1 }, null, null, layers);
+    paint([ink]);
+    expect(gl.texElementSubImage2D.mock.calls[0][4]).toBe(ink);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(5);
+    expect(gl.scissor).toHaveBeenCalledOnce();
+    runtime.dispose();
+    expect(ink.parentNode).toBe(slot);
+  });
+
   it("draws the latest portal position before native paint and reuses the lower pass", () => {
     const { gl, canvas, movePortal, frames, paint, source, runtime } = setupPortal();
     movePortal(325);
@@ -294,19 +331,177 @@ describe("stage paint lifecycle", () => {
     expect(frames).toHaveLength(1);
     expect(canvas.requestPaint).toHaveBeenCalledOnce();
     frames.shift()!(16);
-    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
     expect(gl.uniform4fv.mock.calls.find(([name]) => name === "uShells[0]")?.[1][0]).toBe(357);
     expect(gl.texElementSubImage2D).not.toHaveBeenCalled();
     expect(gl.texSubImage2D).not.toHaveBeenCalled();
     paint();
-    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
 
     movePortal(389);
     frames.shift()!(32);
-    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
     paint([source]);
     expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
-    expect(gl.drawArrays).toHaveBeenCalledTimes(4);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(6);
+    runtime.dispose();
+  });
+
+  it("restores the lower pass before clipping refraction to the current portal shadow", () => {
+    const { gl, getContext, movePortal, frames, paint, runtime } = setupPortal();
+    expect(getContext).toHaveBeenCalledWith("webgl2", expect.objectContaining({ preserveDrawingBuffer: false }));
+    expect(gl.scissor).not.toHaveBeenCalled();
+    movePortal(325);
+    movePortal(357);
+    frames.shift()!(16);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uBottomRow", -1);
+    // Copy the sharp input across the viewport first. Only the new 120px
+    // face, 5 shadow radii and 2px rounding margin need refraction.
+    expect(gl.scissor).toHaveBeenCalledWith(316, 346, 202, 122);
+    expect(gl.drawArrays.mock.invocationCallOrder[0]).toBeLessThan(gl.scissor.mock.invocationCallOrder[0]);
+    expect(gl.drawArrays.mock.invocationCallOrder[1]).toBeGreaterThan(gl.scissor.mock.invocationCallOrder[0]);
+    expect(gl.disable).toHaveBeenLastCalledWith(gl.SCISSOR_TEST);
+    movePortal(389);
+    paint();
+    expect(gl.scissor).toHaveBeenLastCalledWith(348, 346, 202, 122);
+    movePortal(-30);
+    paint();
+    expect(gl.scissor).toHaveBeenLastCalledWith(0, 346, 131, 122);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(6);
+    runtime.dispose();
+  });
+
+  it("keeps full WebGL refraction when the optional copy program cannot link", () => {
+    vi.spyOn(glassLayers, "createPortalCopy").mockImplementationOnce(() => { throw new Error("Link failure"); });
+    const { gl, movePortal, paint, runtime, report } = setupPortal();
+    movePortal(330);
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.scissor).not.toHaveBeenCalled();
+    expect(report).toHaveBeenLastCalledWith("webgl");
+    runtime.dispose();
+  });
+
+  it("maps wrapped native page rows when dragging a lone portal after a scroll", () => {
+    const { gl, container, page, runtime, paint, movePortal } = setupPortal();
+    page.levels = new Map([[page.portals[0], 0]]);
+    page.total = page.passes = 1;
+    runtime.update({ blurRadius: 1 }, null, null, [{ id: "rear" }]);
+    paint();
+    gl.drawArrays.mockClear();
+    container.top = -320;
+    window.dispatchEvent(new Event("scroll"));
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.scissor).not.toHaveBeenCalled();
+    expect(gl.uniform1i.mock.calls.some(([name]) => name === "uBottomRow")).toBe(false);
+    // The 720-row ring starts at physical row 320. The shader wraps the
+    // last 80 visible rows back to the beginning without a second draw.
+    movePortal(330);
+    paint();
+    expect(gl.uniform1i).toHaveBeenCalledWith("uBottomRow", 799);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(3);
+    expect(gl.scissor).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it("repaints across scroll, backdrop, lower lens and material changes during drag", () => {
+    const { gl, source, shells, container, movePortal, paint, runtime } = setupPortal();
+    container.top = -50;
+    window.dispatchEvent(new Event("scroll"));
+    movePortal(310);
+    paint();
+    movePortal(320);
+    paint([source]);
+    shells[0].left += 10;
+    movePortal(330);
+    paint();
+    runtime.update({ blurRadius: 1, shadowExpand: 8 }, null, null, [{ id: "rear" }]);
+    movePortal(340);
+    paint();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(8);
+    expect(gl.scissor).not.toHaveBeenCalled();
+    expect(gl.uniform1i.mock.calls.some(([name]) => name === "uBottomRow")).toBe(false);
+    movePortal(350);
+    paint();
+    expect(gl.scissor).toHaveBeenCalledOnce();
+    runtime.dispose();
+  });
+
+  it.each([true, false])("reuses only intermediate pixels from the same scroll frame (specialized shader %s)", specialized => {
+    const { gl, shells, page, container, paint, runtime, report } = setupPortal();
+    const [bar, portal] = page.levels.keys();
+    const extra = [[100, 45], [250, 65], [460, 300]].map(([left, top]) =>
+      ({ ...shells[0], left, top, dataset: {} } as unknown as HTMLElement));
+    const nodes = [bar, ...extra, portal];
+    page.levels = new Map(nodes.map((node, level) => [node, level]));
+    page.total = page.passes = nodes.length;
+    const layers = extra.concat(portal).map((_, i) => ({ id: String(i) }));
+    const label = {} as HTMLElement;
+    page.labels.set(extra[1], label);
+    const compile = vi.spyOn(gl, "createProgram");
+    if (!specialized) compile.mockImplementationOnce(() => { throw new Error("No optional program"); });
+    runtime.update({ blurRadius: 1, shadowFactor: 0, shadowX: 0, shadowY: 0 }, null, null, layers);
+    paint([label]);
+    const single = compile.mock.results[0].value;
+    expect(gl.scissor).not.toHaveBeenCalled();
+    gl.drawArrays.mockClear();
+    gl.useProgram.mockClear();
+    gl.uniform2f.mockClear();
+
+    function scroll(y: number) {
+      container.top = -y;
+      window.dispatchEvent(new Event("scroll"));
+      paint([label]);
+    }
+    scroll(20);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(6); // Five lenses and the live label.
+    // The first two writes seed both targets. Each subsequent intermediate
+    // includes the preceding pass, even where its label misses this lens.
+    expect(gl.scissor.mock.calls).toEqual([[98, 373, 274, 64], [248, 138, 334, 279]]);
+    expect(gl.disable).toHaveBeenLastCalledWith(gl.SCISSOR_TEST);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uGap", 85, 480);
+    expect(gl.uniform2f).toHaveBeenCalledWith("uGap", 0, 300);
+    if (specialized) expect(gl.useProgram.mock.calls.filter(([p]) => p === single)).toHaveLength(4);
+
+    gl.scissor.mockClear();
+    extra[0].getBoundingClientRect = () => ({ left: 170, top: 45, width: 120, height: 40 } as DOMRect);
+    scroll(40);
+    expect(gl.scissor).not.toHaveBeenCalled();
+    scroll(60);
+    expect(gl.scissor).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenLastCalledWith("webgl");
+    runtime.dispose();
+    if (specialized) expect(gl.deleteProgram).toHaveBeenCalledWith(single);
+  });
+
+  it("probes a submitted frame once without redrawing and cancels the probe on manual quality", () => {
+    const { gl, canvas, frames, movePortal, paint, runtime } = setupPortal();
+    runtime.setPixelRatio("auto");
+    paint();
+    expect(frames).toHaveLength(0);
+    movePortal(320);
+    frames.shift()!(16);
+    paint();
+    expect(frames).toHaveLength(1);
+    canvas.requestPaint.mockClear();
+    frames.shift()!(32);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+    expect(canvas.requestPaint).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
+
+    movePortal(335);
+    frames.shift()!(48);
+    expect(frames).toHaveLength(1);
+    runtime.setPixelRatio(1);
+    expect(cancelAnimationFrame).toHaveBeenLastCalledWith(1);
+    frames.shift()!(64);
+    paint();
+    movePortal(350);
+    frames.shift()!(80);
+    paint();
+    expect(frames).toHaveLength(0);
+    expect(gl.drawArrays).toHaveBeenCalledTimes(6);
     runtime.dispose();
   });
 
@@ -314,9 +509,9 @@ describe("stage paint lifecycle", () => {
     const { gl, movePortal, frames, paint, runtime } = setupPortal();
     movePortal(320);
     paint();
-    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
     frames.shift()!(16);
-    expect(gl.drawArrays).toHaveBeenCalledOnce();
+    expect(gl.drawArrays).toHaveBeenCalledTimes(2);
     runtime.dispose();
   });
 
@@ -330,6 +525,7 @@ describe("stage paint lifecycle", () => {
     paint();
     expect(gl.drawArrays).toHaveBeenCalledTimes(2);
     expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    expect(gl.scissor).not.toHaveBeenCalled();
     movePortal(360);
     runtime.dispose();
     frames.shift()!(32);

@@ -6,11 +6,11 @@ function viewport() {
   let now = 0;
   const read = () => budget.ratio(1280, 800, 1, 3);
   read();
-  budget.sample(now);
+  budget.sample(now, 16);
   return {
     ...budget,
-    paint(ms: number, count = 1) {
-      for (let i = 0; i < count; i++) budget.sample(now += ms);
+    paint(ms: number, count = 1, frameMs = ms) {
+      for (let i = 0; i < count; i++) budget.sample(now += ms, frameMs);
       return read();
     },
   };
@@ -26,6 +26,23 @@ describe("viewport auto quality", () => {
     expect(ratio(1000, 1000, 2, 4)).toBe(1);
     expect(ratio(3840, 2160, 2, 3)).toBe(1);
     expect(ratio(3840, 2160, 2, 8)).toBe(1);
+  });
+
+  it("does not charge sparse updates for frames when nothing was requested", () => {
+    const { paint } = viewport();
+    expect(paint(33, 48, 16)).toBe(1);
+    expect(paint(66, 48, 16)).toBe(1);
+    expect(paint(90, 24, 12)).toBe(1);
+    // Slow input must still be able to trigger backoff if each draw is expensive.
+    expect(paint(66, 12, 32)).toBe(0.875);
+  });
+
+  it("ignores a few delayed callbacks mixed with otherwise smooth frames", () => {
+    const { paint } = viewport();
+    for (let i = 0; i < 5; i++) {
+      paint(50, 3);
+      expect(paint(16, 9)).toBe(1);
+    }
   });
 
   it("ignores duplicate notifications, single stalls and idle periods between gestures", () => {

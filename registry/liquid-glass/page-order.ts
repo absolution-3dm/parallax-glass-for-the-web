@@ -7,6 +7,8 @@ export type PageOrder = {
   portals: HTMLElement[];
   passes: number;
   total: number;
+  // Under pressure, replan when any candidate enters or leaves the viewport.
+  watch?: HTMLElement[];
 };
 
 type Context = { node: HTMLElement; z: number };
@@ -39,24 +41,58 @@ export function compareContexts(a: Context[], b: Context[]) {
   return a.length - b.length;
 }
 
-// Each page pass has its own shader uniforms. Reserve capacity in the
-// CPU measurement buffer for controls before filling decorative slots.
 const MAX_PASSES = 8;
-export function selectLenses<T>(levels: Map<T, number>, panels: T[], interactive: (item: T) => boolean) {
-  const count = new Uint8Array(MAX_PASSES);
-  const selected = new Set<T>();
-  const fixed = Array.from(levels.keys());
-  const priority = new Set(fixed.filter(interactive));
-  for (const item of [...priority, ...fixed.filter(item => !priority.has(item))]) {
-    const level = levels.get(item)!;
-    if (level >= MAX_PASSES || count[level] >= MAX_SHELLS || selected.size >= MAX_PAGE_SHELLS) continue;
-    selected.add(item);
-    count[level]++;
+
+// A composite control has a fixed plane. A labelled surface depends on
+// the lower surfaces it can sample. A skipped lens still paints its CSS
+// in the base foreground, so an overlapping label stays above that plane.
+type Backdrop<T> = number | ReadonlySet<T>;
+
+export function selectLenses<T>(backdrops: ReadonlyMap<T, Backdrop<T>>, panels: T[],
+  interactive: (item: T) => boolean, hasBars = backdrops.size > 0) {
+  // A fixed foreground needs its own pass even when its lenses are hidden.
+  // With only portals, the backmost selected panel reads the page directly.
+  const base = hasBars ? 1 : 0;
+  const portals = panels.slice(base - MAX_PASSES);
+  const capacity = MAX_PAGE_SHELLS - portals.length;
+  const fixed = Array.from(backdrops, ([node, below], index) => ({ node, below, index }));
+
+  function pack(items: typeof fixed) {
+    if (items.length > capacity) return;
+    const count = new Uint8Array(MAX_PASSES - portals.length);
+    const levels = new Map<T, number>();
+    for (const { node, below } of items) {
+      let level = typeof below === "number" ? below : 1;
+      if (typeof below !== "number") {
+        for (const [other, depth] of levels) {
+          if (below.has(other)) level = Math.max(level, depth + 1);
+        }
+      }
+      if (level >= count.length || count[level] >= MAX_SHELLS) return;
+      count[level]++;
+      levels.set(node, level);
+    }
+    return levels;
   }
-  let passes = MAX_PASSES;
-  while (passes > 1 && !count[passes - 1]) passes--;
-  const portals = panels.slice(0, Math.min(MAX_PASSES - passes, MAX_PAGE_SHELLS - selected.size));
-  return { fixed: fixed.filter(node => selected.has(node)), portals, passes };
+
+  let levels = pack(fixed);
+  if (!levels) {
+    // Only overflow needs priority selection. Re-evaluate the dependencies
+    // of at most 32 slots so a decoration cannot push a control out of range.
+    const controls = new Set(fixed.filter(item => interactive(item.node)));
+    let selected: typeof fixed = [];
+    levels = new Map<T, number>();
+    for (const item of [...controls, ...fixed.filter(item => !controls.has(item))]) {
+      const next = [...selected, item].sort((a, b) => a.index - b.index);
+      const plan = pack(next);
+      if (!plan) continue;
+      selected = next;
+      levels = plan;
+      if (selected.length === capacity) break;
+    }
+  }
+  const passes = levels.size ? 1 + Math.max(...levels.values()) : base;
+  return { fixed: [...levels.keys()], levels, portals, passes };
 }
 
 export function orderPage(host: HTMLElement, bars: HTMLElement[], popups: HTMLElement[], selector: string): PageOrder {
@@ -69,38 +105,60 @@ export function orderPage(host: HTMLElement, bars: HTMLElement[], popups: HTMLEl
     .sort((a, b) => compareContexts(a.path, b.path)).map(item => item.node);
   const ordered = sort(items, host);
   const panels = sort(popups, document.body);
-  const proposed = new Map<HTMLElement, number>();
-  const labels = new Map<HTMLElement, HTMLElement>();
-  const lower: { shell: HTMLElement; rect: DOMRect; level: number }[] = [];
-  for (const shell of ordered) {
-    const rect = shell.getBoundingClientRect();
-    let level = 0;
-    for (const prior of lower) {
-      const r = prior.rect;
-      if (prior.shell.contains(shell) || (rect.left < r.right && rect.right > r.left &&
-          rect.top < r.bottom && rect.bottom > r.top)) level = Math.max(level, prior.level + 1);
+  const total = ordered.length + panels.length;
+  const rects = new Map(ordered.map(shell => [shell, shell.getBoundingClientRect()]));
+
+  // A button in a nested panel belongs to the innermost surface. Its
+  // decorative ancestors must not all occupy the same priority tier.
+  const controls = "a,button,input,select,textarea,[tabindex]";
+  function interactive(node: HTMLElement) {
+    if (node.classList.contains("pg-surface") || node.closest(controls)) return true;
+    for (const control of node.querySelectorAll(controls)) {
+      if (control.closest(selector) === node) return true;
     }
-    if (level) {
-      const label = shell.querySelector<HTMLElement>(":scope > .glass-surface__content");
-      // Composite controls own their labels outside the material shell.
-      // Leave those internals on their existing plane.
-      if (label && !shell.classList.contains("pg-surface")) labels.set(shell, label);
-      else level = 0;
-    }
-    lower.push({ shell, rect, level });
-    proposed.set(shell, level);
+    return false;
   }
-  const { fixed, portals, passes } = selectLenses(proposed, panels, node =>
-    !!node.querySelector("a,button,input,select,textarea,[tabindex]") || !!node.closest("a,button,[tabindex]"));
-  const levels = new Map(fixed.map(node => [node, proposed.get(node)!]));
-  for (const shell of labels.keys()) if (!levels.has(shell)) labels.delete(shell);
-  portals.forEach((shell, i) => levels.set(shell, passes + i));
-  return { levels, labels, portals, passes: passes + portals.length, total: ordered.length + panels.length };
+
+  function layout(nodes: HTMLElement[], popups: HTMLElement[]): PageOrder {
+    const backdrops = new Map<HTMLElement, Backdrop<HTMLElement>>();
+    const labels = new Map<HTMLElement, HTMLElement>();
+    for (const shell of nodes) {
+      const rect = rects.get(shell)!;
+      const below = new Set<HTMLElement>();
+      for (const prior of backdrops.keys()) {
+        const r = rects.get(prior)!;
+        if (prior.contains(shell) || (rect.left < r.right && rect.right > r.left &&
+            rect.top < r.bottom && rect.bottom > r.top)) below.add(prior);
+      }
+      // Composite controls own their labels outside the material shell.
+      const label = below.size && !shell.classList.contains("pg-surface") &&
+        shell.querySelector<HTMLElement>(":scope > .glass-surface__content");
+      if (label) labels.set(shell, label);
+      backdrops.set(shell, label ? below : 0);
+    }
+    const { levels, portals, passes } = selectLenses(backdrops, popups, interactive, bars.length > 0);
+    for (const shell of labels.keys()) if (!levels.has(shell)) labels.delete(shell);
+    portals.forEach((shell, i) => levels.set(shell, passes + i));
+    return { levels, labels, portals, passes: passes + portals.length, total };
+  }
+
+  const all = layout(ordered, panels);
+  if (all.levels.size === total) return all;
+  const { clientWidth, clientHeight } = document.documentElement;
+  const visible = (node: HTMLElement) => {
+    const r = rects.get(node) ?? node.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.left < clientWidth && r.top < clientHeight && r.right > 0 && r.bottom > 0;
+  };
+  const fixed = ordered.filter(visible);
+  const onscreen = panels.filter(visible);
+  const plan = fixed.length + onscreen.length === total ? all : layout(fixed, onscreen);
+  plan.watch = [...ordered, ...panels];
+  return plan;
 }
 
 export function samePage(a?: PageOrder, b?: PageOrder) {
   if (!a || !b) return a === b;
-  if (a.total !== b.total || a.levels.size !== b.levels.size || a.portals.length !== b.portals.length) return false;
+  if (a.passes !== b.passes || a.total !== b.total || a.levels.size !== b.levels.size || a.portals.length !== b.portals.length) return false;
   const order = Array.from(b.levels.keys());
   let i = 0;
   for (const [shell, level] of a.levels) {

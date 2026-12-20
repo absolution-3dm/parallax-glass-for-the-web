@@ -520,16 +520,19 @@ export function ComponentsShowcase() {
   const preview = renderPreview(activePackage.name);
 
   return (
-    <div className="home-region" id="components">
-      <section ref={sectionRef} className="component-section installation-section" id="installation">
-        <div className="section-heading">
-          <h2>Install React components</h2>
-          <p>Choose a component, run the command at your shadcn project root, then copy a TSX example.</p>
-          <a href="/liquid-glass-shadcn">
-            Installation guide <ArrowUpRight size={16} aria-hidden />
-          </a>
-        </div>
-
+    <>
+      <div className="home-region" id="components">
+        <section ref={sectionRef} className="component-section installation-section installation-intro" id="installation">
+          <div className="section-heading">
+            <h2>Install React components</h2>
+            <p>Choose a component, run the command at your shadcn project root, then copy a TSX example.</p>
+            <a href="/liquid-glass-shadcn">
+              Installation guide <ArrowUpRight size={16} aria-hidden />
+            </a>
+          </div>
+        </section>
+      </div>
+      <div className="home-region installation-section">
         <div className="installation-split">
           <div className="component-picker" role="radiogroup" aria-label="Component to install">
             {registryPackages.map(item => (
@@ -558,7 +561,7 @@ export function ComponentsShowcase() {
               background={activePackage.background}
               stageKey={activePackage.name}
               stageClassName={preview.stageClassName}
-              stageSettings={activePackage.name === "liquid-glass-menu" ? popupSettings : undefined}
+              settings={activePackage.name === "liquid-glass-menu" ? popupSettings : undefined}
               className={`installation-preview${preview.mockPointer ? " showcase-card--pointer-demo" : ""}`}
               data-ios-pointer-suppress={preview.mockPointer ? "" : undefined}
             >
@@ -568,13 +571,14 @@ export function ComponentsShowcase() {
             <InstallCommand item={activePackage} />
           </div>
         </div>
-
+      </div>
+      <div className="home-region installation-section installation-details">
         <div className="installation-split installation-usage">
           <UsageExample item={activePackage} />
           <PerformanceNotes pointer={activePackage.name === "liquid-glass-magnetic-pointer"} />
         </div>
-      </section>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -656,7 +660,7 @@ function PerformanceNotes({ pointer }: { pointer: boolean }) {
         <p>Magnetic Pointer works on native controls without a WebGL stage. It tracks fine pointers and stops animating when the controls settle.</p>
       ) : (
         <>
-          <p><code>LiquidGlassStage</code> loads WebGL near the viewport and falls back to CSS if needed.</p>
+          <p>Wrap your app in <code>GlassRoot</code> once. It loads WebGL near the viewport and keeps CSS glass wherever refraction is unavailable.</p>
           <p>It measures each lens, draws up to eight in one refraction pass and skips idle frames. Moving a lens reuses the cached background and blur until the scene changes.</p>
         </>
       )}
@@ -665,15 +669,14 @@ function PerformanceNotes({ pointer }: { pointer: boolean }) {
         <p>Mount <code>IOSPointer</code> once and mark each button or link with <code>data-ios-pointer-target</code>. The examples include the styles for the effect.</p>
       ) : (
         <>
-          <p>Use <code>viewport</code> for fixed navigation. Scrolling reuses cached rows and loads new ones as needed.</p>
-          <p>Add <code>data-glass-regions</code> to the backdrop root to update sections separately. Stack full-width, opaque sections without gaps or overlaps.</p>
-          <p>Lower <code>maxPixelRatio</code> from 2 to 1.5 to draw fewer pixels on high-density screens.</p>
+          <p>Keep the fixed navigation and scrolling content as siblings in the DOM.</p>
+          <p>For a single fixed bar, add <code>data-glass-regions="native"</code> to the scrolling container. Stack full-width, opaque sections without gaps or overlaps.</p>
+          <p>Leave <code>quality</code> on <code>auto</code> for adaptive resolution, or use <code>balanced</code> to cap the pixel ratio at 1.5.</p>
           <details>
             <summary>Animated backgrounds</summary>
             <p>
-              To share the page’s WebGL context and redraw only changed areas, mark the first
-              section with <code>data-glass-underlay</code>. Fill it with one nested stage using{" "}
-              <code>decorativeBackdrop</code>. Its artwork must be opaque and noninteractive.
+              The floating panes render over artwork in an inert frame. The navigation samples
+              the area behind it as you scroll. Text and icons stay at device resolution.
             </p>
             <a href={`${GITHUB_REPOSITORY}/blob/main/docs/glass-refraction.md#scrolling-backdrops`}>
               Layout requirements <ArrowUpRight size={15} aria-hidden />

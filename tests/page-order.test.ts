@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { compareContexts, selectLenses } from "../registry/liquid-glass/page-order";
+import { describe, expect, it, vi } from "vitest";
+import { compareContexts, orderPage, selectLenses } from "../registry/liquid-glass/page-order";
 import { createGlassBounds, MAX_PAGE_SHELLS } from "../registry/liquid-glass/studio/glass-bounds";
 import { partitionLayers } from "../registry/liquid-glass/studio/glass-layers";
 
@@ -19,9 +19,112 @@ describe("automatic viewport", () => {
     expect(selected.fixed).toEqual([0, 1, 2, 3, 4, 5, 8, 9, 10, 11]);
     expect(selected.portals).toEqual([12, 13]);
     expect(selected.passes).toBe(2);
-    expect(selectLenses(new Map([[1, 0], [2, 6]]), [3, 4, 5], () => true).portals).toEqual([3]);
-    const many = new Map(Array.from({ length: 40 }, (_, i) => [i, i % 8] as const));
+  });
+
+  it("reserves the three portal passes before admitting six overlapping decorations", () => {
+    const fixed = new Map(Array.from({ length: 6 }, (_, i) => [i, i] as const));
+    const result = selectLenses(fixed, [6, 7, 8], () => false);
+    expect(result.fixed).toEqual([0, 1, 2, 3, 4]);
+    expect(result.portals).toEqual([6, 7, 8]);
+    expect(result.passes + result.portals.length).toBe(8);
+  });
+
+  it("keeps the front seven portals in paint order when even the portals alone exceed capacity", () => {
+    const fixed = new Map([[0, 0]]);
+    const panels = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    expect(selectLenses(fixed, panels, () => true).portals).toEqual([3, 4, 5, 6, 7, 8, 9]);
+    expect(selectLenses(fixed, [...panels.slice(1), 1], () => true).portals).toEqual([4, 5, 6, 7, 8, 9, 1]);
+  });
+
+  it("starts portal-only pages at level zero and reserves the base when a hidden bar remains", () => {
+    const host = {} as HTMLElement;
+    const panels = Array.from({ length: 9 }, (_, index) => ({
+      position: "fixed", zIndex: String(index), checkVisibility: () => true,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 50, height: 50, right: 50, bottom: 50 }),
+    })) as unknown as HTMLElement[];
+    const hidden = { matches: () => true, querySelectorAll: () => [], checkVisibility: () => false } as unknown as HTMLElement;
+    vi.stubGlobal("document", { body: host, documentElement: { clientWidth: 200, clientHeight: 200 } });
+    vi.stubGlobal("getComputedStyle", (node: unknown) => node);
+    try {
+      const single = orderPage(host, [], [panels[0]], "");
+      expect(single.passes).toBe(1);
+      expect(single.levels.get(panels[0])).toBe(0);
+      const all = orderPage(host, [], [...panels].reverse(), "");
+      expect(all.total).toBe(9);
+      expect(all.passes).toBe(8);
+      expect(all.portals).toEqual(panels.slice(1));
+      expect([...all.levels.values()]).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      expect(all.watch).toEqual(panels);
+      const pinned = orderPage(host, [hidden], panels, "");
+      expect(pinned.passes).toBe(8);
+      expect(pinned.portals).toEqual(panels.slice(2));
+      expect([...pinned.levels.values()]).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(orderPage(host, [], [], "").passes).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reserves global measurement slots for portals and controls even when every pass fits", () => {
+    const many = new Map(Array.from({ length: 40 }, (_, i) => [i, i % 5] as const));
     expect(selectLenses(many, [], () => false).fixed).toHaveLength(MAX_PAGE_SHELLS);
+    const result = selectLenses(many, [40, 41, 42], i => i >= 37);
+    expect(result.fixed.length + result.portals.length).toBe(MAX_PAGE_SHELLS);
+    expect(result.fixed.slice(-3)).toEqual([37, 38, 39]);
+    expect(result.portals).toEqual([40, 41, 42]);
+  });
+
+  it("recomputes the depth of a control when lower decorations keep CSS", () => {
+    const fixed = new Map<number, number | Set<number>>([[0, 0]]);
+    for (let i = 1; i < 6; i++) fixed.set(i, new Set(fixed.keys()));
+    const result = selectLenses(fixed, [6, 7, 8], i => i === 5);
+    expect([...result.levels]).toEqual([[0, 0], [1, 1], [2, 2], [3, 3], [5, 4]]);
+    // Even a CSS-only predecessor still paints ink into the base layer.
+    const pair = new Map<number, number | Set<number>>([[0, 0], [1, new Set([0])], [2, new Set([1])]]);
+    expect(selectLenses(pair, [3, 4, 5, 6, 7, 8], i => i === 2).levels.get(2)).toBe(1);
+  });
+
+  it("tracks overflow candidates across viewport entry and releases unused label drawables", () => {
+    const host = {} as HTMLElement;
+    let owner: unknown;
+    const surface = (z: number, left = 0) => ({
+      position: "fixed", zIndex: String(z), left,
+      checkVisibility: () => true, matches: () => true, contains: () => false,
+      classList: { contains: () => false }, closest: () => null,
+      querySelectorAll: (query: string) => query.includes("button") && owner ? [{ closest: () => owner }] : [],
+      querySelector: (query: string) => query.startsWith(":scope") ? {} : null,
+      getBoundingClientRect() {
+        return { left: this.left, top: 0, width: 50, height: 50, right: this.left + 50, bottom: 50 };
+      },
+    });
+    vi.stubGlobal("document", { body: host, documentElement: { clientWidth: 200, clientHeight: 200 } });
+    vi.stubGlobal("getComputedStyle", (node: unknown) => node);
+    try {
+      const samples = Array.from({ length: 6 }, (_, index) => surface(index));
+      const dialogs = [surface(6), surface(7), surface(8, 201)];
+      const plan = () => orderPage(host, samples as unknown as HTMLElement[], dialogs as unknown as HTMLElement[], "");
+      const outside = plan();
+      expect(outside.total).toBe(9);
+      expect(outside.watch).toEqual([...samples, ...dialogs]);
+      expect(outside.portals).toEqual(dialogs.slice(0, 2));
+      expect(outside.labels.size).toBe(5);
+      dialogs[2].left = 199;
+      const entered = plan();
+      expect(entered.portals).toEqual(dialogs);
+      expect(entered.labels.size).toBe(4);
+      expect(entered.levels.size).toBe(8);
+      expect([...entered.labels.keys()]).toEqual(samples.slice(1, 5));
+      // All ancestors see the same button, but only the innermost owns it.
+      owner = samples[5];
+      expect([...plan().labels.keys()]).toEqual([...samples.slice(1, 4), samples[5]]);
+      dialogs.push(surface(9, -100));
+      samples[0].left = -100;
+      expect([...plan().levels.keys()]).toEqual([...samples.slice(1), ...dialogs.slice(0, 3)]);
+      dialogs.pop();
+      expect(plan().watch).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("packs global geometry into independent eight-slot uniforms", () => {

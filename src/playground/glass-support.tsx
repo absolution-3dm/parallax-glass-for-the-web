@@ -23,7 +23,7 @@ export function useGlassSupport(onChange?: (mode: "css" | "webgl") => void) {
     onChange?.(mode);
   }, [onChange]);
   const onRendererFallback = useCallback(() => setFailed(true), []);
-  return { onRendererChange, onRendererFallback };
+  return { failed, onRendererChange, onRendererFallback };
 }
 
 export function GlassSupport({ children }: { children: ReactNode }) {

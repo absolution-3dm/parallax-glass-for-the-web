@@ -9,10 +9,10 @@ import { ViewportGallery } from "./viewport-gallery";
 import "./page-glass.css";
 
 type Quality = NonNullable<GlassRootProps["quality"]>;
-type Options = { quality: Quality; setQuality: (value: Quality) => void };
+type Options = { quality: Quality; setQuality: (value: Quality) => void; showCode: () => void; portalOnly?: boolean };
 const works = ["Lucent", "Tahoe", "Orbit", "Stripes"];
 
-export function PageGlass({ quality, setQuality, showCode }: Options & { showCode: () => void }) {
+export function PageGlass({ quality, setQuality, showCode, portalOnly = false }: Options) {
   const page = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -26,12 +26,16 @@ export function PageGlass({ quality, setQuality, showCode }: Options & { showCod
 
   useEffect(() => {
     const host = page.current!;
+    const root = host.closest<HTMLElement>("[data-glass-root]");
     const read = () => {
-      const { glassRenderer, glassPlanes } = host.dataset;
-      setStatus(glassRenderer === "webgl" ? "WebGL 2 · " + glassPlanes + " layers" : "CSS");
+      const { glassRenderer, glassPlanes } = host.closest<HTMLElement>('[data-glass-layout="viewport"]')?.dataset ?? {};
+      setStatus(glassRenderer === "webgl" && glassPlanes ?
+        "WebGL 2 · " + glassPlanes + (glassPlanes === "1" ? " layer" : " layers") : "CSS");
     };
     const observer = new MutationObserver(read);
-    observer.observe(host, { attributes: true, attributeFilter: ["data-glass-renderer", "data-glass-planes"] });
+    const options = { attributes: true, attributeFilter: ["data-glass-renderer", "data-glass-planes"] };
+    observer.observe(host, options);
+    if (root) observer.observe(root, options);
     read();
     const viewing = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.intersectionRatio >= .5) setIndex(chapters.indexOf(entry.target));
@@ -43,7 +47,10 @@ export function PageGlass({ quality, setQuality, showCode }: Options & { showCod
 
   function dismiss() {
     setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
+    // Wait for the in-page trigger to become visible again.
+    requestAnimationFrame(() => {
+      if (!panel.current) trigger.current?.focus({ preventScroll: true });
+    });
   }
   function place(x: number, y: number) {
     const node = panel.current!;
@@ -87,7 +94,7 @@ export function PageGlass({ quality, setQuality, showCode }: Options & { showCod
 
   return (
     <div className="av-document" ref={page}>
-      <header className="av-header">
+      {!portalOnly && <header className="av-header">
         <LiquidGlass className="av-bar" width="100%" height="100%" borderRadius={36} materialMode={mode}>
           <a className="ag-brand" aria-label="Parallax Glass" href="/"><i aria-hidden /><span>Parallax Glass</span></a>
           <nav aria-label="Demo layout">
@@ -103,9 +110,16 @@ export function PageGlass({ quality, setQuality, showCode }: Options & { showCod
             </LiquidGlass>
           </div>
         </LiquidGlass>
-      </header>
-      <ViewportGallery scene={scene} />
-      <footer className="av-footer">
+      </header>}
+      <ViewportGallery scene={scene}>
+        {portalOnly && <div className="av-launch">
+          <a href="#page">Show bars</a>
+          <button aria-label="View code" title="View code" onClick={showCode}><CodeXml size={18} /></button>
+          <button ref={trigger} aria-label="Open portal" aria-haspopup="dialog" aria-expanded={open}
+            onClick={() => setOpen(true)}><SlidersHorizontal size={17} />Open portal</button>
+        </div>}
+      </ViewportGallery>
+      {!portalOnly && <footer className="av-footer">
         <LiquidGlass className="av-dock" width="100%" height={56} borderRadius={28} materialMode={mode}>
           <button onClick={() => jump(-1)} aria-label="Previous artwork"><ArrowUp /></button>
           <span className="av-count">0{index + 1} / 04</span>
@@ -113,18 +127,23 @@ export function PageGlass({ quality, setQuality, showCode }: Options & { showCod
           <span className="av-status"><i />{status}</span>
           <button aria-label="View code" title="View code" onClick={showCode}><CodeXml /></button>
         </LiquidGlass>
-      </footer>
+      </footer>}
       {open && createPortal(
         <div className="av-portal" tabIndex={-1} ref={panel} role="dialog" aria-label="Glass settings">
           <LiquidGlass className="av-panel" width="100%" height="100%" borderRadius={30} materialMode={mode} material="thick">
-            <div className="av-handle" onPointerDown={grab} onLostPointerCapture={() => { drag.current = null; }}
+            <div className="av-handle" title="Drag to move" onPointerDown={grab} onLostPointerCapture={() => { drag.current = null; }}
               onPointerMove={event => {
                 if (drag.current) place(event.clientX - drag.current.x, event.clientY - drag.current.y);
               }}>
               <GripHorizontal size={21} /> <strong>Portal</strong>
             </div>
             <button className="av-close" onClick={dismiss} aria-label="Close portal"><X /></button>
-            <p>Drag this panel over the navigation to see the glass layers overlap.</p>
+            <div className="av-mode">
+              <span className="av-status" title="Page renderer and optical layers"><i />{status}</span>
+              <button className="av-toggle" onClick={() => { window.location.hash = portalOnly ? "page" : "portal"; }}>
+                {portalOnly ? "Show bars" : "Hide bars"}
+              </button>
+            </div>
             <div className="av-works">
               {works.map((name, i) => <button key={name} aria-label={name} aria-pressed={(scene + index) % works.length === i}
                 data-work={i} onClick={() => {

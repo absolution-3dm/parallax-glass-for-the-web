@@ -30,7 +30,8 @@ async page => {
     const distance = await tab.evaluate(() => document.documentElement.scrollHeight - innerHeight);
     if (distance < 1000) throw new Error("Expected a scrollable homepage");
     const results = [];
-    for (const direction of ["first", "return", "repeat"]) {
+    for (const direction of ["first", "return", "repeat", "fast-return", "fast"]) {
+      const speed = direction.startsWith("fast") ? 7200 : 1200;
       events.length = 0;
       await cdp.send("Tracing.start", {
         categories: "-*,disabled-by-default-devtools.timeline.frame,blink.user_timing",
@@ -43,8 +44,8 @@ async page => {
         return scrollY;
       });
       await cdp.send("Input.synthesizeScrollGesture", {
-        x: 360, y: 460, yDistance: direction === "return" ? distance : -distance,
-        speed: 1200, gestureSourceType: "mouse", preventFling: true,
+        x: 360, y: 460, yDistance: direction.endsWith("return") ? distance : -distance,
+        speed, gestureSourceType: "mouse", preventFling: true,
       });
       const after = await tab.evaluate(() => {
         performance.mark("scroll-end");
@@ -69,15 +70,16 @@ async page => {
         states[r.state] = (states[r.state] || 0) + 1;
       }
       if (!frames.size || Math.abs(after - before) < distance * 0.95) throw new Error("Incomplete scroll trace");
-      results.push({ direction, before, after, seconds: (end.ts - start.ts) / 1e6, states });
+      results.push({ direction, speed, before, after, seconds: (end.ts - start.ts) / 1e6, states });
       await tab.waitForTimeout(450);
     }
     const cards = await tab.evaluate(() => ({
       count: document.querySelectorAll(".showcase-card").length,
-      webgl: document.querySelectorAll('.showcase-card [data-glass-renderer="webgl"]').length,
+      webgl: document.querySelectorAll('.showcase-card[data-glass-renderer="webgl"], .showcase-card [data-glass-renderer="webgl"]').length,
       liveMaterials: document.querySelectorAll(".material-grid [data-glass-renderer]").length,
       staticMaterials: [...document.querySelectorAll(".material-preview img")].filter(img =>
-        img.complete && img.naturalWidth > 0 && !img.closest("article").querySelector("canvas")
+        img.complete && img.naturalWidth > 0 && !img.closest("article").querySelector("canvas") &&
+        !img.closest("article").shadowRoot?.querySelector("canvas")
       ).length,
       images: [...document.querySelectorAll(".showcase-card__scene")].map(img => img.naturalWidth),
       dpr: devicePixelRatio,

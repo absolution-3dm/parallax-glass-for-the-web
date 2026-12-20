@@ -90,6 +90,16 @@
           "target": "components/liquid-glass/root-planes.ts"
         },
         {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
+        },
+        {
           "path": "registry/liquid-glass/page-order.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/page-order.ts"
@@ -246,6 +256,16 @@
           "path": "registry/liquid-glass/root-planes.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
         },
         {
           "path": "registry/liquid-glass/page-order.ts",
@@ -437,6 +457,16 @@
           "target": "components/liquid-glass/root-planes.ts"
         },
         {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
+        },
+        {
           "path": "registry/liquid-glass/page-order.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/page-order.ts"
@@ -606,6 +636,16 @@
           "path": "registry/liquid-glass/root-planes.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
         },
         {
           "path": "registry/liquid-glass/page-order.ts",
@@ -787,6 +827,16 @@
           "path": "registry/liquid-glass/root-planes.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
         },
         {
           "path": "registry/liquid-glass/page-order.ts",
@@ -1005,6 +1055,16 @@
           "target": "components/liquid-glass/root-planes.ts"
         },
         {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
+        },
+        {
           "path": "registry/liquid-glass/page-order.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/page-order.ts"
@@ -1179,6 +1239,16 @@
           "path": "registry/liquid-glass/root-planes.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
         },
         {
           "path": "registry/liquid-glass/page-order.ts",
@@ -1362,6 +1432,16 @@
           "target": "components/liquid-glass/root-planes.ts"
         },
         {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
+        },
+        {
           "path": "registry/liquid-glass/page-order.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/page-order.ts"
@@ -1536,6 +1616,16 @@
           "path": "registry/liquid-glass/root-planes.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
         },
         {
           "path": "registry/liquid-glass/page-order.ts",
@@ -1714,6 +1804,16 @@
           "target": "components/liquid-glass/root-planes.ts"
         },
         {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
+        },
+        {
           "path": "registry/liquid-glass/page-order.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/page-order.ts"
@@ -1888,6 +1988,16 @@
           "path": "registry/liquid-glass/root-planes.ts",
           "type": "registry:ui",
           "target": "components/liquid-glass/root-planes.ts"
+        },
+        {
+          "path": "registry/liquid-glass/region-previews.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/region-previews.ts"
+        },
+        {
+          "path": "registry/liquid-glass/scroll-regions.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/scroll-regions.ts"
         },
         {
           "path": "registry/liquid-glass/page-order.ts",

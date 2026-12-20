@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { createPortal } from "react-dom";
 import {
   ArrowUpRight, Check, ChevronDown, CodeXml, GalleryVerticalEnd, Gauge, GripHorizontal,
-  Image, Layers, Moon, Plus, RotateCcw, SlidersHorizontal, Sun, X,
+  Image, Layers, Minus, Moon, Plus, RotateCcw, SlidersHorizontal, Sun, X,
 } from "lucide-react";
 import type { GlassRootProps } from "../../registry/liquid-glass/glass-root";
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
@@ -29,8 +29,10 @@ function FrameStats({ page }: { page: RefObject<HTMLDivElement | null> }) {
     const node = page.current!;
     const read = () => {
       const { glassRenderer, glassPlanes, glassActive, glassTotal, glassRatio } = node.dataset;
+      const fallback = Number(glassTotal) - Number(glassActive);
+      const counts = fallback > 0 ? glassActive + " WebGL · " + fallback + " CSS" : glassActive + "/" + glassTotal;
       setStatus(glassRenderer !== "webgl" ? "CSS" :
-        [glassPlanes && glassPlanes + " layers", glassActive && glassTotal && glassActive + "/" + glassTotal,
+        [glassPlanes && glassPlanes + " layers", glassActive && glassTotal && counts,
           glassRatio && Number(glassRatio).toFixed(2) + "×"].filter(Boolean).join(" · "));
     };
     const observer = new MutationObserver(read);
@@ -41,7 +43,7 @@ function FrameStats({ page }: { page: RefObject<HTMLDivElement | null> }) {
     return () => observer.disconnect();
   }, [page]);
   return (
-    <span className="ad-status" title="Optical layers · active WebGL lenses / total · render scale">
+    <span className="ad-status" title="Optical layers · WebGL and CSS lenses · render scale">
       <i aria-hidden />{status}
     </span>
   );
@@ -65,6 +67,8 @@ export function DepthGallery({ quality, setQuality, showCode }: Options) {
   const [light, setLight] = useState(false);
   const [stress, setStress] = useState(false);
   const [packed, setPacked] = useState(false);
+  const [sampleCount, setSampleCount] = useState(5);
+  const samples = packed ? sampleCount : 5;
   const mode = light ? "light" : "dark";
   const front = order[order.length - 1];
   const selected = (scene + current) % works.length;
@@ -102,6 +106,7 @@ export function DepthGallery({ quality, setQuality, showCode }: Options) {
     setOrder(initialPanels);
     setStress(false);
     setPacked(false);
+    setSampleCount(5);
   }
 
   useEffect(() => {
@@ -174,7 +179,7 @@ export function DepthGallery({ quality, setQuality, showCode }: Options) {
       <ViewportGallery scene={scene} />
       {stress && <aside className={"ad-samples" + (packed ? " is-packed" : "")} aria-label="Stacking contexts">
         {/* Opposing local z-indices exercise order across isolated ancestors. */}
-        {[1, 2, 3, 4, 5].map(n => <div key={n} style={{ zIndex: 6 - n }}>
+        {Array.from({ length: samples }, (_, i) => i + 1).map(n => <div key={n} style={{ zIndex: samples + 1 - n }}>
           <div style={{ position: "relative", zIndex: n * 100, height: "100%" }}>
             <LiquidGlass className="ad-sample" width="100%" height="100%" borderRadius={26} materialMode={mode}>
               0{n}
@@ -184,6 +189,15 @@ export function DepthGallery({ quality, setQuality, showCode }: Options) {
         <button aria-label="Overlap samples" aria-pressed={packed} onClick={() => setPacked(!packed)}>
           <Layers size={15} />{packed ? "Separate" : "Overlap"}
         </button>
+        {packed && <span className="ad-size" role="group" aria-label="Overlapping lenses">
+          <button aria-label="Remove sample" disabled={samples <= 5} onClick={() => setSampleCount(n => n - 1)}>
+            <Minus size={15} />
+          </button>
+          <output aria-label="Sample count">{samples}</output>
+          <button aria-label="Add sample" disabled={samples >= 9} onClick={() => setSampleCount(n => n + 1)}>
+            <Plus size={15} />
+          </button>
+        </span>}
       </aside>}
       <footer className="ad-footer">
         <LiquidGlass className="ad-dock" width="100%" height="100%" borderRadius={36} materialMode={mode}>
@@ -201,8 +215,8 @@ export function DepthGallery({ quality, setQuality, showCode }: Options) {
             <button title="Light material" aria-label="Light material" aria-pressed={light} onClick={() => setLight(!light)}>
               {light ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            <button title="Stress test · five extra lenses" aria-pressed={stress} aria-label="Stress test"
-              onClick={() => { setStress(!stress); setPacked(false); }}><Gauge size={19} />Stress test</button>
+            <button title="Stress test · toggle sample lenses" aria-pressed={stress} aria-label="Stress test"
+              onClick={() => { setStress(!stress); setPacked(false); setSampleCount(5); }}><Gauge size={19} />Stress test</button>
             <button aria-label="View code" title="View code" onClick={showCode}><CodeXml size={19} /></button>
           </div>
         </LiquidGlass>

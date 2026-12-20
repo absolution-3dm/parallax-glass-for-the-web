@@ -116,22 +116,56 @@ async page => {
         }
       }, quality);
     }
-    // Controlled slow input, independent of the measured motion above.
-    // This validates the feedback loop, not actual device saturation.
+    // Sparse inputs leave many frames free. Compare them to actual
+    // submission delays, without changing the renderer or its clock.
     results.slowInput = await tab.evaluate(async () => {
       const host = document.querySelector(".ad-document");
       const panel = document.querySelector("#ad-details");
+      const canvas = host.shadowRoot.querySelector("canvas");
+      const gl = canvas.getContext("webgl2");
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-      const scales = new Set([+host.dataset.glassRatio]);
-      for (let i = 0; i < 32; i++) {
-        panel.style.left = 220 + i * 4 + "px";
-        await frame();
-        await frame();
-        scales.add(+host.dataset.glassRatio);
+      const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const ratio = () => +host.dataset.glassRatio;
+      const original = gl.drawArrays;
+      const update = async (steps, spacing) => {
+        const scales = new Set([ratio()]);
+        for (let i = 0; i < steps; i++) {
+          panel.style.left = 220 + i * 4 + "px";
+          for (let j = 0; j < spacing; j++) await frame();
+          scales.add(ratio());
+        }
+        return [...scales];
+      };
+      await wait(650);
+      const baseline = ratio();
+      const everyOtherRAF = await update(36, 2);
+      const everyFourthRAF = await update(24, 4);
+      let pressure;
+      try {
+        // The background copy and refraction can target the same display
+        // buffer. Inject just one stall per update, even with both draws.
+        let stalled = false;
+        gl.drawArrays = function (...args) {
+          original.apply(this, args);
+          if (!stalled && !gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)) {
+            stalled = true;
+            requestAnimationFrame(() => { stalled = false; });
+            const end = performance.now() + 28;
+            while (performance.now() < end) {}
+          }
+        };
+        pressure = await update(44, 1);
+      } finally {
+        delete gl.drawArrays;
       }
-      await new Promise(resolve => setTimeout(resolve, 750));
-      return { everyOtherRAF: [...scales], settled: +host.dataset.glassRatio };
+      await wait(750);
+      return { baseline, everyOtherRAF, everyFourthRAF, pressure, settled: ratio() };
     });
+    const { baseline, everyOtherRAF, everyFourthRAF, pressure, settled } = results.slowInput;
+    if ([...everyOtherRAF, ...everyFourthRAF].some(value => value !== baseline) ||
+        Math.min(...pressure) >= baseline || settled !== baseline) {
+      throw new Error("Unexpected quality adaptation " + JSON.stringify(results.slowInput));
+    }
     return results;
   } finally {
     await context.close();

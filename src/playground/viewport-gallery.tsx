@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import "./viewport-gallery.css";
 
@@ -35,10 +35,11 @@ const collection = [
   },
 ];
 
-export function ViewportGallery({ scene }: { scene: number }) {
+export function ViewportGallery({ scene, children }: { scene: number; children?: ReactNode }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <main className="av-gallery">
+      {children}
       {collection.map((_, index) => {
         const id = (scene + index) % collection.length;
         const work = collection[id];
