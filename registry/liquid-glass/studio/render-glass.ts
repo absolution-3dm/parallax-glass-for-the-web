@@ -398,7 +398,7 @@ export function renderGlass(
   let maskedRails = new Set<HTMLElement>();
   let idleChip: HTMLElement | null = null;
   let animationFrame = 0;
-  let portalFrame = 0;
+  let portalFrame = 0, stripFrame = 0;
   let portalLightTime: number | undefined;
 
   function repaint() {
@@ -664,6 +664,7 @@ export function renderGlass(
     events.abort(reason);
     cancelAnimationFrame(animationFrame);
     cancelAnimationFrame(portalFrame);
+    cancelAnimationFrame(stripFrame);
     cancelAnimationFrame(budgetFrame);
     cancelAnimationFrame(foregroundFrame);
     clearTimeout(firstPaintTimer);
@@ -814,8 +815,8 @@ export function renderGlass(
     draw(event);
   }
 
-  // Only a native paint can supply new drawable pixels. An animation
-  // frame may reuse an already complete stack without consuming that paint.
+  // Only a native paint can supply new drawable pixels. A scroll can read
+  // already painted section canvases. Portal motion reuses a complete stack.
   function draw(event?: Event) {
     if (signal.aborted) return;
     try {
@@ -955,6 +956,7 @@ export function renderGlass(
         pageRows, wideBlur || !!sections.length, sectionStart);
       cache = plan.window;
       let uploaded = false;
+      let stripY: number | undefined;
       let firstUpload = Infinity;
       let inkRegion: Region | undefined;
       if (sections.length && (damaged || plan.bands.length)) {
@@ -994,7 +996,8 @@ export function renderGlass(
         }
       } else if (strip && plan.bands.length) {
         // The section's first native paint will invalidate us if it isn't ready.
-        if (!strip.upload(gl, w, h)) return;
+        stripY = window.scrollY;
+        if (!strip.upload(gl, w, h, stripY)) return;
         uploaded = true;
       } else if (raster && plan.bands.length) {
         raster.clearRect(0, 0, w, h);
@@ -1344,6 +1347,7 @@ export function renderGlass(
         (!strip && !localStack) || materialChanged || partitionChanged || bounds.active.some(shell => !lit.includes(shell))
       ));
       if (check && gl.getError() !== gl.NO_ERROR) throw new Error("Glass draw failed");
+      if (strip && stripY !== undefined) strip.present(stripY);
       if (previousRects) {
         previousRects.set(bounds.rects);
         previousCount = bounds.count;
@@ -1425,7 +1429,20 @@ export function renderGlass(
       syncScroll(true);
       resize.observe(drawable);
     }
-    if (native) strip = scrollRegions(native, container, () => { sourceDirty = true; repaint(); }, fallback);
+    if (native) {
+      strip = scrollRegions(native, container, () => { sourceDirty = true; repaint(); }, fallback);
+      // Draw before composition. Waiting for another drawable paint adds a
+      // frame of latency, even though the section pixels are already available.
+      window.addEventListener("scroll", event => {
+        if (stripFrame) return;
+        stripFrame = requestAnimationFrame(() => {
+          stripFrame = 0;
+          sourceDirty = true;
+          if (ready) draw(event);
+          else repaint();
+        });
+      }, { passive: true, signal });
+    }
     observeControls();
     layoutBar();
     resize.observe(surface);

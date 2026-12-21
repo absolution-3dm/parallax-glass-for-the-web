@@ -18,11 +18,23 @@ async page => {
       await tab.setViewportSize({ width, height });
       await tab.goto(origin + "/");
       await tab.waitForSelector('.opening [data-glass-optics="lit"]', { timeout: 6500 });
+      const bar = width === 1440
+        ? await tab.locator('.site-nav-glass[data-glass-optics="lit"]').boundingBox({ timeout: 6500 }) : null;
+      if (width === 1440 && !bar) throw new Error("Missing desktop navigation");
+      const center = bar && bar.y + bar.height / 2;
       await tab.addStyleTag({ content: `
         main > :not(.opening) { position: relative; }
         main > :not(.opening)::after, .opening-grid::after {
           content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 8px;
           background: #0f0; z-index: 10; pointer-events: none;
+        }
+        @media (min-width: 1000px) {
+          .site-nav-links { opacity: 0; }
+          main > :not(.opening)::before, .opening-grid::before {
+            content: ""; position: absolute; inset: 0 15%; z-index: 10; pointer-events: none;
+            background: linear-gradient(135deg, red 25%, blue 25% 50%, red 50% 75%, blue 75%)
+              0 0 / 300px 300px;
+          }
         }
       ` });
       await tab.waitForTimeout(600);
@@ -56,7 +68,7 @@ async page => {
       };
       cdp.on("Page.screencastFrame", capture);
       await cdp.send("Page.startScreencast", {
-        format: "png", maxWidth: 540, maxHeight: 700, everyNthFrame: 2,
+        format: "png", maxWidth: 720, maxHeight: 700, everyNthFrame: 2,
       });
       try {
         for (const speed of [1200, 7200]) {
@@ -66,8 +78,10 @@ async page => {
               gestureSourceType: "mouse", preventFling: true,
             });
             await tab.waitForTimeout(160);
-            const top = await tab.evaluate(() => scrollY);
-            if (Math.abs(top - (direction < 0 ? distance : 0)) > 2) throw new Error("Incomplete scroll");
+            const [top, first] = await tab.evaluate(() => [scrollY, document.querySelector(".opening").getBoundingClientRect().top]);
+            if (Math.abs(top - (direction < 0 ? distance : 0)) > 2 || Math.abs(first + top) > 1) {
+              throw new Error("Incomplete scroll");
+            }
           }
         }
       } finally {
@@ -75,10 +89,30 @@ async page => {
         cdp.off("Page.screencastFrame", capture);
       }
       // Decode in batches so the DevTools transport stays bounded.
-      let maxGap = 0;
+      let maxGap = 0, maxError = 0;
+      const positions = new Set();
       for (let i = 0; i < samples.length; i += 12) {
-        const longest = await tab.evaluate(async frames => {
+        const batch = await tab.evaluate(async ({ frames, center }) => {
           let max = 0;
+          const offsets = [];
+          // A 45-degree stripe shifts horizontally one pixel per pixel of
+          // scroll. Compare one period through the flat face with the same
+          // pattern outside the bar. Phase survives the glass blur and tint.
+          function phase(row, outside) {
+            const scale = row.width / innerWidth;
+            const period = Math.round(300 * scale);
+            let cos = 0, sin = 0;
+            for (let i = 0; i < period; i++) {
+              const shift = outside ? (i < period / 2 ? -period : period) : 0;
+              const x = Math.round((row.width - period) / 2) + i + shift;
+              const color = row.data[x * 4] - row.data[x * 4 + 2];
+              const angle = 2 * Math.PI * i / period;
+              cos += color * Math.cos(angle);
+              sin += color * Math.sin(angle);
+            }
+            if (Math.hypot(cos, sin) < 20 * period) throw new Error("Missing navigation stripes");
+            return Math.atan2(sin, cos) * 300 / (2 * Math.PI);
+          }
           for (const frame of frames) {
             const bytes = Uint8Array.from(atob(frame), c => c.charCodeAt(0));
             const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
@@ -86,6 +120,14 @@ async page => {
             ctx.drawImage(bitmap, -Math.round(6 * bitmap.width / innerWidth), 0);
             const { data } = ctx.getImageData(0, 0, 1, bitmap.height);
             const start = Math.round(bitmap.height * 108 / innerHeight);
+            if (center) {
+              const line = new OffscreenCanvas(bitmap.width, 1).getContext("2d");
+              line.drawImage(bitmap, 0, -Math.floor(center * bitmap.height / innerHeight));
+              const row = line.getImageData(0, 0, bitmap.width, 1);
+              const page = phase(row, true);
+              const delta = Math.abs(phase(row, false) - page);
+              offsets.push([Math.round(page), Math.min(delta, 300 - delta)]);
+            }
             bitmap.close();
             let gap = 0;
             for (let row = start * 4; row < data.length; row += 4) {
@@ -93,11 +135,20 @@ async page => {
               max = Math.max(max, gap);
             }
           }
-          return max;
-        }, samples.slice(i, i + 12));
-        maxGap = Math.max(maxGap, longest);
+          return { max, offsets };
+        }, { frames: samples.slice(i, i + 12), center });
+        maxGap = Math.max(maxGap, batch.max);
+        for (const [position, error] of batch.offsets) {
+          positions.add(position);
+          maxError = Math.max(maxError, error);
+        }
       }
       const result = { width, ...await tab.evaluate(() => window.checkSurfaces()), frames: samples.length, maxGap };
+      if (center) {
+        result.positions = positions.size;
+        result.maxError = +maxError.toFixed(2);
+        if (positions.size < 8 || maxError > 1) throw new Error("Navigation scroll alignment " + JSON.stringify(result));
+      }
       // Allow a few antialiased rows at fractional section boundaries.
       if (!result.stable || result.resets || result.switches || result.frames < 20 || maxGap > 3) {
         throw new Error("Scroll continuity " + JSON.stringify(result));

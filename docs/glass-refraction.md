@@ -378,12 +378,21 @@ Its broad face contracts inside the lens and curves up at the rim. The
 DOM mask follows both rounded ends, including during release. The CSS
 fallback always paints the whole track.
 
-With a single fixed bar in one pass, the browser scrolls the document.
+With a single fixed bar in one pass, the browser owns document scrolling.
 Each section keeps its original elements in a live HTML-in-Canvas slot
-at device resolution. Scrolling changes the sampling coordinates and
-leaves the slots and their backing sizes intact. This avoids a blank
-frame while a newly attached canvas waits for its first paint. The
-tradeoff is memory for all sections, including those outside the viewport.
+at device resolution. A passive scroll listener schedules one animation
+frame to sample the painted sections at the latest window offset. After
+the bar draws, the renderer translates the sticky group of slots by that
+same offset. A wrapper reserves their measured height in document flow.
+This keeps the compositor from scrolling the sections ahead of the glass
+and avoids waiting for a fresh native paint on each scroll. If the main
+thread stalls, the sections and their refraction wait together. Teardown
+removes both wrappers and restores the ordinary slots.
+
+The section canvases retain their backing sizes throughout a scroll.
+This avoids a blank frame while a newly attached canvas waits for its
+first paint. The tradeoff is memory for all sections, including those
+outside the viewport.
 For RGBA, allow roughly four bytes per CSS pixel times the square of the
 device pixel ratio, in addition to the optical textures. If the estimated
 section storage exceeds 128 MiB during layout discovery, the root chooses
@@ -774,6 +783,10 @@ foreground of each section and samples every other compositor frame
 during slow and fast scrolls in both directions. It allows three sampled
 rows of antialiasing at a section boundary. It also checks that the
 browser keeps the same foreground canvases and backing sizes throughout.
+On desktop, diagonal red and blue stripes cross the navigation bar.
+The probe compares their positions through the flat centre of the glass
+and on the page in the same compositor frame, allowing one CSS pixel of
+error. A settled screenshot would miss a lag that disappears at rest.
 
 Use `check-glass-portal.js` to compare the same 4px line in an article
 before and after moving the only lens over it. The probe toggles the

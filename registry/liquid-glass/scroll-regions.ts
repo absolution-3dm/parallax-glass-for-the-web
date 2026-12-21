@@ -47,7 +47,7 @@ function separateArt(node: HTMLElement) {
 
 // Keep each section in one live, device-resolution slot throughout a scroll.
 // Moving the slot into a fresh canvas as it crosses a fixed lens can expose
-// an empty frame before the first paint. Only the sampling coordinates move.
+// an empty frame before the first paint.
 export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate: () => void,
   fallback: (error: unknown) => void) {
   if (main.shadowRoot && !owned.has(main.shadowRoot)) throw new Error("Existing shadow tree");
@@ -59,6 +59,14 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
     root.append(document.createElement("slot"));
     owned.add(root);
   }
+  // The compositor can scroll ordinary layers ahead of a fixed WebGL canvas.
+  // Keep the document's scroll range in flow, but present the live slots at
+  // the exact offset sampled by the bar. Leave them in flow until it draws.
+  const extent = document.createElement("div");
+  const content = document.createElement("div");
+  extent.style.overflow = "clip";
+  extent.append(content);
+  root.append(extent);
   const items: Section[] = [];
   const events = new AbortController();
   const { signal } = events;
@@ -66,8 +74,18 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
   const ctx = sample.getContext("2d");
   const resize = new ResizeObserver(measure);
   let left = 0, width = 0, height = 0;
+  let presented: number | undefined;
   let art: HTMLCanvasElement | undefined;
 
+  function present(y: number) {
+    if (presented === y) return;
+    if (presented === undefined) {
+      // A zero-height anchor stays pinned all the way to the last row.
+      content.style.cssText = "position:sticky;top:0;height:0;will-change:transform";
+    }
+    content.style.transform = `translateY(${-y}px)`;
+    presented = y;
+  }
   function dispose() {
     events.abort();
     resize.disconnect();
@@ -77,6 +95,7 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
       item.slot.remove();
       item.canvas.remove();
     }
+    extent.remove();
   }
   function layout(page: PageOrder, pad: number) {
     let x0 = innerWidth, x1 = 0, y1 = 0;
@@ -104,6 +123,7 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
       const css = rect.height + "px";
       if (item.canvas.style.height !== css) item.canvas.style.height = css;
     }
+    extent.style.height = start + "px";
     invalidate();
   }
   function publish(output?: HTMLCanvasElement, area?: Area) {
@@ -141,12 +161,12 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
     items.push(item);
     canvas.style.height = node.getBoundingClientRect().height + "px";
     if (artwork) {
-      root.append(slot);
+      content.append(slot);
       artwork.slot.replaceWith(canvas);
       live.append(artwork.slot);
     } else {
       live.append(slot);
-      root.append(canvas);
+      content.append(canvas);
     }
     node.slot = slot.name;
     canvas.addEventListener("paint", () => {
@@ -171,10 +191,9 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
     resize.observe(node);
     canvas.requestPaint();
   }
-  function upload(gl: WebGL2RenderingContext, w: number, h: number) {
+  function upload(gl: WebGL2RenderingContext, w: number, h: number, y: number) {
     let compositing = false;
     const pageWidth = main.clientWidth;
-    const y = window.scrollY;
     for (const item of items) {
       const top = Math.max(y, item.start), bottom = Math.min(y + height, item.end);
       if (bottom <= top) continue;
@@ -220,10 +239,9 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
   }
   try {
     for (const section of main.children) add(section as HTMLElement);
-    window.addEventListener("scroll", invalidate, { passive: true, signal });
   } catch (error) {
     dispose();
     throw error;
   }
-  return { upload, dispose, layout, publish };
+  return { upload, present, dispose, layout, publish };
 }
