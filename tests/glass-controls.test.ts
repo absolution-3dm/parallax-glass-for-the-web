@@ -6,6 +6,7 @@ import { Button } from "../registry/liquid-glass/button";
 import { IconButton } from "../registry/liquid-glass/icon-button";
 import { Switch } from "../registry/liquid-glass/switch";
 import { Slider } from "../registry/liquid-glass/slider";
+import { sliderSpring } from "../registry/liquid-glass/thumb-motion";
 import { SegmentedControl } from "../registry/liquid-glass/segmented-control";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../registry/liquid-glass/tab-bar";
 
@@ -63,13 +64,40 @@ describe("glass controls", () => {
     expect(html).toContain('aria-checked="true"');
     expect(html).toContain('name="notify"');
     expect(html).toContain('data-glass-mode="light"');
+    expect(html).toContain('aria-hidden="true" class="pg-switch-track"');
+    expect(html).toMatch(/data-slot="switch-thumb"[^>]*><span[^>]*class="glass-surface pg-surface"/);
+    expect(html).toContain("--glass-blur:3px");
   });
 
   it("names individual range thumbs and renders a lens for each", () => {
     const html = render(h(Slider, { defaultValue: [20, 65], thumbLabels: ["Low", "High"] }));
     expect(html.match(/role="slider"/g)).toHaveLength(2);
     expect(html.match(/class="glass-surface pg-surface"/g)).toHaveLength(2);
+    expect(html.match(/--glass-blur:3px/g)).toHaveLength(2);
     for (const label of ["Low", "High"]) expect(html).toContain(`aria-label="${label}"`);
+  });
+
+  it("compresses on reversal and settles after the pointer stops", () => {
+    const forward = sliderSpring(0, 0, 12, 0);
+    const reverse = sliderSpring(forward.stretch, forward.momentum, -12, 1 / 30);
+    expect(forward.stretch).toBeGreaterThan(0);
+    expect(reverse.stretch).toBeLessThan(0);
+    const rebound = sliderSpring(forward.stretch, forward.momentum, 0, .2);
+    expect(rebound.stretch).toBeLessThan(0);
+    const settled = sliderSpring(rebound.stretch, rebound.momentum, 0, 1);
+    expect(Math.hypot(settled.stretch, settled.momentum)).toBeLessThan(.001);
+  });
+
+  it("keeps the same slider spring response across refresh rates", () => {
+    const run = (rate: number) => {
+      let state = sliderSpring(0, 0, 18, 0);
+      for (let i = 0; i < rate / 6; i++) {
+        state = sliderSpring(state.stretch, state.momentum, 0, 1 / rate);
+      }
+      return state;
+    };
+    expect(run(60).stretch).toBeCloseTo(run(120).stretch, 8);
+    expect(run(30).momentum).toBeCloseTo(run(120).momentum, 8);
   });
 
   it("starts with one focusable segment and skips a disabled first item", () => {

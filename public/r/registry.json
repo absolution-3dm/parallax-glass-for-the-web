@@ -1376,7 +1376,7 @@
       "name": "switch",
       "type": "registry:ui",
       "title": "Parallax Glass Switch",
-      "description": "A Radix switch with a refractive track and a sharp animated thumb.",
+      "description": "A clickable, draggable Radix switch with a thumb that lifts into glass.",
       "dependencies": [
         "radix-ui"
       ],
@@ -1550,6 +1550,11 @@
           "path": "registry/liquid-glass/controls.css",
           "type": "registry:ui",
           "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/thumb-motion.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/thumb-motion.ts"
         },
         {
           "path": "registry/liquid-glass/switch.tsx",
@@ -1736,6 +1741,11 @@
           "path": "registry/liquid-glass/controls.css",
           "type": "registry:ui",
           "target": "components/liquid-glass/controls.css"
+        },
+        {
+          "path": "registry/liquid-glass/thumb-motion.ts",
+          "type": "registry:ui",
+          "target": "components/liquid-glass/thumb-motion.ts"
         },
         {
           "path": "registry/liquid-glass/slider.tsx",

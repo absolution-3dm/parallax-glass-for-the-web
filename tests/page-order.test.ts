@@ -166,11 +166,15 @@ describe("automatic viewport", () => {
       page.fills[i * 4] = i * 2;
       page.count++;
     }
+    const rail = { track: page.active[11], gap: "none", values: Array(16).fill(0) };
+    page.rails.set(11, rail);
     const passes = partitionLayers(page, [{ id: "0" }], null, node => levels.get(node)!);
     expect(passes.map(group => group.bounds.count)).toEqual([6, 6]);
     expect(passes[1].bounds.radii).toHaveLength(8);
     expect(passes[1].bounds.rects[20]).toBe(11);
     expect(passes[1].bounds.fills[20]).toBe(22);
+    expect(passes[0].bounds.rails.size).toBe(0);
+    expect(passes[1].bounds.rails.get(5)).toBe(rail);
     expect(passes[1].slots[5]).toBe(11);
     expect(() => partitionLayers(page, [], null, () => 0)).toThrow("shader capacity");
   });

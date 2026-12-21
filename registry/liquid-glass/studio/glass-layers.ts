@@ -166,6 +166,8 @@ export function partitionLayers(bounds: Bounds, layers: readonly GlassLayer[], p
     const j = group.count++;
     slots.push(i);
     group.active.push(node);
+    const rail = bounds.rails.get(i);
+    if (rail) group.rails.set(j, rail);
     for (const key of ["strengths", "glow", "radii", "reflectionWidths", "saturations"] as const) {
       group[key][j] = bounds[key][i];
     }

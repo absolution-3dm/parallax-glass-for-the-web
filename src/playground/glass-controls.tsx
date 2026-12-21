@@ -61,7 +61,7 @@ export function GlassControls() {
           <div className="pg-preview-content">
             <div className="pg-preview-top">
               <label>
-                <Moon aria-hidden size={16} /> Dark
+                <span><Moon aria-hidden size={16} /> Dark</span>
                 <Switch checked={dark} onCheckedChange={setDark} materialMode={materialMode} />
               </label>
               <span>{css || failed || mode === "css" ? "CSS" : "WebGL 2"}</span>

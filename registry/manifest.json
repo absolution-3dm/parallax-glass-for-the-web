@@ -153,7 +153,7 @@
       "name": "switch",
       "type": "registry:ui",
       "title": "Parallax Glass Switch",
-      "description": "A Radix switch with a refractive track and a sharp animated thumb.",
+      "description": "A clickable, draggable Radix switch with a thumb that lifts into glass.",
       "dependencies": [
         "radix-ui"
       ],
@@ -161,6 +161,7 @@
       "files": [
         "control-surface.tsx",
         "controls.css",
+        "thumb-motion.ts",
         "switch.tsx"
       ]
     },
@@ -176,6 +177,7 @@
       "files": [
         "control-surface.tsx",
         "controls.css",
+        "thumb-motion.ts",
         "slider.tsx"
       ]
     },

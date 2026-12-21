@@ -135,12 +135,23 @@ function bindRefraction(gl: WebGL2RenderingContext, program: WebGLProgram) {
   const bases = uniform("uBases[0]"), fills = uniform("uFills[0]");
   const saturations = uniform("uSaturations[0]");
   const selection = uniform("uSelection"), selectionFill = uniform("uSelectionFill");
+  const railMask = uniform("uRailMask"), railData = uniform("uRails[0]");
+  const rails = new Float32Array(MAX_SHELLS * 16);
   const navigation = uniform("uNavigation"), drag = uniform("uDrag");
   const contact = uniform("uContact"), contactMask = uniform("uContactMask");
   return {
     program, applyMaterial: bindStudioUniforms(gl, program), viewport, sourceWindow, underlayRows,
     rects, radii, faceSizes, inverses, count, gap, strengths, glow, reflectionWidths, bases, fills,
     saturations, selection, selectionFill, navigation, drag, contact, contactMask,
+    applyRails(group: ReturnType<typeof createGlassBounds>) {
+      let mask = 0;
+      for (const [slot, rail] of group.rails) {
+        mask |= 1 << slot;
+        rails.set(rail.values, 16 * slot);
+      }
+      gl.uniform1i(railMask, mask);
+      if (mask) gl.uniform4fv(railData, rails);
+    },
   };
 }
 
@@ -384,6 +395,7 @@ export function renderGlass(
   let measureSections = true;
   let shells: HTMLElement[] = [];
   let lit: HTMLElement[] = [];
+  let maskedRails = new Set<HTMLElement>();
   let idleChip: HTMLElement | null = null;
   let animationFrame = 0;
   let portalFrame = 0;
@@ -498,7 +510,7 @@ export function renderGlass(
     changes.observe(host, {
       subtree: true, childList: true, attributes: true,
       attributeFilter: ["style", "class", "hidden", "data-state", "data-glass-mode", "data-glass-pointer",
-        "data-glass-backdrop", "data-glass-css", "data-glass-layer", "data-glass-reflection-width"],
+        "data-glass-backdrop", "data-glass-css", "data-glass-layer", "data-glass-reflection-width", "data-pg-lifted", "data-pg-preview"],
     });
     for (const portal of [portalSurface, popover]) {
       if (portal) changes.observe(portal, { attributes: true, attributeFilter: ["style", "class", "data-glass-css", "data-glass-mode"] });
@@ -586,7 +598,9 @@ export function renderGlass(
     // The animated element can be the native control around a lens.
     // Only the lens itself is assigned a plane in a page preview.
     if (!(target instanceof HTMLElement)) return;
-    if (!shells.some(shell => target.contains(shell) || shell.contains(target))) return;
+    // Rail color and elastic return can outlast their sibling thumb's motion.
+    const owner = target.matches(".pg-slider-track, .pg-switch-track") ? target.parentElement : target;
+    if (!shells.some(shell => owner?.contains(shell) || shell.contains(target))) return;
     trackMotion(target);
   }
   function trackMotion(target: HTMLElement) {
@@ -603,6 +617,18 @@ export function renderGlass(
 
   // Switch off CSS paint only after the matching lens has been drawn.
   function activate(next: HTMLElement[]) {
+    // Keep the original rail outside the moving lens. On context loss,
+    // budget overflow or teardown the entire DOM track is visible again.
+    if (maskedRails.size || bounds.rails.size) {
+      const nextRails = new Set<HTMLElement>();
+      for (const [slot, { track, gap }] of bounds.rails) {
+        if (!next[slot]) continue;
+        if (track.style.getPropertyValue("--pg-rail-gap") !== gap) track.style.setProperty("--pg-rail-gap", gap);
+        nextRails.add(track);
+      }
+      for (const track of maskedRails) if (!nextRails.has(track)) track.style.removeProperty("--pg-rail-gap");
+      maskedRails = nextRails;
+    }
     // The transparent pressed chip has no ray at rest. Keep its CSS paint
     // asleep alongside its parent without taking a slot in the lens array.
     const nav = next[bounds.navigationIndex];
@@ -1241,6 +1267,7 @@ export function renderGlass(
           gl.uniform1fv(shader.saturations, group.saturations);
           gl.uniform4fv(shader.selection, group.selection);
           gl.uniform2fv(shader.selectionFill, group.selectionFill);
+          shader.applyRails(group);
           gl.uniform1i(shader.navigation, group.navigationIndex);
           gl.uniform1i(shader.drag, group.dragIndex);
         }
@@ -1312,7 +1339,8 @@ export function renderGlass(
       drawnOffset = offset;
       // getError can wait for the GPU. Validate setup and new lenses before
       // suppressing CSS, without a synchronous read on every scroll or wave.
-      const check = resized || (shellBlur && materialChanged) || (stack && (
+      const newRail = bounds.rails.size > 0 && Array.from(bounds.rails.values()).some(r => !maskedRails.has(r.track));
+      const check = resized || newRail || (shellBlur && materialChanged) || (stack && (
         (!strip && !localStack) || materialChanged || partitionChanged || bounds.active.some(shell => !lit.includes(shell))
       ));
       if (check && gl.getError() !== gl.NO_ERROR) throw new Error("Glass draw failed");

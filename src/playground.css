@@ -982,20 +982,20 @@ main.content-page {
   padding: 22px clamp(10px, 3vw, 28px) 42px;
 }
 .pg-preview-top { width: 100%; margin-bottom: 6px; }
-.pg-preview-top label, .pg-preview-top > span, .pg-preview output {
+/* Keep the label tint clear of the switch lens rendered behind the controls. */
+.pg-preview-top label > span, .pg-preview-top > span, .pg-preview output {
   padding: 6px 10px;
   border-radius: 99px;
   background: #07142a80;
   color: white;
 }
-.pg-preview-top label { padding: 4px 4px 4px 12px; }
+.pg-preview-top label > span { display: inline-flex; align-items: center; gap: 6px; }
 .pg-preview-top > span, .pg-preview output { font: 12px var(--font-mono); }
 .pg-preview-tabs { width: min(100%, 312px); gap: 20px; }
 .pg-preview-tabs .pg-tabs-list { width: 100%; }
 .pg-preview-tabs .pg-tabs-trigger { padding: 0 6px; }
 .pg-preview output { width: 64px; flex: none; text-align: center; }
-.pg-preview .pg-slider-track { background: #0b193a69; outline: 1px solid #ffffff57; }
-.pg-preview .pg-slider-range { background: white; }
+.pg-preview .pg-slider-track { background: #0b193a47; outline: 1px solid #ffffff38; }
 .pg-preview .content-note { margin: 20px 0; }
 .pg-preview .code-block + .code-block { margin-top: 12px; }
 .pg-preview .code-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }

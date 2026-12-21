@@ -351,6 +351,33 @@ native control. The control owns pointer events, focus and accessible
 content. Both CSS and WebGL pointer lights follow the control. A moving
 slider thumb updates the lens when Radix repositions its parent.
 
+While the Slider thumb is lifted, the renderer measures the actual track
+and fill capsules alongside the lens. The same fragment shader samples
+their colors along the thumb's refracted ray, shortening its travel toward
+the centre to keep the rail at its normal thickness there. After a successful
+draw, a mask hides just the segment of the DOM rail under the lens.
+Release, context loss and teardown restore the full track. CSS rendering
+and custom paints such as gradients keep the full DOM rail throughout.
+
+The Slider motion follows Apple's [control demonstration](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass#Controls)
+and [WWDC25 UIKit session at 18:07](https://developer.apple.com/videos/play/wwdc2025/284/?time=1087).
+Measure press and release at approximately 33 ms intervals. Compare the
+square root of thumb width times height to separate the lift from the
+stretch along the drag axis. A damped spring drives the two inverse scales
+while Radix owns the position. A single fill follows the full percentage
+of the rail, and a range connects the two thumb centres. In the light
+example, the blue line near the rim reaches about 2.4 times its normal
+thickness. Measure the connected blue span to exclude detached highlights.
+
+The Switch follows the [held switch and reversal at 17:43 in the same session](https://developer.apple.com/videos/play/wwdc2025/284/?time=1063).
+The 54 × 24 track stays in place as the 30 × 20 thumb lifts to about
+46.5 × 31 CSS pixels. Crossing the midpoint previews the other color
+and starts a short directional stretch. Only release commits a drag.
+The single track uses the same rail uniforms with an empty fill box.
+Its broad face contracts inside the lens and curves up at the rim. The
+DOM mask follows both rounded ends, including during release. The CSS
+fallback always paints the whole track.
+
 With a single fixed bar in one pass, the browser scrolls the document.
 Each section keeps its original elements in a live HTML-in-Canvas slot
 at device resolution. Scrolling changes the sampling coordinates and
@@ -700,6 +727,7 @@ playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
 playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-home.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-controls.js
 playwright-cli -s=glass run-code --filename=scripts/check-adoption.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-scroll.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-root.js
@@ -712,6 +740,14 @@ playwright-cli -s=glass run-code --filename=scripts/measure-glass-depth.js
 playwright-cli -s=glass run-code --filename=scripts/measure-glass-dirty.js
 playwright-cli -s=glass close
 ```
+
+The controls probe exercises the Registry Switch and Slider in CSS and WebGL.
+It checks the Switch's lifted size and how the green track narrows inside the lens.
+It checks drag previews, cancellation, keyboard input, RTL, form reset,
+vertical and range sliders, resize, elastic limits and reduced motion.
+It samples the blue fill against achromatic stripes to verify that the
+rim bends and the centre stays narrow. It also checks that
+losing the WebGL context during a press restores the entire rail.
 
 The adoption probe compares the bounds of shadcn/ui thumbs and the selected
 tab with their lenses in both renderers. It checks keyboard input, the

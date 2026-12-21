@@ -496,6 +496,13 @@ includes an interactive example for every Registry item.
 | `segmented-control` | `SegmentedControl`, `GlassSegmentedControl` | Items with `value`, `label` and optional `disabled`, supports `defaultValue` and controlled selection |
 | `tab-bar` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent` | Place `material` and `materialMode` on the list |
 
+The Switch and Slider show a white thumb at rest. Hold it to reveal the
+glass underneath. A switch previews its new state past the midpoint and
+commits on release. Drag back before releasing to keep the original value.
+The slider keeps Radix values within bounds while the thumb and rail stretch
+at either end. Only the active thumb lifts in a range. Both controls respect
+reduced motion and use `--glass-accent` for the active rail color.
+
 ### Core and compositions
 
 | Item | Motion | What it installs |

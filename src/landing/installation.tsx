@@ -72,8 +72,9 @@ export function InstallationPage() {
 }
 
 function Installation() {
-  const [item, choose] = useState<RegistryPackage>(registryGroups[0].items[0]);
-  const group = registryGroups.find(entry => entry.items.some(option => option === item))!;
+  const [itemName, choose] = useState<RegistryPackage["name"]>(registryGroups[0].items[0].name);
+  const group = registryGroups.find(entry => entry.items.some(option => option.name === itemName))!;
+  const item = group.items.find(option => option.name === itemName)!;
   const [layout, setLayout] = useState<(typeof layouts)[number]>(layouts[0]);
   const pointer = item.name === "liquid-glass-magnetic-pointer";
   return (
@@ -83,7 +84,7 @@ function Installation() {
         value={group.name}
         onValueChange={name => {
           const next = registryGroups.find(entry => entry.name === name);
-          if (next) choose(next.items[0]);
+          if (next) choose(next.items[0].name);
         }}
       >
         <TabsList aria-label="Registry collection">
@@ -95,7 +96,7 @@ function Installation() {
               {items.map(option => (
                 <label key={option.name}>
                   <input type="radio" name="component" value={option.name} aria-label={option.title}
-                    checked={item === option} onChange={() => choose(option)} />
+                    checked={itemName === option.name} onChange={() => choose(option.name)} />
                   <option.icon size={20} aria-hidden />
                   <span>{option.title}<small>{option.description}</small></span>
                   <ChevronRight size={16} aria-hidden />

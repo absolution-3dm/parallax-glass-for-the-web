@@ -1,9 +1,13 @@
 "use client";
 
 import { LiquidGlass, type GlassControlProps } from "./liquid-glass";
+import { getGlassMaterialSource } from "./materials/materials";
 import "./controls.css";
 
 export type { GlassControlProps } from "./liquid-glass";
+
+/** Lifted thumbs use the clear pressed tint with the usual control blur. */
+export const thumbMaterial = { preset: "selectionPressed", blur: getGlassMaterialSource("control").blur } as const;
 
 /** Keep optical props off the underlying DOM or Radix element. */
 export function splitControlProps<T extends GlassControlProps>({

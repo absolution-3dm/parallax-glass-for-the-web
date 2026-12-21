@@ -52,7 +52,64 @@ function writeColor(buffer: Float32Array, i: number, r: number, g: number, b: nu
   return changed;
 }
 
+type ControlRail = { track: HTMLElement; gap: string; values: number[] };
+
+// The switch rail reaches the curved ends of the lens. Keep the two
+// crescents outside those ends and the strips above/below a resting thumb.
+function switchGap(track: HTMLElement, rail: DOMRectReadOnly, face: DOMRectReadOnly) {
+  const radius = Math.min(face.width, face.height) / 2;
+  const rx = radius * track.offsetWidth / rail.width;
+  const ry = radius * 100 / rail.height;
+  const left = Math.max(0, (face.left + radius - rail.left) * 100 / rail.width);
+  const right = Math.max(0, (rail.right - face.right + radius) * 100 / rail.width);
+  // Overdraw the outer end by a pixel. Rounding the mask size and its
+  // position separately can otherwise clip the tip of the uncovered track.
+  const cap = (side: string, edge: string, size: number) =>
+    `radial-gradient(ellipse ${rx}px ${ry}% at ${edge}, transparent 95%, #000 100%) ${side} -1px center / calc(${size}% + 1px) 100% no-repeat`;
+  return [cap("left", "right", left), cap("right", "left", right),
+    `linear-gradient(#000 ${50 - ry}%, transparent ${50 - ry + 2}% ${50 + ry - 2}%, #000 ${50 + ry}%)`].join(", ");
+}
+
+// Measure the live track and optional fill in the same frame as the lens.
+function measureRail(shell: HTMLElement, face: DOMRectReadOnly, viewport: DOMRectReadOnly): ControlRail | undefined {
+  if (!shell.classList.contains("pg-surface")) return;
+  const thumb = shell.parentElement;
+  if (!thumb?.matches(".pg-slider-thumb:focus, .pg-switch-thumb")) return;
+  const control = thumb.closest(".pg-slider, .pg-switch");
+  if (!control || (!control.hasAttribute("data-pg-lifted") && getComputedStyle(thumb).scale === "none")) return;
+  const isSwitch = thumb.classList.contains("pg-switch-thumb");
+  const track = control.querySelector<HTMLElement>(isSwitch ? ".pg-switch-track" : ".pg-slider-track");
+  const fill = isSwitch ? null : track?.querySelector<HTMLElement>(".pg-slider-range");
+  if (!track || (!isSwitch && !fill)) return;
+  const rail = track.getBoundingClientRect(), range = fill?.getBoundingClientRect();
+  if (!rail.width || !rail.height) return;
+  const values = [rail.left - viewport.left, rail.top - viewport.top, rail.width, rail.height];
+  if (range) values.push(range.left - viewport.left, range.top - viewport.top, range.width, range.height);
+  else values.push(0, 0, 0, 0);
+  for (const part of [track, fill]) {
+    if (!part) {
+      values.push(0, 0, 0, 0);
+      continue;
+    }
+    const style = getComputedStyle(part);
+    // Leave unsupported custom paints in the DOM rather than losing them.
+    if (style.backgroundImage !== "none" || !style.backgroundColor.startsWith("rgb")) return;
+    const [r, g, b, a = 1] = style.backgroundColor.match(/[\d.]+/g)!.map(Number);
+    values.push(r / 255, g / 255, b / 255, a * Number(style.opacity));
+  }
+  if (isSwitch) return { track, gap: switchGap(track, rail, face), values };
+  // Only one thumb owns focus. Leave half a CSS pixel under the soft
+  // boundary so the original rail meets the refracted one without a seam.
+  const vertical = track.dataset.orientation === "vertical";
+  const size = vertical ? rail.height : rail.width;
+  const start = vertical ? face.top - rail.top : face.left - rail.left;
+  const end = start + (vertical ? face.height : face.width);
+  const gap = `linear-gradient(to ${vertical ? "bottom" : "right"}, #000 ${100 * (start + .5) / size}%, transparent 0 ${100 * (end - .5) / size}%, #000 0)`;
+  return { track, gap, values };
+}
+
 export function createGlassBounds(capacity = MAX_SHELLS) {
+  const rails = new Map<number, ControlRail>();
   const rects = new Float32Array(capacity * 4);
   const faceSizes = new Float32Array(capacity * 2);
   const inverses = new Float32Array(capacity * 9);
@@ -69,7 +126,7 @@ export function createGlassBounds(capacity = MAX_SHELLS) {
   const active: HTMLElement[] = [];
   const origins = new Float64Array(capacity);
   const bounds = {
-    rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active,
+    rects, faceSizes, inverses, radii, strengths, glow, reflectionWidths, bases, fills, saturations, selection, selectionFill, active, rails,
     count: 0, firstChanged: 0, changedMask: 0, topEnd: 0, bottomStart: 0, navigationIndex: -1, dragIndex: -1, offsetOnly: false, measure,
   };
   let lastLeft = NaN, lastTop = NaN;
@@ -190,6 +247,12 @@ export function createGlassBounds(capacity = MAX_SHELLS) {
       } else if (!strength) continue;
       if (!bounds.changedMask) bounds.firstChanged = count;
       let changed = false;
+      const rail = measureRail(shell, rect, viewport);
+      const previous = rails.get(count);
+      if (rail) {
+        if (!previous || rail.track !== previous.track || rail.values.some((v, i) => v !== previous.values[i])) changed = true;
+        rails.set(count, rail);
+      } else if (rails.delete(count)) changed = true;
       // Use the measured scale for magnetic presses, auto-height previews
       // and toolbar transitions. A rounded-full value clamps to half height.
       if (measureFace(style, count)) changed = true;
@@ -236,6 +299,7 @@ export function createGlassBounds(capacity = MAX_SHELLS) {
       if (++count === capacity) break;
     }
     active.length = count;
+    for (const index of rails.keys()) if (index >= count) rails.delete(index);
     // The single navigation selection moves independently, without adding
     // another refractive lens or displacing other controls from the array.
     const chip = navigation?.querySelector<HTMLElement>(".glass-state-chip__fill");

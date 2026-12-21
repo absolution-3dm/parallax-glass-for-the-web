@@ -97,6 +97,8 @@ uniform int uNavigation;
 uniform int uDrag;
 uniform vec4 uSelection;
 uniform vec2 uSelectionFill; // gray, alpha
+uniform int uRailMask;
+uniform vec4 uRails[32]; // per lens: track and range boxes, then their straight RGBA colors
 uniform vec4 uContact; // stage-local point, intensity, propagation progress
 uniform int uContactMask; // the active shell and its pressed chip
 uniform vec2 uGap;
@@ -140,14 +142,18 @@ vec4 samplePage(vec2 p, float blur) {
   return mix(rawPage(uv), filtered, blur);
 }
 
+// Combine premultiplied samples while preserving green-ray coverage.
+vec4 disperse(vec4 pixel, vec4 red, vec4 blue) {
+  pixel.rb += pixel.a * vec2(red.r, blue.b) - pixel.rb * vec2(red.a, blue.a);
+  return pixel;
+}
+
 // One transmission sample for the entire stack, plus two color taps
-// only where the rays actually separated. Preserve green-ray coverage.
+// only where the rays actually separated.
 vec4 transmitted(vec2 point, vec2 redPoint, vec2 bluePoint, float blur) {
   vec4 pixel = samplePage(point, blur);
   if (any(notEqual(redPoint, point)) || any(notEqual(bluePoint, point))) {
-    vec4 red = samplePage(redPoint, blur);
-    vec4 blue = samplePage(bluePoint, blur);
-    pixel.rb += pixel.a * vec2(red.r, blue.b) - pixel.rb * vec2(red.a, blue.a);
+    return disperse(pixel, samplePage(redPoint, blur), samplePage(bluePoint, blur));
   }
   return pixel;
 }
@@ -298,22 +304,46 @@ vec4 contactLight(vec4 pixel, float coverage) {
   float energy = min(hover, uContact.z) * exp2(-d2 / (32.0 * 32.0))
                + max(0.0, uContact.z - hover) * exp2(-d2 / (radius * radius));
   energy *= coverage;
+  // A full-strength white press light clips the unfilled rail on light glass.
+  if ((uContactMask & uRailMask) != 0) energy *= 0.12;
 
   // Plus lighter in premultiplied sRGB, preserving the surface alpha.
   vec3 lit = pixel.rgb + vec3(0.16 * energy * pixel.a);
   return vec4(min(lit, vec3(pixel.a)), pixel.a);
 }
 
-float selectionCoverage(vec2 point, float pixel) {
-  vec2 halfSize = 0.5 * uSelection.zw;
-  vec2 p = abs(point - uSelection.xy - halfSize);
+float capsuleCoverage(vec2 point, vec4 box, float pixel) {
+  vec2 halfSize = 0.5 * box.zw;
+  vec2 p = abs(point - box.xy - halfSize);
   float radius = min(halfSize.x, halfSize.y);
   float depth = radius - length(max(p - halfSize + radius, 0.0));
   return clamp(0.5 + depth / pixel, 0.0, 1.0);
 }
 
+float selectionCoverage(vec2 point, float pixel) {
+  return capsuleCoverage(point, uSelection, pixel);
+}
+
+// A switch has no second capsule. Even an empty slider range retains
+// the cross-axis thickness of its track.
+bool switchRail(int i) {
+  return all(equal(uRails[4 * i + 1].zw, vec2(0.0)));
+}
+
+// The rail sits directly behind its own thumb, above the more distant
+// backdrop. Evaluate the capsules at the exit of the thumb's ray.
+vec4 railAt(int i, vec2 p, float pixel, vec4 scene) {
+  int j = 4 * i;
+  float rail = capsuleCoverage(p, uRails[j], pixel);
+  vec4 track = uRails[j + 2], fill = uRails[j + 3];
+  float range = uRails[j + 1].z * uRails[j + 1].w > 0.0 ? capsuleCoverage(p, uRails[j + 1], pixel) : 0.0;
+  scene = mix(scene, vec4(track.rgb, 1.0), rail * track.a);
+  return mix(scene, vec4(fill.rgb, 1.0), min(rail, range) * fill.a);
+}
+
 struct Hit {
   vec2 point;
+  vec2 ray;
   Surface surface;
   float weight;
 };
@@ -448,6 +478,32 @@ vec4 paintMaterial(int i, vec4 through) {
 
 vec4 paintHit(int i, Hit hit, vec4 through, float pixel) {
   vec4 painted = paintMaterial(i, through);
+  if ((uRailMask & (1 << i)) != 0) {
+    // The nearby rail sits above the backdrop tint and below the surface
+    // highlights. Shorten its ray toward the centre to keep the line thin.
+    float size = min(uShells[i].z, uShells[i].w);
+    vec2 ray = hit.ray * (0.885 * (1.0 - smoothstep(0.0, 0.235 * size, hit.surface.depth)));
+    if (switchRail(i)) {
+      // The broad switch track contracts inside the face and wraps back
+      // up the rim. Measure the offset from the track's centre segment.
+      vec4 box = uRails[4 * i];
+      vec2 halfSize = box.zw * 0.5;
+      vec2 axis = halfSize - min(halfSize.x, halfSize.y);
+      vec2 q = hit.point - box.xy - halfSize;
+      vec2 radial = q - clamp(q, -axis, axis);
+      float rim = 1.0 - smoothstep(0.0, 0.15 * size, hit.surface.depth);
+      float strength = smoothstep(0.0, 0.015, abs(u_refDistance)) * smoothstep(1.0, 1.2, u_refFactor);
+      ray = 0.88 * rim * hit.ray + radial * (0.28 * strength * (1.0 - rim));
+    }
+    vec2 p = hit.point + ray;
+    vec4 scene = railAt(i, p, pixel, painted);
+    if (u_refDispersion > 0.0 && dot(ray, ray) > 0.0) {
+      // The rail is close enough that the RGB tips stay within a subpixel.
+      vec2 split = ray * min((N_G - N_R) * u_refDispersion * 0.12, 0.45 / length(ray));
+      scene = disperse(scene, railAt(i, p + split, pixel, painted), railAt(i, p - split, pixel, painted));
+    }
+    painted = scene;
+  }
   vec4 lit = lightSurface(painted, hit.surface, through, hit.point, i);
   if (i == uNavigation && uSelectionFill.y > 0.0) {
     float alpha = uSelectionFill.y * u_selectionStrength * selectionCoverage(hit.point, pixel);
@@ -479,7 +535,7 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background, out fl
     red = u_refDispersion > 0.0 ? point + h.ray * redScale : q;
     blue = u_refDispersion > 0.0 ? point + h.ray * blueScale : q;
     vec4 scene = transmitted(q, red, blue, h.blur);
-    vec4 lit = paintHit(0, Hit(point, h.surface, h.weight), scene, pixel);
+    vec4 lit = paintHit(0, Hit(point, h.ray, h.surface, h.weight), scene, pixel);
     vec4 shaded = mix(background, lit, h.weight);
     if ((uContactMask & 1) != 0) contactCoverage = h.weight;
     return shaded;
@@ -504,7 +560,7 @@ vec4 shadeGlass(vec2 point, float pixel, int candidates, vec4 background, out fl
       split = true;
     }
     if (hit.weight > 0.0) {
-      hits[i] = Hit(q, hit.surface, hit.weight);
+      hits[i] = Hit(q, hit.ray, hit.surface, hit.weight);
       mask |= 1 << i;
       blur = min(blur, hit.blur);
     }
@@ -567,7 +623,13 @@ void main() {
       vec2 shadowPoint = facePoint(i, pagePoint - u_shadowPosition, size);
       vec2 shadowBox = abs(shadowPoint) - size;
       float d = abs(boxDepth(shadowBox, radius));
-      shadow = max(shadow, exp(-d / u_shadowExpand) * 0.6 * u_shadowFactor * uStrengths[i]);
+      float strength = uStrengths[i];
+      // The lifted switch casts a colored shadow on its DOM thumb.
+      // Fade the neutral shadow as the lens grows past the track.
+      if ((uRailMask & (1 << i)) != 0 && switchRail(i)) {
+        strength *= 1.0 - 0.9 * smoothstep(0.85, 1.23, shell.w / uRails[4 * i].w);
+      }
+      shadow = max(shadow, exp(-d / u_shadowExpand) * 0.6 * u_shadowFactor * strength);
     }
     vec2 box = abs(offset) - halfSize;
     if (max(box.x, box.y) >= footprint) continue;
