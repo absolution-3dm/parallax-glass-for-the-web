@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { GlassMaterial } from "../glass-root";
+import { LiquidGlass } from "../liquid-glass";
 import { GlassSegmentedControl } from "./glass-segmented-control";
 import { GlassShellBackdrop } from "./glass-shell-backdrop";
 import { MorphMenu } from "./morph-menu";
@@ -26,6 +28,21 @@ const compositionSources = [
 ];
 
 describe("LiquidGlass composition registry", () => {
+  it("shares CSS blending across surfaces and shells and resets it for isolated popups", () => {
+    const pair = createElement("div", null, createElement(LiquidGlass), createElement(GlassShellBackdrop));
+    const html = renderToStaticMarkup(createElement(GlassMaterial, {
+      blendWithBackdrop: true,
+      settings: { saturation: 125 },
+      children: [createElement("div", { key: "panel" }, pair),
+        createElement(GlassMaterial, { key: "popup", blendWithBackdrop: false, children: pair })],
+    }));
+    expect(html.match(/data-glass-paint="\w+"/g)).toEqual([
+      'data-glass-paint="lens"', 'data-glass-paint="lens"',
+      'data-glass-paint="shell"', 'data-glass-paint="shell"',
+    ]);
+    expect(html.match(/--glass-studio-saturation:1.25;/g)).toHaveLength(2);
+  });
+
   it("keeps the base primitive motion-free", () => {
     const base = registry.items.find((item) => item.name === "liquid-glass");
     expect(base?.dependencies ?? []).not.toContain("motion");

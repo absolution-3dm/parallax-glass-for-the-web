@@ -1,14 +1,13 @@
 "use client";
 
-import { ArrowUpRight, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { IOSPointer } from "../../registry/liquid-glass/compositions/ios-pointer";
 import { GlassRoot } from "../../registry/liquid-glass/glass-root";
-import { HomeGuides, SiteFooter } from "../seo-pages";
+import { SiteFooter } from "../seo-pages";
 import { useGlassSupport } from "../playground/glass-support";
-import { PageShell } from "../playground/page-motion";
-import { Link } from "../playground/router";
+import { Link, useRouter } from "../playground/router";
 import { Opening } from "./opening";
-import { Installation } from "./installation";
 import { Navigation } from "./navigation";
 import "./landing.css";
 
@@ -44,28 +43,28 @@ export function Materials() {
 }
 
 export function LandingPage() {
+  return (
+    <>
+      <Opening />
+      <Materials />
+    </>
+  );
+}
+
+export function SiteLayout({ children }: { children: ReactNode }) {
+  const { path } = useRouter();
   const { failed, ...support } = useGlassSupport();
   return (
     <>
       <IOSPointer />
       <GlassRoot quality={failed ? "css" : "auto"} {...support}>
-        <PageShell className="landing">
+        <div className="page-shell landing">
           <Navigation />
-          <main id="top">
-            <Opening />
-            <Materials />
-            <section id="installation" className="catalog" aria-labelledby="install-heading">
-              <h2 id="install-heading">Install React components</h2>
-              <p>
-                Choose a component, run the command at your shadcn project root, then copy a TSX example.
-                <a href="/liquid-glass-shadcn">Installation guide <ArrowUpRight size={16} aria-hidden /></a>
-              </p>
-              <Installation />
-            </section>
-            <HomeGuides />
+          <main key={path} id="top" data-glass-regions={path === "/installation" ? "native" : undefined}>
+            {children}
             <SiteFooter />
           </main>
-        </PageShell>
+        </div>
       </GlassRoot>
     </>
   );

@@ -15,6 +15,7 @@ export const seoRoutes = [
   },
   {
     path: "/liquid-glass-react",
+    parent: "/guides",
     title: "How to Use Liquid Glass in React | Parallax Glass",
     description:
       "Install a React glass button with shadcn. Wrap your app in GlassRoot to enable automatic refraction and keep labels sharp and controls interactive.",
@@ -22,6 +23,7 @@ export const seoRoutes = [
   },
   {
     path: "/liquid-glass-shadcn",
+    parent: "/guides",
     title: "Install Liquid Glass with shadcn/ui | Parallax Glass",
     description:
       "Add Liquid Glass to your React project with the shadcn CLI. Try the controls, copy install commands and see which components need Motion.",
@@ -42,7 +44,22 @@ export const seoRoutes = [
     heading: "Liquid Glass Customizer",
   },
   {
+    path: "/installation",
+    title: "Install Liquid Glass Components in React | Parallax Glass",
+    description:
+      "Preview each Liquid Glass component, copy its shadcn install command and get a TSX example for a card, fixed navigation or a scroll area.",
+    heading: "Install React components",
+  },
+  {
+    path: "/guides",
+    title: "Liquid Glass Guides and FAQ | Parallax Glass",
+    description:
+      "Learn how to use Liquid Glass in React, install components with shadcn and check browser support for WebGL refraction and the CSS fallback.",
+    heading: "Guides",
+  },
+  {
     path: "/guides/how-liquid-glass-works",
+    parent: "/guides",
     title: "How Liquid Glass Works in CSS and WebGL | Parallax Glass",
     description:
       "Follow a ray through a rounded glass edge. Learn how CSS creates a frosted surface and how a WebGL shader bends the background and separates colors.",
@@ -50,6 +67,7 @@ export const seoRoutes = [
   },
   {
     path: "/browser-support",
+    parent: "/guides",
     title: "Liquid Glass Browser Support and CSS Fallback | Parallax Glass",
     description:
       "Check which browsers support Liquid Glass refraction with WebGL 2 and HTML-in-Canvas. Learn how to detect the CSS fallback used in Safari and Firefox.",
@@ -107,6 +125,7 @@ export function structuredDataFor(path: SeoPath) {
     };
   }
 
+  const trail = "parent" in route ? [getSeoRoute(route.parent), route] : [route];
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -117,12 +136,12 @@ export function structuredDataFor(path: SeoPath) {
         name: "Home",
         item: `${SITE_ORIGIN}/`,
       },
-      {
+      ...trail.map((entry, index) => ({
         "@type": "ListItem",
-        position: 2,
-        name: route.heading,
-        item: canonicalUrl(path),
-      },
+        position: index + 2,
+        name: entry.heading,
+        item: canonicalUrl(entry.path),
+      })),
     ],
   };
 }

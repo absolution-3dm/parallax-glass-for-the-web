@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, Cpu, Layers } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Cpu, Layers } from "lucide-react";
 import { GlassMaterial } from "../../registry/liquid-glass/glass-root";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../registry/liquid-glass/tab-bar";
 import { vercelImageSrcSet, vercelImageUrl } from "../lib/vercel-image";
@@ -9,6 +9,7 @@ import { CodeBlock } from "../playground/code-block";
 import { registryGroups, type RegistryPackage } from "./component-demos";
 import { installationExample } from "../playground/installation-examples";
 import { popupSettings } from "../playground/popup-glass";
+import { Link } from "../playground/router";
 import { GITHUB_REPOSITORY, SITE_ORIGIN } from "../seo";
 
 const layouts = [
@@ -32,7 +33,7 @@ function Preview({ item }: { item: RegistryPackage }) {
             srcSet={vercelImageSrcSet(item.background)} sizes="(max-width: 840px) 92vw, 680px" decoding="async" />
         </div>
       </div>
-      <h3>{item.title}</h3>
+      <h2>{item.title}</h2>
       <p aria-live="polite">{item.hint}</p>
       <div className="demo-controls">
         <GlassMaterial settings={item.name === "liquid-glass-menu" ? popupSettings : undefined}>
@@ -57,7 +58,20 @@ function Preview({ item }: { item: RegistryPackage }) {
   );
 }
 
-export function Installation() {
+export function InstallationPage() {
+  return (
+    <section className="catalog catalog-page" aria-labelledby="install-heading">
+      <h1 id="install-heading">Install React components</h1>
+      <p>
+        Choose a component, run the command at your shadcn project root, then copy a TSX example.
+        <Link to="/liquid-glass-shadcn">Installation guide <ArrowUpRight size={16} aria-hidden /></Link>
+      </p>
+      <Installation />
+    </section>
+  );
+}
+
+function Installation() {
   const [item, choose] = useState<RegistryPackage>(registryGroups[0].items[0]);
   const group = registryGroups.find(entry => entry.items.some(option => option === item))!;
   const [layout, setLayout] = useState<(typeof layouts)[number]>(layouts[0]);
@@ -93,14 +107,14 @@ export function Installation() {
       </Tabs>
       <Preview item={item} />
       <aside className="install-help">
-        <h3>Performance</h3>
-        <h4><Cpu size={16} aria-hidden /> Automatic</h4>
+        <h2>Performance</h2>
+        <h3><Cpu size={16} aria-hidden /> Automatic</h3>
         {pointer ? (
           <p>Magnetic Pointer tracks fine pointers and stops animating when controls settle. It works without WebGL.</p>
         ) : (
           <p>Wrap your app in <code>GlassRoot</code> once. It measures the glass, shares rendering work between nearby controls and uses CSS when refraction is unavailable.</p>
         )}
-        <h4><Layers size={16} aria-hidden /> Configure as needed</h4>
+        <h3><Layers size={16} aria-hidden /> Configure as needed</h3>
         {pointer ? (
           <p>Mount <code>IOSPointer</code> once and mark pointer targets with <code>data-ios-pointer-target</code>.</p>
         ) : (
@@ -111,7 +125,7 @@ export function Installation() {
         )}
       </aside>
       <div className="usage">
-        <h3>{item.title} example</h3>
+        <h2>{item.title} example</h2>
         <CodeBlock
           code={installationExample(item.name, layout[0])} showMeta={false} copyLabel="Copy TSX"
           label={`${item.title} ${layout[1].toLowerCase()} example`}

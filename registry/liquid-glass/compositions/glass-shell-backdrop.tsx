@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { CssGlassPaint, useCssGlass, useGlassSettings } from "../paint/glass-paint";
-import { studioShell } from "../paint/studio-fallback";
+import { studioFallback, studioShell } from "../paint/studio-fallback";
 import type { StudioSettings } from "../studio/studio-settings";
 import { bindGlassPointer, glassBackdropFilter, glassSurfaceCssVars } from "../surface";
 import { resolveGlassMaterial, type GlassMaterialInput, type GlassMaterialMode } from "../materials/materials";
@@ -26,8 +26,10 @@ export function GlassShellBackdrop({
   const insideMenu = Boolean(useMorphMenuOptional());
   const paint = useRef<HTMLDivElement>(null);
   const css = useCssGlass(paint, true);
-  const { settings, usePresetBlur } = useGlassSettings(paint, undefined, fallbackSettings, true);
+  const { settings, usePresetBlur, blendWithBackdrop } = useGlassSettings(paint, undefined, fallbackSettings, true);
   const studio = css ? settings : undefined;
+  const lens = !!studio && blendWithBackdrop;
+  const mode = studio ? (lens ? "lens" : "shell") : undefined;
   const { blur, tint, fill } = resolveGlassMaterial(material, materialMode);
 
   const cssBlur = usePresetBlur || (typeof material === "object" && material.blur !== undefined) ? blur : undefined;
@@ -35,7 +37,9 @@ export function GlassShellBackdrop({
   useLayoutEffect(() => {
     const shell = paint.current?.parentElement;
     if (!shell) return;
-    const profile = studio && studioShell(studio, materialMode === "light", fill, tint, cssBlur);
+    const profile = studio && (lens
+      ? { filter: "none", vars: studioFallback(studio, materialMode === "light", cssBlur) }
+      : studioShell(studio, materialMode === "light", fill, tint, cssBlur));
     const filter = profile?.filter ?? (css ? glassBackdropFilter(blur) : "none");
     const vars = {
       ...glassSurfaceCssVars({ blur, tint, fill }),
@@ -57,14 +61,14 @@ export function GlassShellBackdrop({
       else shell.dataset.glassMode = previousMode;
       for (const [key, value] of previous) shell.style.setProperty(key, value);
     };
-  }, [css, blur, tint, fill, materialMode, studio, cssBlur]);
+  }, [css, blur, tint, fill, materialMode, studio, cssBlur, lens]);
 
   return (
-    <div ref={paint} aria-hidden className="glass-shell__paint" data-glass-studio={studio ? "shell" : undefined} style={{
+    <div ref={paint} aria-hidden className="glass-shell__paint" data-glass-studio={mode} style={{
       position: "absolute", inset: 0, pointerEvents: "none",
       borderRadius: insideMenu ? "inherit" : borderRadius ?? "inherit",
     }}>
-      {css && <div className="glass-surface__lens"><CssGlassPaint mode={studio ? "shell" : undefined} /></div>}
+      {css && <div className="glass-surface__lens"><CssGlassPaint mode={mode} /></div>}
       {css && <div className="glass-pointer-highlight" />}
     </div>
   );

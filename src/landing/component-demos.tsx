@@ -20,6 +20,7 @@ import { LiquidGlassCapsule } from "../../registry/liquid-glass/compositions/liq
 import { MorphMenuHoverFill, useMorphMenuHover } from "../../registry/liquid-glass/compositions/morph-menu-hover";
 import { MorphMenu } from "../../registry/liquid-glass/compositions/morph-menu";
 import { topNavigationItems } from "../playground/data";
+import { Link } from "../playground/router";
 import { popupSurface } from "../playground/popup-glass";
 
 function ButtonPreview() {
@@ -207,15 +208,15 @@ function MenuDemo() {
               <MorphMenuHoverFill hoveredItem={hoveredItem} />
               {topNavigationItems.map(({ label, href }) => (
                 <div key={href} role="none" onPointerEnter={syncHoveredItem}>
-                  <a
+                  <Link
                     role="menuitem"
-                    href={href}
+                    to={href}
                     tabIndex={open ? 0 : -1}
                     className="navigation-menu__item"
                     onClick={() => changeOpen(false)}
                   >
                     {label}
-                  </a>
+                  </Link>
                 </div>
               ))}
             </div>

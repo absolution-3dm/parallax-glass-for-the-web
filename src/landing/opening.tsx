@@ -102,7 +102,7 @@ export function Opening() {
             <p>Build glass buttons, menus and navigation with open-source React components. Tune the refraction and lighting, then copy the JSX.</p>
             <div className="intro-actions">
               <Button asChild variant="primary" size="lg">
-                <a href="#installation">Install</a>
+                <Link to="/installation">Install</Link>
               </Button>
               <Button asChild size="lg" material={secondaryMaterial}>
                 <Link to="/customize">Customize</Link>

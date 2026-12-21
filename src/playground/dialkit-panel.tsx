@@ -10,7 +10,7 @@ import { DialKitControls } from "./dialkit-controls";
 import { useDialKitPopover } from "./dialkit-popover";
 import { panelSettings, popupSettings, popupSurface } from "./popup-glass";
 
-export function DialKitPanel({ fallback, automatic }: { fallback: boolean; automatic: boolean }) {
+export function DialKitPanel({ cssOnly, fallback, automatic }: { cssOnly: boolean; fallback: boolean; automatic: boolean }) {
   const drag = useCustomizerDrag<HTMLElement>(".dialkit-panel-header > .dialkit-folder-header-top");
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const popup = useDialKitPopover(panel);
@@ -43,10 +43,10 @@ export function DialKitPanel({ fallback, automatic }: { fallback: boolean; autom
   }, [shell]);
 
   return (
-    <aside {...drag} aria-label="Glass controls" className="customizer-panel">
+    <aside {...drag} aria-label="Glass controls" className="customizer-panel" data-css-only={cssOnly || undefined}>
       <DialRoot mode="inline" versions="menu" theme="dark" defaultOpen productionEnabled />
       {shell && createPortal(
-        <GlassMaterial settings={panelSettings}>
+        <GlassMaterial settings={panelSettings} blendWithBackdrop={cssOnly}>
           <GlassShellBackdrop material={popupSurface.material} />
         </GlassMaterial>, shell,
       )}

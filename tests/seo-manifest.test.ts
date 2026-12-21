@@ -1,8 +1,6 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import registry from "../registry.json";
-import { LiquidGlassShadcnPage } from "../src/seo-pages";
+import { renderPage } from "../src/entry-server";
 import {
   canonicalUrl,
   getSeoRoute,
@@ -50,8 +48,25 @@ describe("SEO route manifest", () => {
     }
   });
 
-  it("documents every installable item and its Motion dependency", () => {
-    const html = renderToStaticMarkup(createElement(LiquidGlassShadcnPage));
+  it("links guide articles back to the Guides index", () => {
+    const path = "/guides/how-liquid-glass-works";
+    expect(structuredDataFor(path).itemListElement).toMatchObject([
+      { position: 1, item: canonicalUrl("/") },
+      { position: 2, name: "Guides", item: canonicalUrl("/guides") },
+      { position: 3, item: canonicalUrl(path) },
+    ]);
+  });
+
+  it.each(["/installation", "/guides"])("prerenders the matching page at %s", async (path) => {
+    const route = getSeoRoute(path);
+    const { appHtml } = await renderPage(path);
+    expect(route.path).toBe(path);
+    const headings = [...appHtml.matchAll(/<h1(?:\s[^>]*)?>(.*?)<\/h1>/g)];
+    expect(headings.map(match => match[1])).toEqual([route.heading]);
+  });
+
+  it("documents every installable item and its Motion dependency", async () => {
+    const { appHtml: html } = await renderPage("/liquid-glass-shadcn");
     expect(html.match(/data-glass-root=""/g)).toHaveLength(1);
     expect(html).toContain("pg-preview-scene");
     const rows = html.match(/<tr><td>[\s\S]*?<\/tr>/g) ?? [];

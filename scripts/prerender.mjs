@@ -6,9 +6,8 @@ const projectRoot = process.cwd();
 const distDir = path.join(projectRoot, "dist");
 const ssrDir = path.join(projectRoot, ".ssr-dist");
 const template = await readFile(path.join(distDir, "index.html"), "utf8");
-const serverEntry = await import(
-  `${pathToFileURL(path.join(ssrDir, "entry-server.js")).href}?t=${Date.now()}`
-);
+// Lazy chunks import this same URL for shared contexts such as the router.
+const serverEntry = await import(pathToFileURL(path.join(ssrDir, "entry-server.js")).href);
 
 for (const route of serverEntry.seoRoutes) {
   const { appHtml, headHtml } = await serverEntry.renderPage(route.path);

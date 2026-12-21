@@ -6,8 +6,8 @@ async page => {
   const results = {};
   try {
     for (const [path, selectors] of [
-      ["/customize", [".customizer-action", ".dialkit-select-trigger", ".customizer-preview__glass"]],
-      ["/", [".intro-actions a", ".landing-tab"]],
+      ["/customize", [".site-nav-links a", ".dialkit-select-trigger", ".customizer-preview__glass"]],
+      ["/", [".intro-actions a", ".site-nav-links a"]],
     ]) {
       await page.mouse.move(6, 190);
       await page.goto(new URL(path, url).href);

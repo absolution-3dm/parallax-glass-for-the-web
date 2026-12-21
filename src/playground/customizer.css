@@ -61,15 +61,17 @@
   height: calc(100dvh - var(--banner-height) - 32px);
 }
 
-.customizer-panel .dialkit-panel-wrapper {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 28px;
+/* The editor locks document scrolling. Absolute positioning lets the CSS
+   luminosity layer blend with the wallpaper through the body portal. */
+.customizer-panel[data-css-only] {
+  position: absolute;
+  z-index: auto;
 }
 
-.customizer-panel .dialkit-panel-wrapper > .glass-shell__paint {
-  z-index: -1;
+.customizer-panel .dialkit-panel-wrapper {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
 }
 
 .customizer-panel .dialkit-root[data-mode="inline"] {
@@ -96,6 +98,7 @@
 
 .customizer-panel .dialkit-panel-inner {
   position: relative;
+  z-index: 1;
   overflow: clip;
   background: transparent;
   backdrop-filter: none;
@@ -167,12 +170,29 @@
   user-select: none;
 }
 
-.customizer-layout .customizer-toolbar {
-  top: calc(max(20px, env(safe-area-inset-top)) + var(--banner-height));
-  position: fixed;
-  right: auto;
-  justify-content: flex-start;
-  gap: 10px;
+/* Keep the settings portal above the navigation in the glass stack. */
+.customizer-layout .landing-nav {
+  z-index: 2;
+}
+
+/* In CSS mode paint the gradient and glass after the wallpaper, without
+   a fixed stacking context separating the luminosity fill from the image. */
+.customizer-layout[data-css-only] .landing-nav {
+  position: absolute;
+  z-index: auto;
+}
+
+.customizer-layout[data-css-only] .landing-nav::before { z-index: auto; }
+.customizer-layout[data-css-only] .site-brand { position: relative; }
+
+@media (760px < width < 1080px) {
+  .customizer-panel {
+    top: calc(84px + var(--banner-height));
+    height: calc(100dvh - var(--banner-height) - 100px);
+  }
+
+  /* Center the lens in the space left of the panel and keep the full drag area. */
+  .customizer-preview { grid-template-columns: calc(100% - 296px); }
 }
 
 /* Dial Kit also mounts the versions menu directly under body. */
@@ -537,7 +557,9 @@
 }
 
 .pexels-credit {
-  align-self: center;
+  position: absolute;
+  left: var(--page-gutter);
+  bottom: 20px;
   max-width: min(280px, 100vw - 104px);
   padding: 6px 10px;
   border-radius: 12px;
@@ -548,6 +570,10 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: auto;
+}
+
+@media (max-width: 760px) {
+  .pexels-credit { bottom: calc(44dvh + 24px); }
 }
 
 @media (max-width: 480px) {

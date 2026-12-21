@@ -36,8 +36,21 @@
   z-index: -1;
 }
 .landing-nav .site-brand { justify-self: start; text-shadow: 0 1px 6px #000a; }
-.landing-tab { font-size: 0.875rem; font-weight: 500; color: #d0d4dc; }
-.landing-tab[aria-selected="true"] { color: white; }
+.site-nav-glass .glass-surface__content { padding: 0 8px; }
+.site-nav-links { display: flex; height: 100%; }
+.site-nav-links a {
+  display: flex;
+  align-items: center;
+  padding-inline: 18px;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  text-shadow: 0 1px 5px #0006;
+}
+.site-nav-links a:hover, .site-nav-links a:focus-visible { color: white; }
+.site-nav-links a[aria-current] { color: white; -webkit-text-stroke: .35px; }
+.site-nav-links a:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; border-radius: 22px; }
 .landing-mobile { display: none; }
 
 .opening {
@@ -127,12 +140,21 @@
   .plate { --glass-corner-power: 3; corner-shape: var(--continuous-corner); }
 }
 
-.landing .catalog, .landing .home-guides {
+.landing .catalog {
   padding: var(--section-space) var(--edge);
 }
 
 .landing .content-site-footer { padding-inline: var(--edge); }
-.catalog + .catalog { border-top: 1px solid var(--line); }
+.landing .catalog-page {
+  min-height: calc(100svh - var(--banner-height) - 104px);
+  padding: clamp(112px, 10vw, 144px) var(--edge) var(--section-space);
+}
+.catalog-page h1 {
+  max-width: none;
+  margin-bottom: 0;
+  font-size: clamp(2.25rem, 4.4vw, 3.5rem);
+  line-height: 1.08;
+}
 .catalog > p {
   display: flex;
   flex-wrap: wrap;
@@ -190,13 +212,51 @@
   letter-spacing: -.025em;
 }
 
-.workbench, .landing .home-guides {
+.guide-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px 18px;
+  margin-top: 34px;
+}
+.guide-list a {
+  display: grid;
+  align-content: start;
+  grid-template-columns: 1fr auto;
+  gap: 14px 10px;
+  font-size: 1.05rem;
+  font-weight: 510;
+  line-height: 1.36;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.guide-list img {
+  grid-column: 1 / -1;
+  width: 100%;
+  aspect-ratio: 1.5;
+  object-fit: cover;
+  border-radius: 18px;
+  corner-shape: var(--continuous-corner);
+  border: 1px solid var(--line-strong);
+}
+.guide-list svg { color: #adb4c0; margin-top: 2px; }
+.guide-list a:hover, .guide-list a:hover svg { color: #a3cfff; }
+.guide-list a:hover img { border-color: #a3cfff66; }
+
+.guide-faq {
+  margin-top: var(--section-space);
+  padding-top: var(--section-space);
+  border-top: 1px solid var(--line-strong);
+}
+.guide-faq h2 { text-wrap: balance; font-size: clamp(1.55rem, 2.6vw, 2rem); }
+.guide-faq details:first-child summary { padding-top: 0; }
+
+.workbench, .guide-faq {
   display: grid;
   grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr);
   gap: 40px clamp(24px, 4vw, 56px);
 }
 .workbench { scroll-margin-top: calc(var(--banner-height) + 88px); }
-.workbench h3 { font-size: 1.28rem; font-weight: 520; letter-spacing: -.035em; margin: 0 0 18px; }
+.workbench h2 { font-size: 1.28rem; font-weight: 520; letter-spacing: -.035em; margin: 0 0 18px; }
 .catalog-browser { min-width: 0; }
 .catalog-browser [data-slot="tabs-list"] { width: 100%; }
 .catalog-browser [data-slot="tabs-trigger"] { padding-inline: 6px; }
@@ -239,7 +299,7 @@
 }
 .demo-image::after { background: linear-gradient(#000b, transparent 32%, transparent 63%, #000d); }
 .live-example > :not(.artwork) { position: relative; }
-.live-example h3 { margin: 22px 22px 8px; font-size: 1.16rem; }
+.live-example h2 { margin: 22px 22px 8px; font-size: 1.16rem; }
 .live-example > p { font-size: .875rem; color: #e1e3eb; margin: 0 22px; line-height: 1.5; }
 /* Reserve space for the fixed trigger, the gap and the open menu panel. */
 .demo-menu {
@@ -328,8 +388,8 @@ label.demo-setting { cursor: pointer; }
 .live-example .code-options button[aria-pressed="true"] { color: white; }
 .workbench .code-block code { font-size: .815rem; }
 .install-help { color: #adb4c0; font-size: .89rem; line-height: 1.58; }
-.install-help h3 { color: white; }
-.install-help h4 { display: flex; align-items: center; gap: 8px; color: #e8e8e9; margin: 18px 0 8px; font-size: .94rem; font-weight: 500; }
+.install-help h2 { color: white; }
+.install-help h3 { display: flex; align-items: center; gap: 8px; color: #e8e8e9; margin: 18px 0 8px; font-size: .94rem; font-weight: 500; }
 .install-help svg { color: #9ac9ff; }
 .install-help code { color: #d8dce5; }
 .usage { min-width: 0; }
@@ -337,7 +397,8 @@ label.demo-setting { cursor: pointer; }
 
 @media (max-width: 900px) {
   .optics-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .workbench, .landing .home-guides { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .guide-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workbench, .guide-faq { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .install-help { order: 1; }
   .catalog-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .catalog-options label { padding: 13px 8px; border-color: var(--line-strong); gap: 9px; justify-content: center; }
@@ -345,9 +406,10 @@ label.demo-setting { cursor: pointer; }
 }
 
 @media (max-width: 740px) {
-  .landing-tabs { display: none; }
+  .landing-nav .site-nav-glass { display: none; }
   .landing main > * { scroll-margin-top: calc(68px + var(--banner-height)); }
   .landing .catalog { padding-bottom: 72px; }
+  .landing .catalog-page { padding-top: calc(88px + env(safe-area-inset-top)); }
   .landing-nav { grid-template-columns: 1fr auto; top: calc(var(--banner-height) + max(12px, env(safe-area-inset-top))); }
   .landing-mobile { display: block; }
   .opening { height: max(590px, 100svh - var(--banner-height)); }
@@ -367,6 +429,9 @@ label.demo-setting { cursor: pointer; }
 }
 
 @media (max-width: 580px) {
+  .guide-list { grid-template-columns: 1fr; gap: 16px; margin-top: 24px; }
+  .guide-list a { grid-template-columns: 25% 1fr auto; align-items: center; gap: 14px; font-size: 1rem; }
+  .guide-list img { grid-column: auto; aspect-ratio: 1.28; border-radius: 12px; }
   .optics-gallery { grid-template-columns: 1fr; }
   .optics-gallery figure { aspect-ratio: 1.28; }
   .catalog-options label { flex-direction: column; text-align: center; font-size: .75rem; text-wrap: balance; }

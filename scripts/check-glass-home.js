@@ -50,11 +50,9 @@ async page => {
       });
       return tab.locator(".opening " + lit).count();
     };
-    const arrived = id => tab.waitForFunction(id => {
-      const section = document.getElementById(id);
-      return location.hash === "#" + id && Math.abs(section.getBoundingClientRect().top -
-        parseFloat(getComputedStyle(section).scrollMarginTop)) <= 2;
-    }, id);
+    const arrived = path => tab.waitForFunction(path =>
+      location.pathname === path && !location.hash && scrollY === 0 &&
+      document.querySelector('.site-nav-links [aria-current="page"]')?.getAttribute("href") === path, path);
     // Vite preview serves the original files without Vercel image transforms.
     await tab.route(origin + "/_vercel/image?*", route => {
       const src = new URL(route.request().url()).searchParams.get("url");
@@ -67,43 +65,54 @@ async page => {
     const host = tab.locator('[data-glass-layout="viewport"][data-glass-renderer="webgl"]');
     await host.waitFor({ state: "attached" });
     assert(await tab.locator("[data-glass-root]").count() === 1, "Expected one application root");
-    await tab.locator(".landing-tabs .glass-segmented-surface" + lit).waitFor();
+    await tab.locator(".site-nav-glass" + lit).waitFor();
     const desktop = await hero();
     await tab.evaluate(() => document.fonts.ready);
-    await stretch(tab.locator(".intro-actions a[href='#installation']"));
+    await stretch(tab.locator(".intro-actions a[href='/installation']"));
     await stretch(tab.locator(".intro-actions a[href='/customize']"));
     assert(tab.url() === origin + "/", "Elastic drag activated a hero link");
     assert(await tab.locator(".opening .artwork > canvas").count() === 1, "Expected a local hero canvas");
     const checkBand = () => tab.waitForFunction(() => {
-      const bar = document.querySelector(".landing-tabs .glass-segmented-surface")?.getBoundingClientRect();
+      const bar = document.querySelector(".site-nav-glass")?.getBoundingClientRect();
       const layer = document.querySelector(".landing").shadowRoot?.querySelector("canvas")?.getBoundingClientRect();
       return bar && layer && layer.height < innerHeight / 2 && layer.width >= bar.width &&
         Math.abs(layer.left + layer.width / 2 - bar.left - bar.width / 2) <= 1;
     });
     await checkBand();
-    // Check the actual foreground backing size and identity all the way
-    // through the title, gallery and interactive example.
+    const nav = tab.locator(".landing-nav");
+    const top = (await nav.boundingBox()).y;
+    assert(await nav.locator(".site-nav-glass .glass-surface, [role=tab]").count() === 0,
+      "Expected a single navigation surface with ordinary links");
+    // Scrolling through the gallery must preserve both the title canvas
+    // and the selected route, even at the end of the document.
     const title = await tab.locator(".opening-grid").elementHandle();
     const source = await title.evaluateHandle(n => n.assignedSlot.closest("canvas"));
-    for (const y of [346, 820, 1740, 2170, 0]) {
+    for (const y of [346, 820, await tab.evaluate(() => document.documentElement.scrollHeight)]) {
       await tab.evaluate(y => scrollTo({ top: y, behavior: "instant" }), y);
       await tab.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       assert(await title.evaluate((n, original) => n.assignedSlot?.closest("canvas") === original &&
         original.isConnected && original.width === Math.round(original.clientWidth * devicePixelRatio) &&
         original.height === Math.round(original.clientHeight * devicePixelRatio), source), "Replaced or resampled title");
+      assert(await nav.locator('a[href="/"][aria-current="page"]').count() === 1, "Scroll changed the current page");
     }
     assert(await host.evaluate(n => n.shadowRoot.querySelector("canvas").getContext("webgl2").getError() === 0),
       "Navigation texture upload failed");
-    const nav = tab.locator(".landing-nav");
-    await nav.getByRole("tab", { name: "Home" }).hover();
-    await tab.mouse.down();
-    await nav.locator(".glass-segmented-drag-surface" + lit).waitFor();
-    await tab.mouse.up();
-    const top = (await nav.boundingBox()).y;
-    await nav.getByRole("tab", { name: "Installation" }).click();
-    await arrived("installation");
     const scroll = await tab.evaluate(() => scrollY);
     assert(scroll > 0 && Math.abs((await nav.boundingBox()).y - top) < 1, "Desktop navigation moved");
+    assert(await tab.locator(".live-example, main details").count() === 0, "Other tabs still rendered on Home");
+    await nav.getByRole("link", { name: "Guides" }).click();
+    await arrived("/guides");
+    await tab.getByRole("heading", { name: "Guides", level: 1 }).waitFor();
+    await tab.locator("main details").first().waitFor();
+    await tab.keyboard.press("Shift+Tab");
+    assert(await nav.getByRole("link", { name: "Installation" }).evaluate(n => n === document.activeElement),
+      "Primary links are not in tab order");
+    await tab.keyboard.press("Enter");
+    await arrived("/installation");
+    await tab.goBack();
+    await arrived("/guides");
+    await tab.goForward();
+    await arrived("/installation");
 
     const card = tab.locator(".live-example");
     await card.locator('[data-slot="button"] > .pg-surface' + lit).waitFor();
@@ -207,23 +216,26 @@ async page => {
     const menu = tab.locator("#site-nav-mobile-menu");
     await trigger.click();
     await menu.waitFor();
+    await menu.locator('a[href="/installation"][aria-current="page"]').waitFor();
     await tab.waitForFunction(() => document.querySelector("#site-nav-mobile-menu")?.closest('[data-glass-optics="lit"]'));
     await tab.keyboard.press("Escape");
     await menu.waitFor({ state: "detached" });
     assert(await trigger.evaluate(n => n === document.activeElement), "Lost mobile menu focus");
     await trigger.click();
     await menu.getByRole("link", { name: "Home" }).click();
-    await arrived("menu");
+    await arrived("/");
     await menu.waitFor({ state: "detached" });
     const mobile = await hero();
 
     // Navigating away must release the source canvases and restore a
     // fresh projection on return, including the compact hero preset.
     await tab.locator(".intro-actions a[href='/customize']").click();
+    await arrived("/customize");
     await tab.locator(".customizer-preview " + lit).first().waitFor();
     assert(await tab.locator(".wallpaper, .demo-image").count() === 0, "Leaked a preview on route change");
-    await tab.locator(".customizer-action .pg-surface" + lit).waitFor();
-    await tab.getByRole("link", { name: "Back to home" }).click();
+    await nav.locator(".landing-mobile .pg-surface" + lit).waitFor();
+    await nav.locator(".site-brand").click();
+    await arrived("/");
     await hero();
     const restored = await tab.locator(".wallpaper img").elementHandle();
     const returnedMain = await tab.locator("#top").elementHandle();
@@ -262,7 +274,8 @@ async page => {
       !n.firstElementChild.shadowRoot?.querySelector("canvas")), "Leaked an active section");
     await trigger.click();
     await menu.getByRole("link", { name: "Installation" }).click();
-    await arrived("installation");
+    await arrived("/installation");
+    await card.waitFor();
     await tab.addInitScript(() => { delete WebGL2RenderingContext.prototype.texElementSubImage2D; });
     await tab.goto(origin + "/", { waitUntil: "domcontentloaded" });
     await tab.locator(".refraction-banner").waitFor();
@@ -271,7 +284,7 @@ async page => {
       "Missing initial CSS fallback");
     await trigger.click();
     await menu.getByRole("link", { name: "Installation" }).click();
-    await arrived("installation");
+    await arrived("/installation");
     const save = button("Save palette");
     await save.scrollIntoViewIfNeeded();
     await stretch(save);

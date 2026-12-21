@@ -22,9 +22,15 @@ export type GlassRootProps = {
 type Options = Omit<GlassRootProps, "children" | "quality"> & { ratio: number | "auto" };
 
 /** Share one optical preset across a region preview or a portal panel. */
-export function GlassMaterial({ settings, children }: Pick<GlassRootProps, "settings" | "children">) {
+export function GlassMaterial({ settings, children, blendWithBackdrop }: Pick<GlassRootProps, "settings" | "children"> & {
+  /** Use native CSS luminosity when the region shares a stacking context with its backdrop. */
+  blendWithBackdrop?: boolean;
+}) {
   const parent = useContext(GlassMaterialContext);
-  const value = useMemo(() => settings ? { ...parent, settings, local: settings } : parent, [parent, settings]);
+  const value = useMemo(() => {
+    const material = settings ? { ...parent, settings, local: settings } : parent;
+    return blendWithBackdrop === undefined ? material : { ...material, blendWithBackdrop };
+  }, [parent, settings, blendWithBackdrop]);
   return <GlassMaterialContext.Provider value={value}>{children}</GlassMaterialContext.Provider>;
 }
 

@@ -72,12 +72,45 @@ async page => {
     }));
     const preserved = () => live.evaluate(({ preview, panel, image }) =>
       preview.isConnected && panel.isConnected && image.isConnected && document.querySelectorAll("[data-glass-root]").length === 1);
+    // Sample the empty header away from highlights, labels and refracted edges.
+    const shell = page.locator(".customizer-panel .dialkit-panel-wrapper");
+    const navigation = page.locator(".site-nav-glass");
+    const sample = async (surface, offset) => {
+      const box = await surface.boundingBox();
+      const clip = { x: Math.round(box.x + offset), y: Math.round(box.y + 18), width: 12, height: 12 };
+      const png = await page.screenshot({ clip, scale: "css" });
+      return page.evaluate(async encoded => {
+        const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+        const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+        ctx.drawImage(bitmap, 0, 0, 1, 1);
+        bitmap.close();
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
+      }, png.toString("base64"));
+    };
+    await page.mouse.move(5, 90);
+    const samples = async () => ({
+      panel: await sample(shell, 155),
+      navigation: await sample(navigation, 77),
+    });
+    const webgl = await samples();
     await toggle("Fallback only", "On");
+    const css = await samples();
+    const override = await page.addStyleTag({ content: ":is(.customizer-panel, .site-nav-glass) .glass-kit-luminosity { mix-blend-mode: normal !important }" });
+    const normal = await samples();
+    await override.evaluate(node => node.remove());
+    const colors = { webgl, css, normal };
+    for (const name of ["panel", "navigation"]) {
+      const delta = frame => Math.max(...frame[name].map((value, i) => Math.abs(value - css[name][i])));
+      check(delta(webgl) <= 10 && delta(normal) > 4, name + " luminosity mismatch " + JSON.stringify(colors));
+    }
     check(await geometry() === before, "Lens moved or changed contour");
     check(await preserved(), "Switching to CSS remounted the page");
     const profile = node => {
       const s = getComputedStyle(node);
-      return [s.borderRadius, s.cornerShape, s.backdropFilter, s.getPropertyValue("--glass-rim-width")];
+      const paint = node.querySelector('[data-glass-paint="lens"]');
+      const filter = paint ? getComputedStyle(paint, "::before").backdropFilter : s.backdropFilter;
+      return [s.borderRadius, s.cornerShape, filter, s.getPropertyValue("--glass-rim-width")];
     };
     const [, shape, filter, rim] = await page.locator(".customizer-panel .dialkit-panel-wrapper").evaluate(profile);
     check(filter.includes("blur(3.333") && filter.includes("saturate(1.1)") && Number(rim) > 0,
@@ -162,7 +195,7 @@ async page => {
     check(await slider("Refractive index").isEnabled(), "WebGL controls did not unlock");
     check(await lens.getAttribute("data-glass-optics") === "lit", "WebGL did not resume");
     check(await preserved(), "Resuming WebGL remounted the page");
-    return { firstShadow, disabled, geometry: before };
+    return { colors, firstShadow, disabled, geometry: before };
   } finally {
     await page.reload();
   }

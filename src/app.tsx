@@ -1,19 +1,41 @@
 "use client";
 
 import { Analytics } from "@vercel/analytics/react";
-import { AnimatePresence } from "motion/react";
-import { LandingPage } from "./landing";
+import { LandingPage, SiteLayout } from "./landing";
+import { InstallationPage } from "./landing/installation";
 import { AutoGlassPage } from "./playground/auto-glass-page";
 import { GlassSupport } from "./playground/glass-support";
 import { CustomizePage } from "./playground/customize-page";
 import { Router, useRouter } from "./playground/router";
 import {
   BrowserSupportPage,
+  GuidesPage,
   HowLiquidGlassWorksPage,
   LiquidGlassReactPage,
   LiquidGlassShadcnPage,
 } from "./seo-pages";
 import { useSeoHead } from "./seo-head";
+
+function SitePage({ path }: { path: string }) {
+  switch (path) {
+    case "/customize":
+      return <CustomizePage />;
+    case "/liquid-glass-react":
+      return <LiquidGlassReactPage />;
+    case "/liquid-glass-shadcn":
+      return <LiquidGlassShadcnPage />;
+    case "/guides/how-liquid-glass-works":
+      return <HowLiquidGlassWorksPage />;
+    case "/browser-support":
+      return <BrowserSupportPage />;
+    case "/installation":
+      return <SiteLayout><InstallationPage /></SiteLayout>;
+    case "/guides":
+      return <SiteLayout><GuidesPage /></SiteLayout>;
+    default:
+      return <SiteLayout><LandingPage /></SiteLayout>;
+  }
+}
 
 function AppRoutes() {
   const { path } = useRouter();
@@ -21,31 +43,7 @@ function AppRoutes() {
 
   // The standalone demo reports its active renderer directly.
   if (path === "/auto") return <AutoGlassPage />;
-
-  const page = (() => {
-    switch (path) {
-      case "/customize":
-        return <CustomizePage key="/customize" />;
-      case "/liquid-glass-react":
-        return <LiquidGlassReactPage key="/liquid-glass-react" />;
-      case "/liquid-glass-shadcn":
-        return <LiquidGlassShadcnPage key="/liquid-glass-shadcn" />;
-      case "/guides/how-liquid-glass-works":
-        return <HowLiquidGlassWorksPage key="/guides/how-liquid-glass-works" />;
-      case "/browser-support":
-        return <BrowserSupportPage key="/browser-support" />;
-      default:
-        return <LandingPage key="/" />;
-    }
-  })();
-
-  return (
-    <GlassSupport>
-      <AnimatePresence mode="wait" initial>
-        {page}
-      </AnimatePresence>
-    </GlassSupport>
-  );
+  return <GlassSupport><SitePage path={path} /></GlassSupport>;
 }
 
 export function App({ initialPath }: { initialPath?: string }) {

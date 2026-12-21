@@ -12,6 +12,7 @@ import { GlassLightingPaint } from "./edge-highlight-paint";
 import "./glass-paint.css";
 
 type StageMaterial = {
+  blendWithBackdrop?: boolean;
   register?: (surface: HTMLElement, local?: Partial<StudioSettings>) => () => void;
   local?: Partial<StudioSettings>;
   layer?: string; settings?: Partial<StudioSettings>; layers?: readonly GlassLayer[] };
@@ -42,7 +43,10 @@ export function useGlassSettings(ref: RefObject<HTMLElement | null>, layer?: str
   const resolved = useMemo(() => {
     if (enabled) return resolveSettings(override ? { ...settings, ...override } : settings);
   }, [enabled, settings, override]);
-  return { settings: resolved, usePresetBlur: !override && settings?.blurRadius === undefined };
+  // Local lens overrides predate GlassMaterial. An explicit region policy
+  // applies to both surfaces and parent shells, including React portals.
+  const blendWithBackdrop = stage?.blendWithBackdrop ?? (!!override && !parentShell);
+  return { settings: resolved, blendWithBackdrop, usePresetBlur: !override && settings?.blurRadius === undefined };
 }
 
 // Keep SSR and the first frame usable before the stage loads. Subscribe to

@@ -1,34 +1,19 @@
 import { GlassControls } from "./playground/glass-controls";
 import { installationExample } from "./playground/installation-examples";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { IOSPointer } from "../registry/liquid-glass/compositions/ios-pointer";
+import { Navigation } from "./landing/navigation";
+import { Link } from "./playground/router";
 import { GITHUB_REPOSITORY, getSeoRoute, type SeoPath } from "./seo";
 
 const installCommand =
   "pnpm dlx shadcn@latest add https://parallax-glass.vercel.app/r/button.json";
 
-function SiteHeader() {
-  return (
-    <header className="content-site-header">
-      <a className="site-brand" href="/">
-        Parallax Glass
-      </a>
-      <nav className="content-site-nav" aria-label="Documentation">
-        <a href="/liquid-glass-react">React</a>
-        <a href="/liquid-glass-shadcn">shadcn</a>
-        <a href="/guides/how-liquid-glass-works">How it works</a>
-        <a href="/browser-support">Browsers</a>
-        <a href="/customize">Customize</a>
-      </nav>
-    </header>
-  );
-}
-
 export function SiteFooter() {
   return (
     <footer className="content-site-footer">
-      <a className="site-brand" href="/">Parallax Glass</a>
+      <Link className="site-brand" to="/">Parallax Glass</Link>
       <nav aria-label="Project">
         <a href={GITHUB_REPOSITORY}>GitHub</a>
         <a href={`${GITHUB_REPOSITORY}/blob/main/README.md`}>Documentation</a>
@@ -44,7 +29,7 @@ function ContentPage({
   intro,
   children,
 }: {
-  path: Exclude<SeoPath, "/" | "/customize">;
+  path: (typeof guides)[number][0];
   eyebrow: string;
   intro: string;
   children: ReactNode;
@@ -55,16 +40,18 @@ function ContentPage({
       <IOSPointer />
       <div className="static-backdrop" aria-hidden />
       <div className="site-chrome-tint" aria-hidden />
-      <SiteHeader />
+      <Navigation />
       <main className="content-page">
         <header className="content-hero">
-          <p className="content-eyebrow">{eyebrow}</p>
+          <p className="content-eyebrow">
+            <Link to="/guides">Guides</Link><ChevronRight size={14} aria-hidden />{eyebrow}
+          </p>
           <h1>{seo.heading}</h1>
           <p className="content-lede">{intro}</p>
           <div className="content-actions">
-            <a className="content-button content-button--primary" href="/customize">
+            <Link className="content-button content-button--primary" to="/customize">
               Open customizer
-            </a>
+            </Link>
             <a className="content-button" href={GITHUB_REPOSITORY}>
               View source
             </a>
@@ -86,10 +73,10 @@ function CodeSample({ children }: { children: string }) {
 }
 
 const guides = [
-  ["/liquid-glass-react", "Using Liquid Glass in React"],
-  ["/liquid-glass-shadcn", "Installing with shadcn/ui"],
-  ["/guides/how-liquid-glass-works", "How refraction works"],
-  ["/browser-support", "Browser support and CSS fallback"],
+  ["/liquid-glass-react", "Using Liquid Glass in React", "pointer"],
+  ["/liquid-glass-shadcn", "Installing with shadcn/ui", "reflections"],
+  ["/guides/how-liquid-glass-works", "How refraction works", "refraction"],
+  ["/browser-support", "Browser support and CSS fallback", "blur"],
 ] as const;
 
 function RelatedLinks({ current }: { current: SeoPath }) {
@@ -100,9 +87,9 @@ function RelatedLinks({ current }: { current: SeoPath }) {
         {guides
           .filter(([path]) => path !== current)
           .map(([path, label]) => (
-            <a key={path} href={path}>
+            <Link key={path} to={path}>
               {label}<span aria-hidden> →</span>
-            </a>
+            </Link>
           ))}
       </div>
     </section>
@@ -193,7 +180,7 @@ export function LiquidGlassShadcnPage() {
           <code>npx shadcn@latest add</code>. The button includes{" "}
           <code>GlassRoot</code> and <code>LiquidGlass</code> under{" "}
           <code>components/liquid-glass/</code>.{" "}
-          <a href="/#installation">Preview a component and copy a TSX example</a>
+          <Link to="/installation">Preview a component and copy a TSX example</Link>
           {" "}for a card, fixed navigation or a scroll area.
         </p>
       </section>
@@ -455,7 +442,7 @@ const questions = [
         Yes. Use <code>Button asChild</code> with an existing link or wrap a custom
         control in <code>LiquidGlass</code>. It keeps its
         keyboard focus, click handlers and accessible name. Use the{" "}
-        <a href="/customize">customizer</a> to match the glass to its corner radius.
+        <Link to="/customize">customizer</Link> to match the glass to its corner radius.
       </>
     ),
   },
@@ -471,29 +458,32 @@ const questions = [
   },
 ];
 
-export function HomeGuides() {
+export function GuidesPage() {
   return (
-    <div className="home-guides" id="guides">
-      <nav aria-labelledby="guides-heading">
-        <h2 id="guides-heading">Guides</h2>
-        {guides.map(([path, label]) => (
-          <a key={path} href={path}>
-            {label}
-            <ArrowUpRight size={16} aria-hidden />
-          </a>
+    <div className="catalog-page">
+      <h1 id="guides-heading">Guides</h1>
+      <nav className="guide-list" aria-labelledby="guides-heading">
+        {guides.map(([path, label, artwork]) => (
+          <Link key={path} to={path}>
+            <img src={`/images/materials/${artwork}-wide.webp`} alt="" />
+            <span>{label}</span>
+            <ArrowUpRight size={18} aria-hidden />
+          </Link>
         ))}
       </nav>
-      <section className="home-faq" aria-labelledby="faq-heading">
+      <section className="guide-faq" aria-labelledby="faq-heading">
         <h2 id="faq-heading">Frequently asked questions</h2>
-        {questions.map(({ question, answer }) => (
-          <details key={question}>
-            <summary>
-              {question}
-              <Plus size={18} aria-hidden />
-            </summary>
-            <p>{answer}</p>
-          </details>
-        ))}
+        <div>
+          {questions.map(({ question, answer }) => (
+            <details key={question}>
+              <summary>
+                {question}
+                <Plus size={18} aria-hidden />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
     </div>
   );

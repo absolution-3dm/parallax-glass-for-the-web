@@ -82,12 +82,12 @@ export function LiquidGlass({
   const decorative = Tag === "span" && children == null;
   const resolved = resolveGlassMaterial(material, materialMode);
   const css = useCssGlass(surfaceRef);
-  const { settings, usePresetBlur } = useGlassSettings(surfaceRef, layer, fallbackSettings);
+  const { settings, usePresetBlur, blendWithBackdrop } = useGlassSettings(surfaceRef, layer, fallbackSettings);
   const studio = backdrop && settings;
-  const mode = studio ? (fallbackSettings ? "lens" : "shell") : undefined;
+  const mode = studio ? (blendWithBackdrop ? "lens" : "shell") : undefined;
   const blur = usePresetBlur || (typeof material === "object" && material.blur !== undefined)
     ? resolved.blur : undefined;
-  const shell = css && studio && !fallbackSettings
+  const shell = css && studio && !blendWithBackdrop
     ? studioShell(studio, materialMode === "light", resolved.fill, resolved.tint, blur, materialProgress)
     : undefined;
   const filter = shell?.filter ?? (css && backdrop && !studio ? glassBackdropFilter(resolved.blur, materialProgress) : "none");
@@ -119,7 +119,7 @@ export function LiquidGlass({
         WebkitBackdropFilter: filter,
       }}
     >
-      {css && studio && fallbackSettings && <GlassShadow
+      {css && studio && blendWithBackdrop && <GlassShadow
         x={studio.shadowX} y={studio.shadowY}
         spread={studio.shadowExpand} strength={studio.shadowFactor}
       />}

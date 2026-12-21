@@ -9,6 +9,8 @@ or native drawing is unavailable.
 
 [Live demo](https://parallax-glass.vercel.app/) ·
 [Material customizer](https://parallax-glass.vercel.app/customize) ·
+[Installation](https://parallax-glass.vercel.app/installation) ·
+[Guides](https://parallax-glass.vercel.app/guides) ·
 [Browser support](https://parallax-glass.vercel.app/browser-support)
 
 ## Install
@@ -104,6 +106,8 @@ active WebGL lenses out of eligible surfaces, and the render scale.
   section keeps its live text and controls at device resolution as it
   scrolls past the bar. The bar samples only a narrow strip. Use
   `GlassMaterial` to share settings within a preview or portal panel.
+  For native CSS luminosity, use `<GlassMaterial blendWithBackdrop>` when
+  the glass and artwork [share a blending group](docs/glass-refraction.md#css-blending).
   See the [layout and memory considerations](docs/glass-refraction.md#scrolling-backdrops).
 - **Page popups** use `createPortal(…, document.body)` from the same React
   tree. A plain full-width page at the document origin, at least one
@@ -444,7 +448,7 @@ import { Button } from "@/components/liquid-glass/button"
 export function InstallLink() {
   return (
     <Button asChild variant="primary" size="lg">
-      <a href="#installation">Install</a>
+      <a href="/installation">Install</a>
     </Button>
   )
 }
@@ -461,7 +465,7 @@ The six controls share `material`, `materialMode`, `pointerHighlight`,
 on CSS, or set `quality="css"` on the root for the whole app. For tabs,
 apply the options to `TabsList`. Labels, icons and focus targets remain
 in the DOM. The animated segmented control uses Motion. The other five
-controls use Radix UI. The [homepage](src/landing/installation.tsx)
+controls use Radix UI. The [installation page](src/landing/installation.tsx)
 includes an interactive example for every Registry item.
 
 | Item | Exports | Usage |

@@ -9,11 +9,9 @@ import { GlassMaterial } from "../../registry/liquid-glass/glass-root";
 import { LiquidGlass } from "../../registry/liquid-glass/liquid-glass";
 import { topNavigationItems } from "./data";
 import { popupSettings, popupSurface } from "./popup-glass";
+import { Link } from "./router";
 
-export function SiteMobileNav({ activeValue, onNavigate }: {
-  activeValue: string;
-  onNavigate: (value: string) => void;
-}) {
+export function SiteMobileNav({ activePath }: { activePath: string }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -31,7 +29,7 @@ export function SiteMobileNav({ activeValue, onNavigate }: {
       if (mobile.matches) return;
       setOpen(false);
       if (panel.contains(document.activeElement)) {
-        trigger.closest("header")?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        trigger.closest("header")?.querySelector<HTMLElement>('a[aria-current="page"]')
           ?.focus({ preventScroll: true });
       }
     };
@@ -95,24 +93,19 @@ export function SiteMobileNav({ activeValue, onNavigate }: {
 
       {open && createPortal(
         <div className="site-nav-mobile__panel" ref={panelRef}>
-          <GlassMaterial settings={popupSettings}>
+          <GlassMaterial settings={popupSettings} blendWithBackdrop={false}>
             <LiquidGlass {...popupSurface} width={188} height="auto" pointerAttraction={false}>
               <nav id="site-nav-mobile-menu" className="site-nav-mobile__menu" aria-label="Primary">
                 {topNavigationItems.map(item => (
-                  <a
-                    key={item.value}
-                    href={item.href}
+                  <Link
+                    key={item.href}
+                    to={item.href}
                     className="site-nav-mobile__link"
-                    aria-current={activeValue === item.value ? "location" : undefined}
-                    onClick={event => {
-                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                      event.preventDefault();
-                      dismiss();
-                      onNavigate(item.value);
-                    }}
+                    aria-current={activePath === item.href ? "page" : undefined}
+                    onClick={dismiss}
                   >
                     {item.label}
-                  </a>
+                  </Link>
                 ))}
               </nav>
             </LiquidGlass>

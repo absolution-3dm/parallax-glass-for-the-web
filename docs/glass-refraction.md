@@ -282,7 +282,7 @@ It does not model multiple internal reflections or offscreen geometry.
   surfaces for controls that share one plane.
 
 The [customizer](../src/playground/customize-showcase.tsx) uses one
-`GlassRoot` for the wallpaper preview, fixed back link, panel and dialogs.
+`GlassRoot` for the wallpaper preview, fixed navigation, panel and dialogs.
 The editor uses `quality="high"` to keep the blur calibration stable
 at the device pixel ratio, capped at 2×, as menus open. The exported
 example uses automatic quality for its bounded preview. **Fallback only**
@@ -334,8 +334,9 @@ an unpadded, full-width `main` at the document origin when its children
 form a contiguous vertical stack and at least one section has an inert
 artwork frame as a direct child. Leave the sections free of slot
 assignments and put padding inside them. The page needs no rendering
-attributes. For another container with the same layout, you can opt in
-with `data-glass-regions="native"`.
+attributes. The [installation page](../src/landing/installation.tsx)
+uses the same layout with its artwork nested inside the component preview.
+It opts in with `data-glass-regions="native"` on `main`.
 
 The hero links use the Registry's `Button asChild` and the compact menu
 uses `IconButton`. `ControlSurface` places a decorative lens inside each
@@ -632,10 +633,20 @@ shadow in the backdrop's blending group so color burn can sample it.
 CSS omits ray displacement and environment reflections. Dial Kit disables
 unsupported controls while preserving their values for WebGL.
 
-Dial Kit uses `GlassMaterial` for the panel and popup settings.
-`GlassShellBackdrop` filters each stationary shell. The sampler and
-masked fill share the dimming for dark neutral materials. The panel's
-shadow remains outside the scroll clip.
+### CSS blending
+
+Use `<GlassMaterial blendWithBackdrop>` around a region whose glass shares
+a blending group with the artwork. Both `LiquidGlass` and `GlassShellBackdrop`
+then sample through the lens and apply the masked luminosity fill directly.
+This only changes CSS paint. The region inherits the existing optical settings.
+React portals also inherit the choice. For an isolated popup, start a nested
+`<GlassMaterial blendWithBackdrop={false}>` to restore shell sampling and
+approximate dark neutral fills.
+
+In Customize, the navigation and Dial Kit panel switch to absolute positioning
+on the locked page in CSS mode. Paint them after the artwork without a fixed
+or transformed ancestor, isolation or a numeric z-index. Drag the panel with
+margins so the fill keeps blending with the wallpaper.
 
 ## Visual checks
 
@@ -816,9 +827,7 @@ The [scroll probe](../scripts/measure-scroll.js) traces a mouse scroll
 down, up and down at 1,200 CSS pixels per second, then up and down at 7,200
 in a fresh tab. It reports Chrome compositor states for each leg. Compare
 partial and dropped frames separately. Idle frames require no update.
-For local Vite previews it serves the original scene files at the image
-optimization URLs. This measures rendering independently of production
-image delivery.
+The probe also checks that all six material previews loaded as static images.
 
 ## Homepage material previews
 

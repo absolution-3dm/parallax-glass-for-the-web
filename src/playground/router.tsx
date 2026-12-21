@@ -42,25 +42,29 @@ export function Router({
 
   useEffect(() => {
     const onPopState = () => {
+      const { pathname, search, hash } = window.location;
+      // Old bookmarks pointed into the long homepage.
+      if (pathname === "/" && ["#installation", "#components", "#guides"].includes(hash)) {
+        const next = hash === "#guides" ? "/guides" : "/installation";
+        window.history.replaceState(window.history.state, "", next + search);
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
       setPath(normalizePath(window.location.pathname));
     };
+    onPopState();
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const navigate = useCallback((to: string, options?: NavigateOptions) => {
     const next = normalizePath(to);
-    if (normalizePath(window.location.pathname) === next) {
-      setPath(next);
-      return;
-    }
     if (options?.replace) {
       window.history.replaceState({}, "", next);
-    } else {
+    } else if (normalizePath(window.location.pathname) !== next || window.location.hash) {
       window.history.pushState({}, "", next);
     }
     setPath(next);
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
 
   const value = useMemo(() => ({ path, navigate }), [path, navigate]);

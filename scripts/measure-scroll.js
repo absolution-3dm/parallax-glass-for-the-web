@@ -14,13 +14,6 @@ async page => {
   });
 
   try {
-    // The local Vite preview has no Vercel image transform endpoint.
-    await tab.route(url.origin + "/_vercel/image?*", route => {
-      const path = new URL(route.request().url()).searchParams.get("url");
-      const image = new URL(path || "/", url);
-      if (image.origin !== url.origin || !image.pathname.startsWith("/images/")) return route.abort();
-      return route.continue({ url: image.href });
-    });
     await tab.setViewportSize({ width: 1440, height: 900 });
     await tab.emulateMedia({ reducedMotion: "no-preference" });
     await tab.mouse.move(360, 460);
@@ -28,7 +21,7 @@ async page => {
     await tab.waitForSelector('.plate[data-glass-optics="lit"]');
     await tab.waitForTimeout(1500);
     const distance = await tab.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    if (distance < 1000) throw new Error("Expected a scrollable homepage");
+    if (distance < 900) throw new Error("Expected at least one viewport of scrollable content");
     const results = [];
     for (const direction of ["first", "return", "repeat", "fast-return", "fast"]) {
       const speed = direction.startsWith("fast") ? 7200 : 1200;
@@ -74,18 +67,15 @@ async page => {
       await tab.waitForTimeout(450);
     }
     const cards = await tab.evaluate(() => ({
-      count: document.querySelectorAll(".live-example, .optics-gallery figure").length,
-      webgl: document.querySelectorAll('.live-example[data-glass-renderer="webgl"], .live-example [data-glass-renderer="webgl"]').length,
+      count: document.querySelectorAll(".optics-gallery figure").length,
       liveMaterials: document.querySelectorAll(".optics-gallery [data-glass-renderer]").length,
       staticMaterials: [...document.querySelectorAll(".optics-gallery img")].filter(img =>
         img.complete && img.naturalWidth > 0 && !img.closest("figure").querySelector("canvas") &&
         !img.closest("figure").shadowRoot?.querySelector("canvas")
       ).length,
-      images: [...document.querySelectorAll(".demo-image img")].map(img => img.naturalWidth),
       dpr: devicePixelRatio,
     }));
-    if (cards.liveMaterials !== 0 || cards.staticMaterials !== 6 || cards.webgl !== 1 ||
-        cards.images.length !== 1 || cards.images.includes(0)) {
+    if (cards.count !== 6 || cards.liveMaterials !== 0 || cards.staticMaterials !== 6) {
       throw new Error("Incomplete card rendering " + JSON.stringify(cards));
     }
     return { cards, results };

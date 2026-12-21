@@ -2,6 +2,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CustomizeShowcase } from "../src/playground/customize-showcase";
+import { Router } from "../src/playground/router";
 import { previewCode, type PreviewSettings } from "../src/customizer-params";
 import { siteDefaults } from "../registry/liquid-glass/studio/studio-settings";
 
@@ -15,7 +16,9 @@ const defaults: PreviewSettings = {
 };
 
 it("prerenders the original artwork and CSS lens without mounting the body portal", () => {
-  const html = renderToStaticMarkup(h(CustomizeShowcase, { backLink: "Back" }));
+  const html = renderToStaticMarkup(h(Router, {
+    initialPath: "/customize", children: h(CustomizeShowcase),
+  }));
   expect(html.match(/data-glass-root=""/g)).toHaveLength(1);
   expect(html.match(/<main /g)).toHaveLength(1);
   expect(html.match(/class="customizer-preview__scene"/g)).toHaveLength(1);

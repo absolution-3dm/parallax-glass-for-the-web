@@ -15,7 +15,8 @@ export function useCustomizerDrag<T extends HTMLElement>(handle?: string) {
     const next = position.current;
     next.x = Math.max(left, Math.min(right, x));
     next.y = Math.max(top, Math.min(bottom, y));
-    if (handle) node.style.translate = `${next.x}px ${next.y}px`;
+    // Opposite margins move either CSS anchor without isolating the fill.
+    if (handle) node.style.margin = `${next.y}px ${-next.x}px ${-next.y}px ${next.x}px`;
     else {
       // A transformed preview would isolate the CSS shadow from its image.
       node.style.left = `${next.x}px`;

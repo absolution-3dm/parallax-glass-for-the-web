@@ -9,12 +9,11 @@ export function CustomizerDraggableGlass({ settings, material, materialMode, bor
   const drag = useCustomizerDrag<HTMLDivElement>();
   return (
     <div className="customizer-preview__glass-wrap" {...drag} aria-label="Draggable glass preview">
-      <GlassMaterial settings={settings}>
+      <GlassMaterial settings={settings} blendWithBackdrop>
         <LiquidGlass
           className="customizer-preview__glass"
           width="100%" height="100%" borderRadius={borderRadius}
           material={material} materialMode={materialMode}
-          fallbackSettings={settings}
           pointerAttraction={false}
           pointerHighlight={pointerHighlight}
         />
