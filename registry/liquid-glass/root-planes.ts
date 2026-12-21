@@ -159,10 +159,23 @@ function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElemen
   // Retained slots are RGBA at device resolution. For large documents
   // use the bounded viewport texture instead of allocating every section.
   const native = direct && (!!inferred || regions.dataset.glassRegions === "native") && !!order.levels.size &&
+    canSplitForeground(regions.firstElementChild) &&
     fixed.length === 1 && fixed[0].style.position === "fixed" &&
     regions.clientWidth * regions.clientHeight * window.devicePixelRatio ** 2 <= 32 * 1024 ** 2;
   return { mode: "viewport", planes: [native ? [] : page.map(b => b.node), direct ? [] : pinned, direct ? pinned : []],
     page: order, regions, native };
+}
+
+// The native strip inserts a full-size foreground canvas *inside* the
+// first section when its artwork is split out. A grid/flex would lay out
+// that canvas instead of the original children. Padding or borders would
+// grow the measured height on every resize. Keep the section intact in
+// the viewport renderer in those cases, even after its art moves out.
+function canSplitForeground(first: Element | null) {
+  if (!first?.querySelector(":scope > [inert]")) return true;
+  const style = getComputedStyle(first);
+  return unpaddedBlock(style) && ![style.borderLeftWidth, style.borderTopWidth,
+    style.borderRightWidth, style.borderBottomWidth].some(value => parseFloat(value));
 }
 
 // An unmarked page can use independent previews when its entire main

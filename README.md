@@ -30,6 +30,21 @@ TypeScript, CSS, material presets and shaders into `components/liquid-glass/`.
 You can edit them directly. The core item requires neither Motion nor a
 private runtime package. Adjust the example imports to match your aliases.
 
+## Trying shadcn/ui components
+
+Run `pnpm dev` and open [Adoption](http://localhost:5173/adoption).
+The [live example](src/adoption/adoption-page.tsx) uses one `GlassRoot`.
+Each `LiquidGlass` wraps a shadcn control with a transparent background.
+The controls keep their Radix behavior, event handlers and focus.
+The main group uses `<GlassMaterial blendWithBackdrop>` for CSS luminosity.
+The fixed Dialog and Popover start their own material scopes.
+
+The badge counts active WebGL surfaces among the eight in-page examples.
+Try the striped backdrop, switch between **Dark** and **Light**, and turn
+on **Fallback Only** to compare the same controls in CSS. The slider zooms
+the artwork. The settings button on the card changes the glass preset.
+**View code** shows a copyable button example for the selected settings.
+
 ## Automatic glass
 
 Run `pnpm dev` and open `/auto`. Under **Title depth**, switch between

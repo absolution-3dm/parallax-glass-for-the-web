@@ -44,6 +44,13 @@ export const seoRoutes = [
     heading: "Liquid Glass Customizer",
   },
   {
+    path: "/adoption",
+    title: "shadcn/ui Glass Adoption | Parallax Glass",
+    description:
+      "Try shadcn/ui controls with Liquid Glass. Compare WebGL refraction and the CSS fallback on live buttons, fields, tabs, cards and dialogs.",
+    heading: "Adoption",
+  },
+  {
     path: "/installation",
     title: "Install Liquid Glass Components in React | Parallax Glass",
     description:

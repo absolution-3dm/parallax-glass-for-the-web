@@ -20,6 +20,7 @@
     "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "cn": "^0.5.2",
     "dialkit": "^2.2.1",
     "embla-carousel-react": "^8.6.0",
     "lucide-react": "^1.28.0",

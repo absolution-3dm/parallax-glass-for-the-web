@@ -25,6 +25,18 @@ it("keeps just the hero and material gallery on home with a complete CSS first p
   expect(html).toContain("glass-kit-paint");
 });
 
+it("prerenders the shadcn adoption samples in one root with native CSS lens paint", async () => {
+  const { appHtml: html } = await renderPage("/adoption");
+  expect(html.match(/data-glass-root=""/g)).toHaveLength(1);
+  expect(html.match(/data-glass-paint="lens"/g)).toHaveLength(8);
+  expect(html).toContain('class="adoption-stage"');
+  for (const slot of ["button", "input", "tabs-list", "slider", "switch", "checkbox", "badge", "card"]) {
+    expect(html).toContain(`data-slot="${slot}"`);
+  }
+  expect(html).toContain("Fallback Only");
+  expect(html).not.toMatch(/<canvas|data-glass-optics="lit"|data-slot="dialog-content"/);
+});
+
 it("renders the interactive workbench on its own page", async () => {
   const { appHtml: html } = await renderPage("/installation");
   expect(html.match(/data-glass-root=""/g)).toHaveLength(1);
@@ -50,7 +62,7 @@ it.each(seoRoutes.filter(route => route.path !== "/auto"))(
     const primary = html.match(/<nav [^>]*aria-label="Primary"[^>]*>(.*?)<\/nav>/)?.[1] ?? "";
     const links = primary.match(/<a [^>]+>/g) ?? [];
     expect(links.map(tag => tag.match(/href="([^"]+)"/)?.[1])).toEqual([
-      "/", "/customize", "/installation", "/guides",
+      "/", "/customize", "/adoption", "/installation", "/guides",
     ]);
     const current = links.filter(tag => tag.includes('aria-current="page"'));
     expect(current).toHaveLength(1);

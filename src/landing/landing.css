@@ -405,6 +405,10 @@ label.demo-setting { cursor: pointer; }
   .catalog-options svg:last-child, .catalog-options small { display: none; }
 }
 
+@media (740px < width <= 840px) {
+  .site-nav-links a { padding-inline: 13px; }
+}
+
 @media (max-width: 740px) {
   .landing-nav .site-nav-glass { display: none; }
   .landing main > * { scroll-margin-top: calc(68px + var(--banner-height)); }

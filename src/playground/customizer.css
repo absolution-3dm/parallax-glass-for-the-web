@@ -185,7 +185,7 @@
 .customizer-layout[data-css-only] .landing-nav::before { z-index: auto; }
 .customizer-layout[data-css-only] .site-brand { position: relative; }
 
-@media (760px < width < 1080px) {
+@media (760px < width < 1120px) {
   .customizer-panel {
     top: calc(84px + var(--banner-height));
     height: calc(100dvh - var(--banner-height) - 100px);

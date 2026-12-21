@@ -1,5 +1,6 @@
 "use client";
 
+import { lazy, Suspense } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { LandingPage, SiteLayout } from "./landing";
 import { InstallationPage } from "./landing/installation";
@@ -16,8 +17,12 @@ import {
 } from "./seo-pages";
 import { useSeoHead } from "./seo-head";
 
+const AdoptionPage = lazy(() => import("./adoption/adoption-page"));
+
 function SitePage({ path }: { path: string }) {
   switch (path) {
+    case "/adoption":
+      return <Suspense fallback={<span role="status">Loading components…</span>}><AdoptionPage /></Suspense>;
     case "/customize":
       return <CustomizePage />;
     case "/liquid-glass-react":

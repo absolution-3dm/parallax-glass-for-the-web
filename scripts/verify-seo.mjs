@@ -8,6 +8,7 @@ const routes = [
   "/liquid-glass-shadcn",
   "/auto",
   "/customize",
+  "/adoption",
   "/installation",
   "/guides",
   "/guides/how-liquid-glass-works",

@@ -355,6 +355,13 @@ device pixel ratio, in addition to the optical textures. If the estimated
 section storage exceeds 128 MiB during layout discovery, the root chooses
 the bounded texture window described above.
 
+The native strip can split out a first section's inert artwork and put
+the remaining children in a device-resolution canvas. This requires an
+unpadded block without borders. For a grid, flex or padded section, the
+planner keeps the original layout intact in the bounded viewport renderer.
+Otherwise the canvas would replace the original grid or flex items, and
+each resize could add the section padding to its measured height again.
+
 The fixed bar uses a transparent WebGL surface covering its lenses and
 sampling margin. The bar and local previews have independent optical
 budgets. An animated first section can supply its own WebGL output
@@ -623,8 +630,8 @@ scope. The supplying stage leaves its backdrop content alone. Transformed
 controls sample the backdrop on their outer shell. Without a configured
 blur radius they keep the material preset.
 
-Customize and its exported example use `fallbackSettings={settings}` for a
-free-standing lens with cubic corners and an exterior SVG shadow. A configured
+Customize uses `<GlassMaterial settings={settings} blendWithBackdrop>`.
+The exported example uses `fallbackSettings={settings}` for a free-standing lens with cubic corners and an exterior SVG shadow. A configured
 blur radius converts to CSS pixels by dividing by three times the renderer
 pixel ratio. An explicit fallback blur overrides that conversion. Tint, saturation,
 edge lights and shade follow the same controls. Offset SVG strokes approximate
@@ -679,6 +686,7 @@ playwright-cli -s=glass run-code --filename=scripts/check-glass-layers.js
 playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-home.js
+playwright-cli -s=glass run-code --filename=scripts/check-adoption.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-scroll.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-root.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-flow.js
@@ -690,6 +698,10 @@ playwright-cli -s=glass run-code --filename=scripts/measure-glass-depth.js
 playwright-cli -s=glass run-code --filename=scripts/measure-glass-dirty.js
 playwright-cli -s=glass close
 ```
+
+The adoption probe exercises shadcn/ui faces on a padded grid. It compares
+control bounds across renderers and checks live inputs, portal glass,
+focus restoration, mobile dragging and automatic CSS fallback.
 
 The root probe compares pixel changes inside each lens as the title moves
 through both planes. It then exercises CSS, resize, drag, dynamic removal
