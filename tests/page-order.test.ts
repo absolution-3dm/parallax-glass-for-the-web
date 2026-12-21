@@ -36,6 +36,30 @@ describe("automatic viewport", () => {
     expect(selectLenses(fixed, [...panels.slice(1), 1], () => true).portals).toEqual([4, 5, 6, 7, 8, 9, 1]);
   });
 
+  it("reserves a pass for an entering portal, leaving permanently transparent siblings out", () => {
+    const body = {} as HTMLElement;
+    class Effect {
+      getKeyframes() { return [{ opacity: 0 }, { opacity: 1 }]; }
+    }
+    const fade = { playState: "running", effect: new Effect() };
+    const parent = { opacity: "0", parentElement: body, getAnimations: () => [fade] };
+    const panel = { checkVisibility: () => true, parentElement: parent } as unknown as HTMLElement;
+    const hidden = { checkVisibility: () => true, opacity: "0", getAnimations: () => [] } as unknown as HTMLElement;
+    vi.stubGlobal("document", { body });
+    vi.stubGlobal("KeyframeEffect", Effect);
+    vi.stubGlobal("getComputedStyle", (node: unknown) => node);
+    try {
+      const plan = () => orderPage(body, [], [panel, hidden], "");
+      expect(plan().portals).toEqual([panel]);
+      fade.playState = "finished";
+      expect(plan().portals).toEqual([]);
+      parent.opacity = "1";
+      expect(plan().portals).toEqual([panel]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("starts portal-only pages at level zero and reserves the base when a hidden bar remains", () => {
     const host = {} as HTMLElement;
     const panels = Array.from({ length: 9 }, (_, index) => ({

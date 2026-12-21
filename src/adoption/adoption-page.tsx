@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Moon, Pencil, RotateCcw, SlidersHorizontal, Sun, ZoomIn } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Bell, Check, Moon, Pencil, RotateCcw, SlidersHorizontal, Sun, ZoomIn } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ControlSurface } from "../../registry/liquid-glass/control-surface";
 import { GlassMaterial, GlassRoot } from "../../registry/liquid-glass/glass-root";
 import { LiquidGlass, type GlassMaterialMode } from "../../registry/liquid-glass/liquid-glass";
 import { Navigation } from "../landing/navigation";
@@ -18,6 +19,7 @@ import { tahoeWallpaper } from "../playground/data";
 import { useGlassSupport } from "../playground/glass-support";
 import { popupSettings, popupSurface } from "../playground/popup-glass";
 import { CodeDialog } from "./code-dialog";
+import { AdoptionToaster, showToast } from "./glass-toast";
 import "./adoption.css";
 
 const scenes = [
@@ -30,9 +32,10 @@ const scenes = [
 const presets = ["control", "thin", "regular", "thick"] as const;
 type Preset = typeof presets[number];
 
-function Artwork({ scene, zoom, grid }: { scene: number; zoom: number; grid: boolean }) {
+function Artwork({ scene, zoom, grid, mirror }: { scene: number; zoom: number; grid: boolean; mirror: boolean }) {
+  const scale = zoom / 100;
   return (
-    <div className="adoption-image" style={{ backgroundImage: scenes[scene].image, scale: zoom / 100 }}>
+    <div className="adoption-image" style={{ backgroundImage: scenes[scene].image, scale: mirror ? `-${scale} ${scale}` : scale }}>
       {grid && <div className="adoption-grid" />}
     </div>
   );
@@ -47,10 +50,10 @@ function RendererBadge({ stage }: { stage: RefObject<HTMLElement | null> }) {
     function read() {
       const faces = node.querySelectorAll('[data-glass-backdrop="true"]');
       const lit = [...faces].filter(face => face.getAttribute("data-glass-optics") === "lit").length;
-      setCounts({ lit, total: faces.length });
+      setCounts(previous => previous.lit === lit && previous.total === faces.length ? previous : { lit, total: faces.length });
     }
     const observer = new MutationObserver(read);
-    observer.observe(node, { subtree: true, attributes: true, attributeFilter: ["data-glass-optics"] });
+    observer.observe(node, { subtree: true, childList: true, attributeFilter: ["data-glass-optics"] });
     read();
     return () => observer.disconnect();
   }, [stage]);
@@ -111,10 +114,13 @@ export default function AdoptionPage() {
   const [scene, setScene] = useState(0);
   const [name, setName] = useState(scenes[0].name);
   const [grid, setGrid] = useState(false);
+  const [mirror, setMirror] = useState(false);
   const [zoom, setZoom] = useState(125);
   const css = fallback || failed;
   const finish = { mode, material: preset };
-  const art = { scene, grid, zoom };
+  const part = <ControlSurface material={preset} materialMode={mode} />;
+  const art = { scene, grid, zoom, mirror };
+  const title = name.trim() || scenes[scene].name;
 
   function chooseScene(index: number) {
     setScene(index);
@@ -126,6 +132,7 @@ export default function AdoptionPage() {
     setMode("dark");
     setPreset("control");
     setGrid(false);
+    setMirror(false);
     setZoom(125);
   }
 
@@ -153,11 +160,7 @@ export default function AdoptionPage() {
                   <div className="adoption-renderer">
                     <RendererBadge stage={stage} />
                     <label htmlFor="force-css">Fallback Only</label>
-                    <div className="adoption-toggle">
-                      <Face mode="dark" radius={14}>
-                        <Switch id="force-css" checked={fallback} onCheckedChange={setFallback} />
-                      </Face>
-                    </div>
+                    <Switch id="force-css" checked={fallback} onCheckedChange={setFallback} thumbContent={part} />
                   </div>
                 </header>
                 <div className="adoption-samples">
@@ -168,11 +171,9 @@ export default function AdoptionPage() {
                         <Face {...finish}>
                           <CodeDialog mode={mode} material={preset} css={css} />
                         </Face>
-                        <Face {...finish}>
-                          <Button variant="ghost" size="icon" onClick={reset} title="Reset samples" aria-label="Reset samples">
-                            <RotateCcw aria-hidden />
-                          </Button>
-                        </Face>
+                        <Button variant="ghost" size="icon" onClick={reset} title="Reset samples" aria-label="Reset samples">
+                          <RotateCcw aria-hidden />
+                        </Button>
                       </div>
                     </div>
                     <div className="adoption-row">
@@ -185,25 +186,37 @@ export default function AdoptionPage() {
                     </div>
                     <div className="adoption-row">
                       <span>Tabs</span>
-                      <Face {...finish}>
-                        <Tabs value={mode} onValueChange={value => setMode(value as GlassMaterialMode)}>
-                          <TabsList aria-label="Glass appearance">
-                            <TabsTrigger value="dark"><Moon aria-hidden />Dark</TabsTrigger>
-                            <TabsTrigger value="light"><Sun aria-hidden />Light</TabsTrigger>
-                          </TabsList>
-                          <TabsContent value="dark" className="sr-only">Dark glass selected</TabsContent>
-                          <TabsContent value="light" className="sr-only">Light glass selected</TabsContent>
-                        </Tabs>
-                      </Face>
+                      <Tabs value={mode} onValueChange={value => setMode(value as GlassMaterialMode)}>
+                        <TabsList aria-label="Glass appearance">
+                          <TabsTrigger value="dark" data-glass-control="">
+                            {mode === "dark" && part}
+                            <span><Moon aria-hidden />Dark</span>
+                          </TabsTrigger>
+                          <TabsTrigger value="light" data-glass-control="">
+                            {mode === "light" && part}
+                            <span><Sun aria-hidden />Light</span>
+                          </TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="dark" className="sr-only">Dark glass selected</TabsContent>
+                        <TabsContent value="light" className="sr-only">Light glass selected</TabsContent>
+                      </Tabs>
                     </div>
                     <div className="adoption-row">
                       <span>Slider</span>
-                      <Face {...finish}>
+                      <div className="adoption-zoom">
                         <ZoomIn aria-hidden />
                         <Slider aria-label="Backdrop zoom" min={100} max={200} value={[zoom]}
+                          thumbContent={part} style={{ "--fraction": (zoom - 100) / 100 } as CSSProperties}
                           onValueChange={([value]) => setZoom(value)} />
                         <output>{zoom}%</output>
-                      </Face>
+                      </div>
+                    </div>
+                    <div className="adoption-row">
+                      <label htmlFor="sample-mirror">Switch</label>
+                      <div className="adoption-check">
+                        <Switch id="sample-mirror" checked={mirror} onCheckedChange={setMirror} thumbContent={part} />
+                        <label htmlFor="sample-mirror">Mirror backdrop</label>
+                      </div>
                     </div>
                     <div className="adoption-row">
                       <label htmlFor="sample-grid">Checkbox</label>
@@ -214,6 +227,12 @@ export default function AdoptionPage() {
                         <label htmlFor="sample-grid">Show grid</label>
                       </div>
                     </div>
+                    <div className="adoption-row">
+                      <span>Sonner</span>
+                      <Button className="adoption-toast-trigger" variant="ghost" onClick={showToast}>
+                        <Bell aria-hidden />Show toast
+                      </Button>
+                    </div>
                   </div>
                   <LiquidGlass material={preset === "control" ? "panel" : preset} materialMode={mode}
                     borderRadius={32} width="100%" height="auto" pointerAttraction={false}>
@@ -222,7 +241,7 @@ export default function AdoptionPage() {
                       <CardHeader>
                         <div>
                           <span>Backdrop · {preset}</span>
-                          <CardTitle>{name.trim() || scenes[scene].name}</CardTitle>
+                          <CardTitle>{title}</CardTitle>
                         </div>
                         <MaterialPicker preset={preset} change={setPreset} />
                       </CardHeader>
@@ -241,6 +260,7 @@ export default function AdoptionPage() {
           </section>
         </main>
       </div>
+      <AdoptionToaster title={title} zoom={zoom} mode={mode} material={preset} />
     </GlassRoot>
   );
 }

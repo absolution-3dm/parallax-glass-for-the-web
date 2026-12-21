@@ -122,8 +122,8 @@ function setup({
   const [bar, panel] = shells as unknown as HTMLElement[];
   if (pagePortal) {
     vi.stubGlobal("HTMLElement", EventTarget);
-    Object.assign(mount, { parentElement: document.body });
-    Object.assign(panel, { parentElement: mount });
+    Object.assign(mount, { parentElement: document.body, style: { opacity: "1" }, getAnimations: () => [] });
+    Object.assign(panel, { parentElement: mount, getAnimations: () => [] });
   }
   const page = { levels: new Map([[bar, 0], [panel, 1]]), labels: new Map(), portals: [panel], passes: 2, total: 2 };
   const projection = pagePortal ? {

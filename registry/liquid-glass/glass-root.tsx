@@ -3,7 +3,7 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { supportsGlassStage } from "./browser-support";
 import { GlassMaterialContext } from "./paint/glass-paint";
-import { samePage } from "./page-order";
+import { samePage, transparentPortalNode } from "./page-order";
 import { discoverScenes, portalMount, projectScene, surfaceSelector, type ScenePlan } from "./root-planes";
 import { materials, watchPreviews } from "./region-previews";
 import { observeNearViewport } from "./viewport-visibility";
@@ -168,9 +168,11 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
   // but only a change in paint order or eligibility needs rediscovery.
   const order = (mount: Element) => {
     const style = getComputedStyle(mount);
-    return [style.position, style.zIndex, style.display, style.visibility, style.opacity === "0"].join("/");
+    return [style.position, style.zIndex, style.display, style.visibility, transparentPortalNode(mount, style)].join("/");
   };
   const ordering = new WeakMap<Element, string>();
+  const orderChanged = (target: EventTarget | null) => target instanceof HTMLElement &&
+    ordering.has(target) && order(target) !== ordering.get(target);
   const mounts = new MutationObserver(records => {
     if (records.some(({ target, attributeName, addedNodes, removedNodes }) => {
       if (target === document.body) {
@@ -178,8 +180,7 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
         return [...addedNodes, ...removedNodes].some(n => n instanceof HTMLElement && ordering.has(n));
       }
       return target instanceof HTMLElement && (attributeName === "open" || attributeName === "popover" ||
-        attributeName?.startsWith("data-glass-") ||
-        (ordering.has(target) && order(target) !== ordering.get(target)));
+        attributeName === "data-glass-css" || attributeName === "data-glass-backdrop" || orderChanged(target));
     })) sync();
   });
   function sync() {
@@ -192,8 +193,8 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
       // The inner surface can hide independently of its fixed mount.
       for (let node: HTMLElement | null = shell; node && node !== document.body; node = node.parentElement) {
         ordering.set(node, order(node));
-        mounts.observe(node, { attributes: true,
-          attributeFilter: ["class", "style", "hidden", "open", "popover", "data-glass-css", "data-glass-backdrop"] });
+        // Libraries also use data attributes to show portals without animation.
+        mounts.observe(node, { attributes: true });
       }
     }
     ancestors = new WeakSet();
@@ -243,6 +244,13 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
   const toggle = (event: Event) => {
     if (event.target instanceof HTMLElement && portals.has(event.target)) sync();
   };
+  // Fades can start and finish without a DOM mutation. Replan only if
+  // the registered portal gained or lost eligibility.
+  const motion = (event: Event) => {
+    if (orderChanged(event.target)) sync();
+  };
+  const motionEvents = ["transitionrun", "transitionend", "transitioncancel", "animationstart", "animationend", "animationcancel"];
+  for (const type of motionEvents) document.addEventListener(type, motion, true);
   document.addEventListener("toggle", toggle, true);
   window.addEventListener("resize", sync);
   sync();
@@ -250,6 +258,7 @@ function observeRoot(root: HTMLElement, options: Options, portals: Set<HTMLEleme
     sync,
     update(next: Options) { options = next; sync(); },
     dispose() {
+      for (const type of motionEvents) document.removeEventListener(type, motion, true);
       document.removeEventListener("toggle", toggle, true);
       window.removeEventListener("resize", sync);
       observer.disconnect();

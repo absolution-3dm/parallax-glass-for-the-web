@@ -263,6 +263,23 @@ describe("refraction geometry", () => {
     expect(bounds.strengths[0]).toBeCloseTo(0.4);
   });
 
+  it("prepares a transparent portal before its fade and follows ancestor opacity", () => {
+    const parent = { style: { opacity: "0" } };
+    const pane = Object.assign(pill(16, 180), { parentElement: parent });
+    pane.style.opacity = "0.8";
+    const { bounds, viewport } = measurePills(pane);
+    vi.stubGlobal("document", { body: {} });
+    const portals = [pane as unknown as HTMLElement];
+    const measure = () => bounds.measure(portals, viewport as DOMRectReadOnly, true, portals);
+    expect(measure()).toBe(true);
+    expect(bounds.active).toEqual(portals);
+    expect(bounds.strengths[0]).toBe(0);
+    parent.style.opacity = "0.5";
+    expect(measure()).toBe(true);
+    expect(bounds.strengths[0]).toBeCloseTo(0.4);
+    expect(measure()).toBe(false);
+  });
+
   it("follows the active chip above its parent without a resting lens", () => {
     const chip = pill(20, 80);
     chip.classes.add("glass-segmented-drag-surface");

@@ -147,7 +147,7 @@ export function createGlassBounds(capacity = MAX_SHELLS) {
     return true;
   }
 
-  function measure(shells: HTMLElement[], viewport: DOMRectReadOnly, controlsChanged = true) {
+  function measure(shells: HTMLElement[], viewport: DOMRectReadOnly, controlsChanged = true, portals?: readonly HTMLElement[]) {
     bounds.offsetOnly = false;
     bounds.changedMask = 0;
     // Preserve the stage-local transform as the viewport moves.
@@ -163,7 +163,8 @@ export function createGlassBounds(capacity = MAX_SHELLS) {
     bounds.firstChanged = 0;
     let navigation: HTMLElement | null = null;
     for (const shell of shells) {
-      if (!shell.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const portal = portals?.includes(shell);
+      if (!shell.checkVisibility({ opacityProperty: !portal, visibilityProperty: true })) continue;
       const rect = shell.getBoundingClientRect();
       const style = getComputedStyle(shell);
       // Decorative faces can animate in the shader without moving a DOM layer.
@@ -179,8 +180,14 @@ export function createGlassBounds(capacity = MAX_SHELLS) {
       if (navigation && shell.classList.contains("glass-segmented-surface")) continue;
       if (shell.classList.contains("glass-segmented-drag-surface") &&
           (!navigation || !navigation.contains(shell))) continue;
-      const strength = materialStrength(style);
-      if (!strength) continue;
+      let strength = materialStrength(style);
+      if (portal) {
+        // The page canvas sits outside the portal. Reproduce the opacity
+        // inherited by its live content, including a zero-strength first draw.
+        for (let node = shell.parentElement; node && node !== document.body; node = node.parentElement) {
+          strength *= Number(getComputedStyle(node).opacity);
+        }
+      } else if (!strength) continue;
       if (!bounds.changedMask) bounds.firstChanged = count;
       let changed = false;
       // Use the measured scale for magnetic presses, auto-height previews

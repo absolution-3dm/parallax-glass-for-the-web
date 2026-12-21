@@ -34,15 +34,19 @@ private runtime package. Adjust the example imports to match your aliases.
 
 Run `pnpm dev` and open [Adoption](http://localhost:5173/adoption).
 The [live example](src/adoption/adoption-page.tsx) uses one `GlassRoot`.
-Each `LiquidGlass` wraps a shadcn control with a transparent background.
-The controls keep their Radix behavior, event handlers and focus.
-The main group uses `<GlassMaterial blendWithBackdrop>` for CSS luminosity.
-The fixed Dialog and Popover start their own material scopes.
+The Slider and Switch accept a decorative `ControlSurface` inside their
+Radix thumbs. Only the selected Tabs trigger mounts a surface. Radix
+keeps control of focus, pointer input and keyboard navigation.
+The button, input, checkbox and card use `LiquidGlass` around their content.
 
-The badge counts active WebGL surfaces among the eight in-page examples.
+The badge counts the eight in-page surfaces that WebGL can render.
 Try the striped backdrop, switch between **Dark** and **Light**, and turn
-on **Fallback Only** to compare the same controls in CSS. The slider zooms
-the artwork. The settings button on the card changes the glass preset.
+on **Fallback Only** to compare the same controls in CSS. Use the slider
+to zoom and **Mirror backdrop** to move the switch in either renderer.
+Click **Show toast** repeatedly to stack Sonner notifications. Hover to
+expand the latest three and dismiss any one of them. Each notification
+shows its own renderer and updates as you change the theme or material.
+The settings button on the card changes the glass preset.
 **View code** shows a copyable button example for the selected settings.
 
 ## Automatic glass

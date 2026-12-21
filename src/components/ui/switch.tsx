@@ -5,9 +5,11 @@ import { Switch as SwitchPrimitive } from "radix-ui"
 function Switch({
   className,
   size = "default",
+  thumbContent,
   ...props
 }: React.ComponentProps<typeof SwitchPrimitive.Root> & {
   size?: "sm" | "default"
+  thumbContent?: React.ReactNode
 }) {
   return (
     <SwitchPrimitive.Root
@@ -21,10 +23,13 @@ function Switch({
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
+        data-glass-control={thumbContent ? "" : undefined}
         className={cn(
           "pointer-events-none block rounded-full bg-oklch(1 0 0) ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 data-[state=checked]:translate-x-[calc(100%-2px)] data-[state=unchecked]:translate-x-0 dark:data-[state=checked]:bg-oklch(0.985 0 0) dark:data-[state=unchecked]:bg-oklch(0.145 0 0) dark:bg-oklch(0.145 0 0) dark:dark:data-[state=checked]:bg-oklch(0.205 0 0) dark:dark:data-[state=unchecked]:bg-oklch(0.985 0 0)"
         )}
-      />
+      >
+        {thumbContent}
+      </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>
   )
 }

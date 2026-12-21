@@ -66,8 +66,12 @@ It does not reproduce arbitrary clipping or 3D transforms.
 
 React context identifies portal surfaces belonging to the same root.
 The observer tracks each registered surface up to its fixed mount and
-checks direct body reorders for those mounts. Each eligible fixed mount
-sits directly under `document.body` above the page and any fixed bars.
+checks direct body reorders for those mounts. A running opacity transition
+or animation reserves a pass even on its transparent first frame. The
+renderer multiplies the lens strength by the opacity of its portal
+ancestors as the panel moves. A hidden panel without an active fade
+releases its pass. Each eligible fixed mount sits directly under
+`document.body` above the page and any fixed bars.
 Without bars, an auto or zero z-index also works if the mount follows
 the application in DOM order. Portals use the same
 stacking comparison and each selected portal gets a separate pass after
@@ -101,7 +105,10 @@ original nodes, event handlers and window scroll position survive.
 Native element uploads are scoped to the nearest canvas. For each lower
 portal, the [portal helper](../registry/liquid-glass/portal-ink.ts)
 projects the original content through a shadow slot into a panel-sized
-2D canvas. WebGL blends that canvas over the panel before the next lens
+2D canvas. For an auto-height panel the canvas stays in the layout and
+follows the projected content's height. This keeps a Sonner notification
+from collapsing when another toast appears above it.
+WebGL blends that canvas over the panel before the next lens
 samples it. Once presented, the transparent 2D canvas continues to route
 input to the same controls. A front `LiquidGlass` portal or native popover
 keeps its foreground in ordinary DOM. A fixed `GlassShellBackdrop` panel
@@ -655,6 +662,13 @@ on the locked page in CSS mode. Paint them after the artwork without a fixed
 or transformed ancestor, isolation or a numeric z-index. Drag the panel with
 margins so the fill keeps blending with the wallpaper.
 
+The [Adoption controls](../src/adoption/adoption.css) use the same principle.
+Radix positions the horizontal slider thumb at its center. A negative half-width
+margin replaces its centering transform to keep the lens in the artwork's
+blending group. The switch thumb moves with `left`. Paint the rails outside
+the thumbs so the foreground leaves the WebGL lenses visible. Sonner animates
+its own fixed portal, so the toast uses the isolated shell profile.
+
 ## Visual checks
 
 1. Use [the striped example](../README.md#a-refractive-stage). Inspect
@@ -699,9 +713,11 @@ playwright-cli -s=glass run-code --filename=scripts/measure-glass-dirty.js
 playwright-cli -s=glass close
 ```
 
-The adoption probe exercises shadcn/ui faces on a padded grid. It compares
-control bounds across renderers and checks live inputs, portal glass,
-focus restoration, mobile dragging and automatic CSS fallback.
+The adoption probe compares the bounds of shadcn/ui thumbs and the selected
+tab with their lenses in both renderers. It checks keyboard input, the
+first visible frame of a Sonner toast, hover expansion, individual
+dismissal, renderer changes during a stack, focus restoration,
+mobile dragging and automatic CSS fallback.
 
 The root probe compares pixel changes inside each lens as the title moves
 through both planes. It then exercises CSS, resize, drag, dynamic removal

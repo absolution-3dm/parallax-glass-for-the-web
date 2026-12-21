@@ -497,7 +497,7 @@ export function renderGlass(
     changes.disconnect();
     changes.observe(host, {
       subtree: true, childList: true, attributes: true,
-      attributeFilter: ["style", "class", "hidden", "data-glass-mode", "data-glass-pointer",
+      attributeFilter: ["style", "class", "hidden", "data-state", "data-glass-mode", "data-glass-pointer",
         "data-glass-backdrop", "data-glass-css", "data-glass-layer", "data-glass-reflection-width"],
     });
     for (const portal of [portalSurface, popover]) {
@@ -548,6 +548,9 @@ export function renderGlass(
       for (const shell of page.portals) {
         for (let mount: HTMLElement | null = shell; mount && mount !== document.body; mount = mount.parentElement) {
           changes.observe(mount, { attributes: true, attributeFilter: ["style", "class", "hidden", "data-glass-mode"] });
+          // Promotion can happen during transitionrun, before this mount
+          // has its own listener. Follow the already running transition too.
+          if (mount.getAnimations().some(a => a.playState === "running")) trackMotion(mount);
           if (mount.parentElement === document.body) {
             mount.addEventListener("transitionrun", followAnimation, { signal: motion.signal });
             mount.addEventListener("animationstart", followAnimation, { signal: motion.signal });
@@ -584,6 +587,9 @@ export function renderGlass(
     // Only the lens itself is assigned a plane in a page preview.
     if (!(target instanceof HTMLElement)) return;
     if (!shells.some(shell => target.contains(shell) || shell.contains(target))) return;
+    trackMotion(target);
+  }
+  function trackMotion(target: HTMLElement) {
     moving.add(target);
     if (!animationFrame) animationFrame = requestAnimationFrame(tick);
   }
@@ -870,7 +876,7 @@ export function renderGlass(
       // without a style mutation or resize. Match that same paint sample.
       const foregroundDirty = foregrounds.some(item => item.dirty) || labels.some(item => item.dirty);
       if (!event && foregroundDirty) return;
-      const shifted = bounds.measure(shells, stage, geometryDirty || resized || foregroundDirty);
+      const shifted = bounds.measure(shells, stage, geometryDirty || resized || foregroundDirty, page?.portals);
       const oldX = pointer.x, oldY = pointer.y, oldMask = pointer.mask;
       // Sample the press animation once for the frame. The following
       // native paint can still schedule its next tick or supply new ink.

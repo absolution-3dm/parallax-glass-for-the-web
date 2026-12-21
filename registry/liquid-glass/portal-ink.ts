@@ -30,11 +30,20 @@ export function createPortalInk(shell: HTMLElement, invalidate: () => void, fail
   const canvas = document.createElement("canvas") as DrawableCanvas;
   canvas.setAttribute("content", "drawable");
   canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;z-index:2";
+  // Moving the only in-flow child into an absolute canvas would collapse
+  // an auto-height portal. Keep its place and follow the live slot's size.
+  const autoHeight = (shell.computedStyleMap?.().get("height")?.toString() ?? shell.style.height) === "auto";
+  if (autoHeight) {
+    canvas.style.position = "relative";
+    canvas.style.minWidth = "0";
+    canvas.style.height = label.offsetHeight + "px";
+  }
   const context = canvas.getContext("2d") as DrawableContext | null;
   if (!context?.drawElementImage) throw new Error("Portal drawing unavailable");
   const wrapper = document.createElement("div");
   wrapper.setAttribute("drawable", "");
   wrapper.style.cssText = "position:relative;width:100%;height:100%;border-radius:inherit;overflow:hidden";
+  if (autoHeight) wrapper.style.height = "auto";
   const slot = document.createElement("slot");
   slot.name = "pg-portal-content";
   wrapper.append(slot);
@@ -55,7 +64,12 @@ export function createPortalInk(shell: HTMLElement, invalidate: () => void, fail
   const nativeRatio = () => Math.min(window.devicePixelRatio, 2);
   let ratio = nativeRatio();
   let ready = false, disposed = false, timer = 0;
-  const resize = new ResizeObserver(request);
+  const resize = new ResizeObserver(() => {
+    if (autoHeight && wrapper.offsetHeight !== canvas.clientHeight) {
+      canvas.style.height = wrapper.offsetHeight + "px";
+    }
+    request();
+  });
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -103,6 +117,7 @@ export function createPortalInk(shell: HTMLElement, invalidate: () => void, fail
     canvas.addEventListener("paint", paint);
     canvas.addEventListener("contextlost", fail);
     resize.observe(canvas);
+    if (autoHeight) resize.observe(wrapper);
     timer = window.setTimeout(() => fail(new Error("No portal paint")), 2000);
     canvas.requestPaint();
   } catch (error) {

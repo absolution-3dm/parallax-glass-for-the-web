@@ -33,8 +33,11 @@ it("prerenders the shadcn adoption samples in one root with native CSS lens pain
   for (const slot of ["button", "input", "tabs-list", "slider", "switch", "checkbox", "badge", "card"]) {
     expect(html).toContain(`data-slot="${slot}"`);
   }
+  const parts = [...html.matchAll(/data-slot="(switch-thumb|slider-thumb|tabs-trigger)"[^>]*><span [^>]*class="glass-surface pg-surface"/g)];
+  expect(parts.map(match => match[1]).sort()).toEqual(["slider-thumb", "switch-thumb", "switch-thumb", "tabs-trigger"]);
   expect(html).toContain("Fallback Only");
-  expect(html).not.toMatch(/<canvas|data-glass-optics="lit"|data-slot="dialog-content"/);
+  expect(html).toContain("Show toast");
+  expect(html).not.toMatch(/<canvas|data-glass-optics="lit"|data-slot="dialog-content"|data-sonner-toast/);
 });
 
 it("renders the interactive workbench on its own page", async () => {

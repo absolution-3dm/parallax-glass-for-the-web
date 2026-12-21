@@ -95,17 +95,32 @@ export function selectLenses<T>(backdrops: ReadonlyMap<T, Backdrop<T>>, panels: 
   return { fixed: [...levels.keys()], levels, portals, passes };
 }
 
+// Reserve an entering panel's pass while its first frame is still transparent.
+// A permanently hidden sibling must not use up a pass in a crowded stack.
+export function transparentPortalNode(node: Element, style = getComputedStyle(node)) {
+  return style.opacity === "0" && !node.getAnimations().some(animation =>
+    animation.playState === "running" && animation.effect instanceof KeyframeEffect &&
+    animation.effect.getKeyframes().some(frame => frame.opacity !== undefined));
+}
+
+function portalVisible(shell: HTMLElement) {
+  if (!shell.checkVisibility({ visibilityProperty: true })) return false;
+  for (let node: HTMLElement | null = shell; node && node !== document.body; node = node.parentElement) {
+    if (transparentPortalNode(node)) return false;
+  }
+  return true;
+}
+
 export function orderPage(host: HTMLElement, bars: HTMLElement[], popups: HTMLElement[], selector: string,
   topLayer?: HTMLElement): PageOrder {
   const items = bars.flatMap(bar => [
     ...(bar.matches(selector) ? [bar] : []), ...bar.querySelectorAll<HTMLElement>(selector),
   ]);
   const sort = (nodes: HTMLElement[], root: HTMLElement) => nodes
-    .filter(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
     .map(node => ({ node, path: contexts(node, root) }))
     .sort((a, b) => compareContexts(a.path, b.path)).map(item => item.node);
-  const ordered = sort(items, host);
-  const panels = sort(popups, document.body);
+  const ordered = sort(items.filter(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true })), host);
+  const panels = sort(popups.filter(portalVisible), document.body);
   if (topLayer) panels.push(topLayer);
   const total = ordered.length + panels.length;
   const rects = new Map(ordered.map(shell => [shell, shell.getBoundingClientRect()]));
