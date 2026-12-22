@@ -141,6 +141,7 @@ function bindRefraction(gl: WebGL2RenderingContext, program: WebGLProgram) {
   const contact = uniform("uContact"), contactMask = uniform("uContactMask");
   return {
     program, applyMaterial: bindStudioUniforms(gl, program), viewport, sourceWindow, underlayRows,
+    compositePage: uniform("uCompositePage"),
     rects, radii, faceSizes, inverses, count, gap, strengths, glow, reflectionWidths, bases, fills,
     saturations, selection, selectionFill, navigation, drag, contact, contactMask,
     applyRails(group: ReturnType<typeof createGlassBounds>) {
@@ -284,7 +285,7 @@ export function renderGlass(
     outer && host.parentElement ? underlays.get(host.parentElement) : undefined;
   if (preview?.underlay && !target) return prepared?.discard();
   if (prepared && (target || scrolling)) return prepared.discard();
-  const surface = target ? container : canvas;
+  const surface = target || projection?.native ? container : canvas;
   const source = outer && !target ? document.createElement("canvas") as DrawableCanvas : canvas;
   source.setAttribute("content", "drawable");
   if (source.content !== "drawable") return prepared?.discard();
@@ -294,7 +295,7 @@ export function renderGlass(
   if (outer && !raster?.drawElementImage) return prepared?.discard();
   const native = projection?.native;
   const localStack = !!preview?.publish;
-  const retain = localStack || (!outer && !scrolling && !prepared && foregrounds.length > 0);
+  const retain = localStack || (!outer && !scrolling && !native && !prepared && foregrounds.length > 0);
   const regions = projection?.regions ?? (scrolling && drawable.querySelector<HTMLElement>(":scope > [data-glass-regions]:only-child"));
   const first = regions ? regions.children[0] : null;
   const layer = projection?.underlay ?? (first?.hasAttribute("data-glass-underlay") ? first : null);
@@ -532,7 +533,9 @@ export function renderGlass(
       }
       // Keep the same native slot for bars coming and going, but never
       // upload or blend an empty viewport-sized foreground for a portal.
-      if (page.passes === page.portals.length || (regions && page.passes === 1)) foregrounds = [];
+      const regionHost = native || regions;
+      if (page.passes === page.portals.length ||
+          (page.passes === 1 && regionHost && !regionHost.hasAttribute("data-glass-portals"))) foregrounds = [];
       else if (foregrounds !== nativeForegrounds) {
         foregrounds = nativeForegrounds;
         for (const item of foregrounds) item.dirty = true;
@@ -821,7 +824,7 @@ export function renderGlass(
     if (signal.aborted) return;
     try {
       if (event) {
-        if (!native) recordDamage((event as Event & { changedElements?: Element[] }).changedElements);
+        if (!native || foregrounds.length) recordDamage((event as Event & { changedElements?: Element[] }).changedElements);
       } else if (!cache || !partition || partitionChanged || materialChanged || sourceDirty || sections.length) return;
       const width = surface.clientWidth, height = surface.clientHeight;
       if (!width || !height) return;
@@ -995,8 +998,8 @@ export function renderGlass(
           section.dirty = false;
         }
       } else if (strip && plan.bands.length) {
-        // The section's first native paint will invalidate us if it isn't ready.
-        stripY = window.scrollY;
+        // The sticky layers already follow any pull beyond the document top.
+        stripY = Math.max(0, window.scrollY);
         if (!strip.upload(gl, w, h, stripY)) return;
         uploaded = true;
       } else if (raster && plan.bands.length) {
@@ -1103,7 +1106,8 @@ export function renderGlass(
       const region = inkRegion ? union(pendingRegion, inkRegion) : pendingRegion;
       let sharedDamage: { x: number; y: number; width: number; height: number } | null =
         split && separate && split.resume > 1 ? separate : local;
-      if (strip && bounds.count) {
+      const compositePage = !!page?.portals.length;
+      if (strip && !compositePage && bounds.count) {
         gl.clear(gl.COLOR_BUFFER_BIT);
         sharedDamage = lensDamage(bounds, bounds.rects, settings, 0, stage, w, h);
       }
@@ -1233,6 +1237,7 @@ export function renderGlass(
         gl.bindTexture(gl.TEXTURE_2D, soft);
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform2f(shader.viewport, stage.width, stage.height);
+        if (strip) gl.uniform1i(shader.compositePage, compositePage ? 1 : 0);
         if (layer) gl.uniform2f(shader.underlayRows, view.top, index ? 0 : layerRows);
         // Native uploads start at the top. A framebuffer starts at the
         // bottom. Flip both sharp and filtered reads exactly once per hop.
@@ -1294,6 +1299,7 @@ export function renderGlass(
           gl.useProgram(shader.program);
         }
         if (foreground) {
+          if (strip && damage) gl.disable(gl.SCISSOR_TEST);
           stack!.composite(foreground.index, foreground.node, foreground.dirty || resized, reuse => {
             if (ink && reuse && !resized) {
               const r = pixels(ink, stage, w, h);
@@ -1347,7 +1353,13 @@ export function renderGlass(
         (!strip && !localStack) || materialChanged || partitionChanged || bounds.active.some(shell => !lit.includes(shell))
       ));
       if (check && gl.getError() !== gl.NO_ERROR) throw new Error("Glass draw failed");
-      if (strip && stripY !== undefined) strip.present(stripY);
+      if (strip && stripY !== undefined) {
+        // A drawable paint is presented on the next composite. Publish its
+        // CSS size with the new pixels, never stretch the previous frame.
+        if (canvas.style.width !== width + "px") canvas.style.width = width + "px";
+        if (canvas.style.height !== height + "px") canvas.style.height = height + "px";
+        strip.present(stripY);
+      }
       if (previousRects) {
         previousRects.set(bounds.rects);
         previousCount = bounds.count;

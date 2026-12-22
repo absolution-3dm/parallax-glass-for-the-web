@@ -378,6 +378,17 @@ Its broad face contracts inside the lens and curves up at the rim. The
 DOM mask follows both rounded ends, including during release. The CSS
 fallback always paints the whole track.
 
+The segmented control follows Apple's [For You / Library clip](https://developer.apple.com/tutorials/videos/com.apple.TechnologyOverviews/adoption-guide-segmented-control.mp4)
+in [Adopting Liquid Glass](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass#Controls).
+At 30 fps, compare frames 7–44, 54–95 and 600–624 (zero-based). Measure
+height relative to the resting chip and centre travel relative to the
+distance between stops. The video has unequal segment widths and no
+touch markers. Use the last sequence as a quick transition reference.
+The two drag sequences inform the lift, the horizontal stretch and the
+small compression on landing. The foreground uses the same geometry to
+scale each text label and move the selected color across its letters.
+This preserves one copy of the label and requires no extra texture.
+
 With a single fixed bar in one pass, the browser owns document scrolling.
 Each section keeps its original elements in a live HTML-in-Canvas slot
 at device resolution. A passive scroll listener schedules one animation
@@ -388,6 +399,30 @@ This keeps the compositor from scrolling the sections ahead of the glass
 and avoids waiting for a fresh native paint on each scroll. If the main
 thread stalls, the sections and their refraction wait together. Teardown
 removes both wrappers and restores the ordinary slots.
+
+Direct navigation uses a sticky, viewport-sized containing block. It holds
+both the navigation and the native strip on short pages. With a bounded
+viewport texture, it holds only the navigation. The full-page canvas stays
+sticky in its own frame so it can reserve the original document height.
+The navigation wrapper's negative margin preserves the page origin. During
+elastic overscroll, the browser can move the section slots while reporting
+zero for both the scroll offset and client rectangles. The sticky wrapper
+follows that same motion, including the controls and their text. Only
+in-document offsets move the content inside the slots. Keep native bounce
+enabled and check a high-contrast horizontal edge across a lens at the top
+of the page, both at rest and while pulling past the boundary.
+
+On a page with a fixed bar and glass dialogs, add `data-glass-portals`
+to the same element as `data-glass-regions`. This reserves a stable foreground
+for the bar so its labels stay painted from the first frame of a dialog.
+Keep the dimming overlay in that fixed foreground above the controls and
+mount the dialog itself in a body portal. The next pass reads the complete
+page, bar and overlay before applying blur and reflections.
+
+A native strip expands to viewport size while a portal is active, then
+returns to the bar bounds. Its section slots and WebGL context stay mounted.
+The CSS dimensions change with the finished draw so the compositor never
+stretches the previous strip to fill the screen.
 
 The section canvases retain their backing sizes throughout a scroll.
 This avoids a blank frame while a newly attached canvas waits for its
@@ -737,6 +772,7 @@ playwright-cli -s=glass run-code --filename=scripts/check-pointer-light.js
 playwright-cli -s=glass run-code --filename=scripts/measure-pointer.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-home.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-controls.js
+playwright-cli -s=glass run-code --filename=scripts/check-glass-segmented.js
 playwright-cli -s=glass run-code --filename=scripts/check-adoption.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-scroll.js
 playwright-cli -s=glass run-code --filename=scripts/check-glass-root.js
@@ -757,6 +793,10 @@ vertical and range sliders, resize, elastic limits and reduced motion.
 It samples the blue fill against achromatic stripes to verify that the
 rim bends and the centre stays narrow. It also checks that
 losing the WebGL context during a press restores the entire rail.
+
+The segmented probe checks both renderers for chip size, label scaling
+at the midpoint, reversal, touch cancellation, drag after resize, a parent
+rejecting a selection, disabled items and reduced motion.
 
 The adoption probe compares the bounds of shadcn/ui thumbs and the selected
 tab with their lenses in both renderers. It checks keyboard input, the

@@ -105,6 +105,13 @@ export function scrollRegions(main: HTMLElement, frame: HTMLElement, invalidate:
       x1 = Math.max(x1, rect.right);
       y1 = Math.max(y1, rect.bottom);
     }
+    // Keep the fixed foreground in viewport coordinates. A scrim can
+    // cover every row until the last portal finishes fading out.
+    if (page.portals.length || main.hasAttribute("data-glass-portals")) {
+      x0 = 0;
+      x1 = document.documentElement.clientWidth;
+    }
+    if (page.portals.length) y1 = innerHeight;
     left = Math.max(0, Math.floor(x0 - pad));
     width = Math.min(document.documentElement.clientWidth, Math.ceil(x1 + pad)) - left;
     height = Math.min(innerHeight, Math.ceil(y1 + pad));

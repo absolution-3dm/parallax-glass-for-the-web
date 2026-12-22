@@ -46,12 +46,17 @@ export function ProjectFilter() {
 }
 ```
 
-The active selection follows a press or drag. Its leading edge follows the
-pointer while a spring delays the trailing edge. The extra width is limited
-to 22% of the pressed width and recedes when movement slows. In a WebGL
-stage, the bar refracts the backdrop. The pressed chip adds only highlights
-and reflections, so the rim of the bar stays in place as the chip moves.
-Labels stay sharp throughout the gesture.
+The default selection lifts from 40 to 56 CSS pixels high and widens by
+14%. Set `radialExpansion` to specify a fixed expansion on every side.
+During a drag, the leading edge pulls ahead of the spring by up to 8% of
+one item width. The chip compresses slightly on landing. A click or arrow
+key moves the selection with a shorter lift. Reduced motion skips the
+lift and snap animations.
+
+In a WebGL stage the bar refracts the backdrop. The pressed chip adds
+highlights and reflections while the bar stays in place. Plain text grows
+under the moving chip and changes color at its edges. Custom React labels
+retain their own layout. Each item keeps a single live, accessible label.
 
 The control reports the selected value on release. Use `onValueChange` for
 filtering or navigation. An item with an `href` renders as a link and

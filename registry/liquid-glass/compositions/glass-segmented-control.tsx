@@ -68,28 +68,18 @@ export type GlassSegmentedControlProps = GlassControlProps & {
   style?: CSSProperties;
 };
 
-// Governs chipX (horizontal position) whenever it's *not* under direct
-// pointer control: releasing a drag onto a new/same item, or an external
-// `value` change moving the chip programmatically. Softer than the press
-// spring so the settle reads as "gliding to rest" rather than "snapping".
-const CHIP_SNAP_SPRING = { type: "spring", stiffness: 320, damping: 32, mass: 0.9 } as const;
-// Governs chipPress (0→1 "how popped-out is the glass" amount) on press/release.
-// Stiffer and lighter than the snap spring so the glass visibly pops the
-// instant a finger/cursor lands, rather than lagging behind the position change.
-const CHIP_PRESS_SPRING = { type: "spring", stiffness: 500, damping: 38, mass: 0.65 } as const;
-// Click-to-switch (as opposed to drag-to-switch) doesn't use a spring — it's a
-// single fixed-duration timeline so the position glide and the glass
-// pop-then-fade (see switchToIndex's `times` array) stay in lockstep instead
-// of drifting apart if a spring under- or over-shoots.
-const CHIP_SWITCH_DURATION = 0.68;
-const CHIP_SWITCH_EASE = [0.16, 0.84, 0.18, 1] as const;
-// A press+release with less movement than this counts as "just a tap": the
-// resulting click is allowed through instead of being swallowed as a drag.
+// Apple's For You / Library example lifts in about 230 ms. A short
+// switch peaks earlier and starts settling before the glide ends.
+const LIFT = { duration: 0.25, ease: [0.41, 0.2, 0.48, 1] } as const;
+const GLIDE = { duration: 0.57, ease: [0.4, -0.035, 0.4, 1.04] } as const;
+const SNAP = { type: "spring", stiffness: 440, damping: 29, mass: 0.95 } as const;
+const LAND = { type: "spring", stiffness: 310, damping: 20, mass: 0.95, velocity: 0 } as const;
 const CHIP_DRAG_CLICK_CANCEL_PX = 4;
-// The pointer pulls the front. A spring follows it and stretches the trailing
-// edge until the body catches up, even if the pointer is still down.
-const CHIP_DRAG_STRETCH_RATIO = 0.22;
-const CHIP_BODY_SPRING = { stiffness: 320, damping: 28, mass: 0.8 } as const;
+const CHIP_BODY_SPRING = { stiffness: 510, damping: 34, mass: 0.75 } as const;
+
+function reduceMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 /**
  * Liquid-glass segmented control (Aave-style tab pill). The selected chip can
@@ -113,7 +103,7 @@ export function GlassSegmentedControl({
   itemWidth = 76,
   itemHeight = 40,
   padding = 4,
-  radialExpansion = 8,
+  radialExpansion,
   material = "navigation",
   pressedMaterial = "selectionPressed",
   materialMode = "dark",
@@ -126,9 +116,10 @@ export function GlassSegmentedControl({
 }: GlassSegmentedControlProps) {
   const width = items.length * itemWidth + padding * 2;
   const height = itemHeight + padding * 2;
-  const chipFinalWidth = itemWidth + radialExpansion * 2;
-  const chipFinalHeight = itemHeight + radialExpansion * 2;
-  const chipFinalRadius = chipFinalHeight / 2;
+  // The stock lens expands more vertically than horizontally. Preserve
+  // the symmetric inset for callers that specify their own expansion.
+  const growY = radialExpansion ?? itemHeight * 0.2;
+  const growX = radialExpansion ?? itemWidth * 0.07;
 
   const [selected, setSelected] = useState(defaultValue);
   const index = items.findIndex(item => item.value === (value ?? selected));
@@ -141,30 +132,33 @@ export function GlassSegmentedControl({
   const initialX = padding + activeIndex * itemWidth;
   const focusIndex = items[activeIndex]?.disabled ? items.findIndex(item => !item.disabled) : activeIndex;
 
-  // The resting fill tracks its snap position. The pressed layer animates independently.
-  const [pillX, setPillX] = useState(initialX);
   const navRef = useRef<HTMLElement>(null);
   const itemRefs = useRef<Array<HTMLElement | null>>([]);
-
-  const chipX = useMotionValue<number>(initialX);
-  const chipPress = useMotionValue(0); // eased 0→1 press amount (pop while held)
+  const chipX = useMotionValue(initialX);
+  const chipPress = useMotionValue(0);
   const chipBodyX = useSpring(chipX, CHIP_BODY_SPRING);
   const chipDrag = useMotionValue(0);
   const chipTrail = useTransform(() => {
-    const limit = chipFinalWidth * CHIP_DRAG_STRETCH_RATIO;
-    return limit > 0 ? limit * Math.tanh((chipX.get() - chipBodyX.get()) / limit) * chipDrag.get() : 0;
+    const limit = itemWidth * 0.08;
+    return limit > 0 ? limit * Math.tanh((chipX.get() - chipBodyX.get()) / (2 * limit)) * chipDrag.get() : 0;
   });
-  const chipWidth = useTransform(
-    () => itemWidth + (radialExpansion * 2 + Math.abs(chipTrail.get())) * chipPress.get(),
-  );
-  const chipHeight = useTransform(chipPress, [0, 1], [itemHeight, chipFinalHeight]);
-  const chipTop = useTransform(chipPress, [0, 1], [padding, padding - radialExpansion]);
-  // Extend the left edge on a rightward pull and the right edge on a leftward pull.
-  const chipVisualX = useTransform(
-    () => chipX.get() - (radialExpansion + Math.max(0, chipTrail.get())) * chipPress.get(),
-  );
-  const restingFillOpacity = useTransform(chipPress, [0, 0.35, 1], [1, 0.35, 0]);
-  const dragGlassOpacity = useTransform(chipPress, [0, 0.25, 1], [0, 0.85, 1]);
+  // A negative press is the small compression just after landing. Keep
+  // both the fill and the outline on the same centre through the rebound.
+  const chipWidth = useTransform(() => {
+    const p = chipPress.get();
+    return itemWidth + (p < 0 ? 4 * growX : 2 * growX + Math.abs(chipTrail.get())) * p;
+  });
+  // A fast horizontal stretch takes a little height out of the lens.
+  const chipHeight = useTransform(() => {
+    const squash = Math.min(growY * 0.4, Math.abs(chipTrail.get()) * 0.36);
+    return itemHeight + (2 * growY - squash) * chipPress.get();
+  });
+  const chipTop = useTransform(() => padding + (itemHeight - chipHeight.get()) / 2);
+  const chipCenter = useTransform(() => chipX.get() + itemWidth / 2 - chipTrail.get() * chipPress.get() * 0.15);
+  const chipVisualX = useTransform(() => chipCenter.get() - chipWidth.get() / 2);
+  const restingFillOpacity = useTransform(chipPress, [0, 0.5, 1], [1, 0.4, 0]);
+  const dragGlassOpacity = useTransform(chipPress, [0, 0.45, 1], [0, 0.9, 1]);
+  const labelZoom = useTransform(() => chipPress.get() * 0.155);
 
   // The preview uses the same enlarged lens and selection fade as a real press.
   useLayoutEffect(() => {
@@ -178,13 +172,12 @@ export function GlassSegmentedControl({
   // `measure()` can run) isn't at x=0; corrected to real measured positions
   // by the layout effect below before the user can interact.
   const snapsRef = useRef<number[]>(items.map((_, index) => padding + index * itemWidth));
-  // Mirrors `activeIndex` into a ref so pointer/animation callbacks (which are
-  // memoized once and read "the current active index" long after they were
-  // created) always see the latest value instead of a stale render's closure.
   const activeIndexRef = useRef(activeIndex);
-  // True only while a pointer-drag owns chipX; guards the selection-driven
-  // spring effect below from fighting the user's own drag.
-  const draggingRef = useRef(false);
+  const mounted = useRef(false);
+  // A release requests a settle even if a controlled parent keeps the
+  // old value. Animate to the committed selection in the layout effect.
+  const [gesture, setGesture] = useState<{ tap?: number; velocity?: number }>({});
+  const lastGesture = useRef(gesture);
   // Live state for the in-progress drag gesture, or null when idle.
   // `pointerId` pins this drag to the specific finger/cursor that started it —
   // required once touch is allowed, since a second finger touching the chip
@@ -203,18 +196,6 @@ export function GlassSegmentedControl({
   // Set when a drag traveled far enough to *not* count as a tap; the very
   // next click event on the item is swallowed once, then this resets.
   const suppressClickRef = useRef(false);
-  // True only while `switchToIndex`'s click-driven timeline is running;
-  // suppresses the selection-driven spring effect the same way `draggingRef`
-  // does, so a click mid-animation doesn't get fought by two timelines at once.
-  const switchingRef = useRef(false);
-  // Incremented on every switchToIndex call so an in-flight (awaited) call
-  // that gets superseded by a newer one knows not to clear `switchingRef`
-  // out from under the newer call once its own animation resolves.
-  const switchEpochRef = useRef(0);
-
-  useEffect(() => {
-    activeIndexRef.current = activeIndex;
-  }, [activeIndex]);
 
   // Plain linear scan — snaps.length is the item count (a handful at most for
   // any realistic segmented control), so this is cheaper than it looks and
@@ -234,9 +215,6 @@ export function GlassSegmentedControl({
     return best;
   }, [items]);
 
-  // Single measurement pass: refreshes both the drag-snap positions and the
-  // resting pill's target (one DOM read instead of two separate ones).
-  //
   // Use layout offsets (`offsetLeft`), not `getBoundingClientRect`. Under an
   // ancestor 3D tilt (hero orbit, etc.) screen-space deltas are foreshortened
   // along X, so the last snap lands short of the real item and the fill
@@ -248,9 +226,10 @@ export function GlassSegmentedControl({
     const lefts = itemRefs.current.map((el) => (el ? el.offsetLeft : null));
     if (!lefts.every((x): x is number => x !== null)) return;
     snapsRef.current = lefts;
-    const activeLeft = lefts[activeIndex];
-    if (activeLeft !== undefined) setPillX(activeLeft);
-  }, [items.length, activeIndex, itemWidth, padding]);
+    itemRefs.current.forEach((el, i) => {
+      el?.style.setProperty("--glass-item-center", String(lefts[i] + itemWidth / 2));
+    });
+  }, [items.length, itemWidth, padding]);
 
   // Press-drag of the active chip. Handlers are stable and read the latest
   // active index / snaps via refs so add/removeEventListener pair up cleanly.
@@ -286,15 +265,15 @@ export function GlassSegmentedControl({
       const clamped = Math.max(lo, Math.min(hi, raw));
       // Rubber past the ends so it feels elastic — but truly bounded: tanh
       // matches the linear 0.12 give right at the edge (tanh(x) ≈ x for
-      // small x) while asymptoting to ±radialExpansion however far the
+      // small x) while asymptoting to ±growX however far the
       // pointer keeps going, instead of growing without bound.
       const overshoot = raw - clamped;
-      const bounded = radialExpansion > 0
-        ? radialExpansion * Math.tanh((overshoot * 0.12) / radialExpansion)
+      const bounded = growX > 0
+        ? growX * Math.tanh((overshoot * 0.12) / growX)
         : 0;
       chipX.set(clamped + bounded);
     },
-    [chipX, radialExpansion],
+    [chipX, growX],
   );
 
   // Shared by pointerup (deliberate release) and pointercancel (the OS/browser
@@ -308,50 +287,37 @@ export function GlassSegmentedControl({
       dragAbortRef.current?.abort();
       dragAbortRef.current = null;
       dragRef.current = null;
-      draggingRef.current = false;
-      animate(chipDrag, 0, CHIP_SNAP_SPRING);
-      animate(chipPress, pressedPreview ? 1 : 0, CHIP_SNAP_SPRING);
+      const targetIndex = nearestSnapIndex(chipX.get());
+      const commit = event.type === "pointerup" && targetIndex !== activeIndexRef.current;
+      const rest = pressedPreview ? 1 : 0;
+      const trail = commit ? chipTrail.get() : 0;
+      const distance = snapsRef.current[targetIndex] - chipX.get();
+      // Capture the trailing edge's momentum before clearing the drag,
+      // even if React commits the new value on a later frame.
+      const velocity = distance * trail > 0 ? trail * 44 : 0;
+      if (reduceMotion()) {
+        chipDrag.jump(0);
+        chipPress.jump(rest);
+      } else {
+        animate(chipDrag, 0, SNAP);
+        // When the finger has nearly reached the next stop, let the
+        // trailing edge catch up before the chip shrinks into place.
+        const remaining = Math.abs(distance) / Math.max(1, itemWidth);
+        const delay = Math.min(0.105, Math.abs(velocity) / 1800) * Math.max(0, 1 - 2 * remaining);
+        animate(chipPress, rest, { ...LAND, delay });
+      }
       suppressClickRef.current = event.type === "pointerup" && drag.moved > CHIP_DRAG_CLICK_CANCEL_PX;
 
-      const targetIndex = nearestSnapIndex(chipX.get());
-      if (event.type === "pointerup" && targetIndex !== activeIndexRef.current) {
-        onValueChange(items[targetIndex].value);
-      } else {
-        animate(chipX, snapsRef.current[activeIndexRef.current], CHIP_SNAP_SPRING);
-      }
+      if (commit) onValueChange(items[targetIndex].value);
+      setGesture({ velocity });
     },
-    [chipX, chipPress, chipDrag, items, nearestSnapIndex, onValueChange, pressedPreview],
+    [chipX, chipPress, chipDrag, chipTrail, itemWidth, items, nearestSnapIndex, onValueChange, pressedPreview],
   );
 
-  // Click switching shares one overlapping timeline: movement and the glass
-  // ramp start together, then the glass fades back during the final portion
-  // of the same inertial glide.
-  const switchToIndex = useCallback(
-    async (index: number) => {
-      const epoch = ++switchEpochRef.current;
-      switchingRef.current = true;
-      measure();
-
-      onValueChange(items[index].value);
-      const movement = animate(chipX, snapsRef.current[index], {
-        duration: CHIP_SWITCH_DURATION,
-        ease: CHIP_SWITCH_EASE,
-      });
-      if (pressedPreview) {
-        chipPress.set(1);
-        await movement;
-      } else {
-        const material = animate(chipPress, [chipPress.get(), 1, 1, 0], {
-          duration: CHIP_SWITCH_DURATION,
-          times: [0, 0.24, 0.62, 1],
-          ease: "easeInOut",
-        });
-        await Promise.all([movement, material]);
-      }
-      if (epoch === switchEpochRef.current) switchingRef.current = false;
-    },
-    [chipPress, chipX, items, measure, onValueChange, pressedPreview],
-  );
+  const switchToIndex = (index: number) => {
+    onValueChange(items[index].value);
+    setGesture({ tap: index });
+  };
 
   const handleChipPointerDown = useCallback(
     (index: number) => (event: ReactPointerEvent<HTMLElement>) => {
@@ -359,16 +325,13 @@ export function GlassSegmentedControl({
       // `button !== 0` still filters out e.g. a right-click drag with the
       // mouse; touch/pen report button 0 on contact, so this one check works
       // uniformly across all pointer types — no separate mouse/touch branch.
-      if (event.button !== 0 || dragRef.current) return;
+      if (!event.isPrimary || event.button !== 0 || dragRef.current) return;
       suppressClickRef.current = false;
       if (index !== activeIndexRef.current) return;
       measure();
       // A new grab takes ownership from an in-flight snap or click timeline.
       chipX.stop();
       chipPress.stop();
-      ++switchEpochRef.current;
-      switchingRef.current = false;
-      draggingRef.current = true;
       dragRef.current = {
         pointerId: event.pointerId,
         pointerX: event.clientX,
@@ -376,12 +339,13 @@ export function GlassSegmentedControl({
         moved: 0,
       };
       chipBodyX.jump(chipX.get());
-      chipDrag.jump(1);
+      const reduced = reduceMotion();
+      chipDrag.jump(reduced ? 0 : 1);
       // Route all subsequent events for this gesture to the item itself
       // (rather than whatever the finger/cursor happens to be over) so a
       // touch drifting off the small item's hit box mid-drag doesn't drop it.
       event.currentTarget.setPointerCapture(event.pointerId);
-      animate(chipPress, 1, CHIP_PRESS_SPRING);
+      if (!reduced) animate(chipPress, 1, LIFT);
       dragAbortRef.current?.abort();
       const ac = new AbortController();
       dragAbortRef.current = ac;
@@ -394,42 +358,52 @@ export function GlassSegmentedControl({
 
   useLayoutEffect(() => {
     measure();
-  }, [measure]);
-
-  // Spring the chip to the resting item whenever selection/layout changes —
-  // unless a drag currently owns it. This is the click/external-select glide.
-  // (snapsRef/pillX are already fresh by the time this runs: the layout
-  // effect above measures synchronously earlier in the same commit.)
-  useEffect(() => {
-    if (draggingRef.current || switchingRef.current) return;
-    const controls = animate(chipX, pillX, CHIP_SNAP_SPRING);
-    return () => controls.stop();
-  }, [pillX, chipX]);
+    const current = gesture !== lastGesture.current ? gesture : undefined;
+    const tap = current?.tap === activeIndex;
+    lastGesture.current = gesture;
+    activeIndexRef.current = activeIndex;
+    const x = snapsRef.current[activeIndex];
+    if (dragRef.current || x === undefined) return;
+    if (!mounted.current || reduceMotion()) {
+      mounted.current = true;
+      chipX.jump(x);
+      chipPress.jump(pressedPreview ? 1 : 0);
+      return;
+    }
+    if (tap && !pressedPreview) {
+      animate(chipPress, [chipPress.get(), 0.8, 0], {
+        duration: 0.55,
+        times: [0, 0.36, 1],
+        ease: [[0.38, 0.06, 0.53, 1], [0.36, 0, 0.37, 1]],
+      });
+    }
+    // Motion replaces the previous animation on this value, including
+    // interrupted taps and changes made by the controlled parent.
+    const velocity = current?.velocity ?? 0;
+    animate(chipX, x, tap ? GLIDE : { ...SNAP, velocity: velocity * (x - chipX.get()) > 0 ? velocity : 0 });
+  }, [activeIndex, chipPress, chipX, gesture, measure, pressedPreview]);
 
   useEffect(() => {
     let cancelled = false;
-    if (typeof document !== "undefined" && document.fonts) {
-      document.fonts.ready.then(() => {
-        if (!cancelled) measure();
-      });
-    }
-    const rafId = requestAnimationFrame(() => {
+    const sync = () => {
+      const index = activeIndexRef.current;
+      const previous = snapsRef.current[index];
       measure();
-    });
-    window.addEventListener("resize", measure);
+      const x = snapsRef.current[index];
+      if (!dragRef.current && x !== undefined && x !== previous) chipX.jump(x);
+    };
+    document.fonts?.ready.then(() => { if (!cancelled) sync(); });
+    window.addEventListener("resize", sync);
     return () => {
       cancelled = true;
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", sync);
     };
-  }, [measure]);
+  }, [chipX, measure]);
 
   useEffect(() => () => {
     dragAbortRef.current?.abort();
-    draggingRef.current = false;
     dragRef.current = null;
-    chipDrag.jump(0);
-  }, [chipDrag]);
+  }, []);
 
   // iOS Safari can still start a text selection (word-select highlight, then
   // the selection-menu callout) from rapid repeated taps even though every
@@ -461,7 +435,7 @@ export function GlassSegmentedControl({
       stateLayer={
         <motion.span
           className="glass-state-chip"
-          style={{ width: itemWidth, height: itemHeight, top: padding, x: chipX }}
+          style={{ width: chipWidth, height: chipHeight, top: chipTop, x: chipVisualX }}
         >
           <motion.span
             className="glass-state-chip__fill"
@@ -492,7 +466,7 @@ export function GlassSegmentedControl({
             <LiquidGlass
               width="100%"
               height="100%"
-              borderRadius={chipFinalRadius}
+              borderRadius={999}
               backdrop={false}
               renderer={renderer}
               pointerHighlight={false}
@@ -505,7 +479,7 @@ export function GlassSegmentedControl({
       }
       style={style}
     >
-      <nav
+      <motion.nav
         ref={navRef}
         role="tablist"
         data-slot="segmented-control"
@@ -527,11 +501,25 @@ export function GlassSegmentedControl({
         // selection on itself via the `select-none` Tailwind class, but a
         // fast tap landing a few px off-target, right on the bare nav
         // background, wasn't otherwise covered by that per-item rule.
-        style={{ padding, touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}
+        style={{
+          padding, touchAction: "none", userSelect: "none", WebkitUserSelect: "none",
+          "--glass-segment-center": chipCenter,
+          "--glass-segment-width": chipWidth,
+          "--glass-segment-zoom": labelZoom,
+          "--glass-item-width": itemWidth,
+        } as MotionCssVars<{
+          "--glass-segment-center": MotionValue<number>;
+          "--glass-segment-width": MotionValue<number>;
+          "--glass-segment-zoom": MotionValue<number>;
+          "--glass-item-width": number;
+        }>}
       >
         {items.map((item, index) => {
           const isActive = index === activeIndex;
           const unavailable = disabled || item.disabled;
+          const content = typeof item.label === "string" || typeof item.label === "number"
+            ? <span className="glass-segmented-label">{item.label}</span>
+            : item.label;
           const commonProps = {
             "data-slot": "segmented-control-item",
             "data-state": isActive ? "active" : "inactive",
@@ -558,7 +546,7 @@ export function GlassSegmentedControl({
               event.preventDefault();
               const target = enabled[(next + enabled.length) % enabled.length];
               itemRefs.current[target]?.focus({ preventScroll: true });
-              if (target !== activeIndex) void switchToIndex(target);
+              if (target !== activeIndex) switchToIndex(target);
             },
             ref: (node: HTMLElement | null) => {
               itemRefs.current[index] = node;
@@ -581,6 +569,7 @@ export function GlassSegmentedControl({
             style: {
               width: itemWidth,
               height: itemHeight,
+              "--glass-item-center": padding + (index + 0.5) * itemWidth,
               // `none`, not the Tailwind `touch-manipulation` default: a touch
               // landing on the active item can turn into a chip drag, and
               // once it does we want zero native gesture handling (including
@@ -598,8 +587,8 @@ export function GlassSegmentedControl({
             } as CSSProperties,
           };
 
-          const onSelect = (event: { preventDefault: () => void }) => {
-            if (unavailable || suppressClickRef.current) {
+          const onSelect = (event: React.MouseEvent<HTMLElement>) => {
+            if (unavailable || (event.detail && suppressClickRef.current)) {
               suppressClickRef.current = false;
               event.preventDefault();
               return;
@@ -607,7 +596,7 @@ export function GlassSegmentedControl({
             if (index === activeIndexRef.current) {
               onValueChange(item.value);
             } else {
-              void switchToIndex(index);
+              switchToIndex(index);
             }
           };
 
@@ -630,7 +619,7 @@ export function GlassSegmentedControl({
                   onSelect(event);
                 }}
               >
-                {item.label}
+                {content}
               </a>
             );
           }
@@ -644,11 +633,11 @@ export function GlassSegmentedControl({
               disabled={unavailable}
               onClick={(event) => onSelect(event)}
             >
-              {item.label}
+              {content}
             </button>
           );
         })}
-      </nav>
+      </motion.nav>
     </LiquidGlass>
   );
 }

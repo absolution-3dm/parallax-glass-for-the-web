@@ -154,11 +154,16 @@ function pagePlan(host: HTMLElement, branches: Branch[], portals: Set<HTMLElemen
   const marked = documentRoot?.hasAttribute("data-glass-regions");
   const inferred = !marked && documentRoot && (managedDrawables.has(documentRoot) || previewDocument(documentRoot));
   const regions = marked || inferred ? documentRoot : undefined;
-  // A single fixed plane over animated sections needs no foreground copy.
-  const direct = !!regions && order.passes === 1 && !order.portals.length;
+  // Reserve a stable foreground for pages with modals. Moving live labels
+  // into a drawable on demand drops them for its first frame.
+  const direct = !!regions && order.passes === 1 && !order.portals.length &&
+    !regions.hasAttribute("data-glass-portals");
   // Retained slots are RGBA at device resolution. For large documents
   // use the bounded viewport texture instead of allocating every section.
-  const native = direct && (!!inferred || regions.dataset.glassRegions === "native") && !!order.levels.size &&
+  // Opening a portal above one fixed pass can expand the existing strip.
+  // Keep the section slots mounted so neither handoff presents a blank page.
+  const native = !!regions && order.passes === 1 + order.portals.length &&
+    (!!inferred || regions.dataset.glassRegions === "native") && !!order.levels.size &&
     canSplitForeground(regions.firstElementChild) &&
     fixed.length === 1 && fixed[0].style.position === "fixed" &&
     regions.clientWidth * regions.clientHeight * window.devicePixelRatio ** 2 <= 32 * 1024 ** 2;
@@ -338,10 +343,6 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
   for (const section of sections) managedDrawables.add(section);
   const frame = document.createElement("div");
   frame.style.cssText = scrolling || viewport ? "position:relative;display:flow-root" : "position:absolute;inset:0";
-  if (native) {
-    const z = getComputedStyle(planes[2][0]).zIndex;
-    frame.style.cssText = "position:fixed;top:0;pointer-events:none;z-index:" + z;
-  }
   const layers = planes.slice(1, -1).map((_, index) => ({ id: String(index) }));
   function wrapper(index: number) {
     const node = document.createElement("div");
@@ -358,12 +359,30 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
     return node;
   }
   const drawable = wrapper(0);
-  const foregrounds = native ? [] : viewport ? [wrapper(1)] : layers.map((_, index) => wrapper(index + 1));
+  const foregrounds = viewport ? [wrapper(1)] : layers.map((_, index) => wrapper(index + 1));
   const leading = document.createElement("slot");
   leading.name = "pg-plane-header";
-  if (scrolling) shadow.insertBefore(leading, top);
-  shadow.insertBefore(frame, top);
   const spacer = document.createElement("div");
+  const stickyBars = viewport && !!initial.regions;
+  if (stickyBars) {
+    // During elastic overscroll the compositor can move a sticky canvas
+    // without changing scrollY. Keep direct DOM labels on the same layer.
+    // A native strip rides inside it. The full-page canvas is already sticky
+    // and its frame must stay in flow to preserve the document height.
+    spacer.style.cssText = "position:sticky;top:0;height:100dvh;margin-bottom:-100dvh;" +
+      "transform:translateZ(0);pointer-events:none";
+    if (native) {
+      frame.style.cssText = "position:absolute;top:0;pointer-events:none";
+      spacer.append(frame);
+    }
+    leading.style.pointerEvents = "auto";
+    spacer.append(leading);
+    shadow.insertBefore(spacer, top);
+  }
+  if (!native) {
+    if (scrolling) shadow.insertBefore(leading, top);
+    shadow.insertBefore(frame, top);
+  }
   if (!native && mode !== "overlay") {
     drawable.style.cssText = "position:relative;display:flow-root;box-sizing:border-box;width:100%;height:auto;pointer-events:none";
   }
@@ -390,6 +409,12 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
       while (layers.length < count) layers.push({ id: String(layers.length) });
       host.dataset.glassPlanes = String(page.passes);
     }
+    if (stickyBars) {
+      // A portal can move the same bars into the drawable foreground.
+      const front = planes[planes.length - 1].at(-1) ?? (native ? planes[1].at(-1) : undefined);
+      spacer.hidden = !front;
+      if (front) spacer.style.zIndex = getComputedStyle(front).zIndex;
+    }
     const oldHeader = header;
     const barsChanged = header !== scene.header || footer !== scene.footer;
     header = scene.header;
@@ -404,8 +429,9 @@ export function projectScene(host: HTMLElement, initial: ScenePlan) {
     assignments.clear();
     for (const [node, i] of next) {
       assignments.set(node, i);
-      if (i === planes.length - 1 && node !== header) continue;
-      const name = node === header ? leading.name : "pg-plane-" + i;
+      const front = i === planes.length - 1;
+      if (front && !stickyBars && node !== header) continue;
+      const name = front || node === header ? leading.name : "pg-plane-" + i;
       assigned.set(node, name);
       if (node.slot !== name) node.slot = name;
     }

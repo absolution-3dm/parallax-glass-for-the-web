@@ -64,6 +64,7 @@ ${single ? "#define SINGLE_LENS" : ""}
 precision highp float;
 
 uniform sampler2D uPage;
+${overlay ? "uniform bool uCompositePage;" : ""}
 uniform sampler2D u_blurredBg;
 uniform int u_blurRadius;
 uniform vec4 u_tint;
@@ -505,7 +506,10 @@ vec4 paintHit(int i, Hit hit, vec4 through, float pixel) {
     painted = scene;
   }
   vec4 lit = lightSurface(painted, hit.surface, through, hit.point, i);
-  if (i == uNavigation && uSelectionFill.y > 0.0) {
+  if (i == uNavigation) {
+    // Leave the track's refraction intact but let the moving rim read
+    // through it without a second bright line across the raised chip.
+    lit = mix(painted, lit, 0.18);
     float alpha = uSelectionFill.y * u_selectionStrength * selectionCoverage(hit.point, pixel);
     lit = mix(lit, vec4(vec3(uSelectionFill.x), 1.0), alpha);
   }
@@ -601,7 +605,9 @@ void main() {
   vec2 stepPx = vec2(dFdx(pagePoint.x), -dFdy(pagePoint.y));
   float pixel = max(stepPx.x, stepPx.y);
   float footprint = 0.75 * pixel; // round up the half diagonal
-  color = ${overlay ? "vec4(0.0)" : "rawPage(pageUV(pagePoint))"};
+  // An isolated strip is transparent outside its lenses. A portal needs
+  // the complete page in its input before compositing the bar's foreground.
+  color = ${overlay ? "uCompositePage ? rawPage(pageUV(pagePoint)) : vec4(0.0)" : "rawPage(pageUV(pagePoint))"};
   float pad = footprint;
   float tail = u_shadowFactor > 0.0 ? 5.0 * u_shadowExpand : 0.0;
   pad += tail + abs(u_shadowPosition.y);
@@ -623,7 +629,7 @@ void main() {
       vec2 shadowPoint = facePoint(i, pagePoint - u_shadowPosition, size);
       vec2 shadowBox = abs(shadowPoint) - size;
       float d = abs(boxDepth(shadowBox, radius));
-      float strength = uStrengths[i];
+      float strength = uStrengths[i] * (i == uNavigation ? 0.18 : 1.0);
       // The lifted switch casts a colored shadow on its DOM thumb.
       // Fade the neutral shadow as the lens grows past the track.
       if ((uRailMask & (1 << i)) != 0 && switchRail(i)) {

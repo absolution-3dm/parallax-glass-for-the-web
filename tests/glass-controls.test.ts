@@ -104,11 +104,11 @@ describe("glass controls", () => {
     const items = [{ value: "a", label: "A", disabled: true }, { value: "b", label: "B" }, { value: "c", label: "C" }];
     for (const [props, expected] of [[{}, "B"], [{ defaultValue: "c" }, "C"], [{ value: "b" }, "B"]] as const) {
       const html = render(h(SegmentedControl, { ...props, items }));
-      const buttons = html.match(/<button[^>]*>[^<]*<\/button>/g)!;
+      const buttons = html.match(/<button\b[^>]*>.*?<\/button>/g)!;
       expect(buttons[0]).toContain('disabled=""');
       const selected = buttons.filter(tag => tag.includes('aria-selected="true"'));
       expect(selected).toHaveLength(1);
-      expect(selected[0]).toContain(`>${expected}</button>`);
+      expect(selected[0]).toContain(`class="glass-segmented-label">${expected}</span>`);
       expect(selected[0].toLowerCase()).toContain('tabindex="0"');
     }
   });

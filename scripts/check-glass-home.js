@@ -81,6 +81,21 @@ async page => {
     await checkBand();
     const nav = tab.locator(".landing-nav");
     const top = (await nav.boundingBox()).y;
+    // A compositor-only bounce is invisible to scrollY and client rects.
+    // Both the glass and its controls must move with the sticky sections.
+    assert(await nav.evaluate(node => {
+      const anchor = node.assignedSlot?.parentElement;
+      const canvas = node.closest(".landing").shadowRoot.querySelector("canvas");
+      if (!anchor?.contains(canvas) || getComputedStyle(anchor).position !== "sticky" ||
+          getComputedStyle(document.documentElement).overscrollBehaviorY !== "auto") return false;
+      // A shift of the sticky layer must carry the fixed descendants too.
+      const y = element => element.getBoundingClientRect().top;
+      const headerTop = y(node), stripTop = y(canvas);
+      anchor.style.translate = "0 15px";
+      const aligned = y(node) === headerTop + 15 && y(canvas) === stripTop + 15;
+      anchor.style.removeProperty("translate");
+      return aligned;
+    }), "Navigation and glass do not share native elastic scrolling");
     assert(await nav.locator(".site-nav-glass .glass-surface, [role=tab]").count() === 0,
       "Expected a single navigation surface with ordinary links");
     // Scrolling through the gallery must preserve both the title canvas
@@ -270,6 +285,8 @@ async page => {
     assert(await restored.evaluate(n => n === document.querySelector(".opening .wallpaper img") &&
       n.isConnected && n.offsetWidth && n.offsetHeight), "Failed to restore the original hero artwork");
     assert(await returnedMain.evaluate(n => n.isConnected && n === document.getElementById("top")), "Replaced the page");
+    assert(await nav.evaluate(node => !node.slot && getComputedStyle(node).position === "fixed"),
+      "Did not release the navigation after context loss");
     assert(await returnedMain.evaluate(n => !n.shadowRoot?.querySelector("canvas") &&
       !n.firstElementChild.shadowRoot?.querySelector("canvas")), "Leaked an active section");
     await trigger.click();

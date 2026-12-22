@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setGlassOffsetY, watchGlassPaint } from "../surface";
 import * as portalInk from "../portal-ink";
+import * as regions from "../scroll-regions";
 import * as glassLayers from "./glass-layers";
 import { preparePreview, renderGlass } from "./render-glass";
 
@@ -13,13 +14,13 @@ afterEach(() => {
 // keeps filtering inline so every draw here is a complete refraction draw.
 function setup({
   scrolling = false, nested = false, decorative = false, sectioned = false, underlay = false, maxPixelRatio = 2,
-  withPopover = false, layered = false, localScroll = false, pagePortal = false,
+  withPopover = false, layered = false, localScroll = false, pagePortal = false, native = false,
 } = {}, parentSection?: object) {
   const loseContext = vi.fn();
   const gl = {
     isContextLost: () => false,
     getExtension: (name: string) => name === "WEBGL_lose_context" ? { loseContext } : null,
-    BLEND: 8, ONE: 1, ONE_MINUS_SRC_ALPHA: 9, blendFunc: vi.fn(),
+    BLEND: 8, ONE: 1, ONE_MINUS_SRC_ALPHA: 9, blendFunc: vi.fn(), clear: vi.fn(),
     DRAW_FRAMEBUFFER: 6, COLOR_BUFFER_BIT: 7, NEAREST: 10, blitFramebuffer: vi.fn(),
     SCISSOR_TEST: 5, enable: vi.fn(), disable: vi.fn(), scissor: vi.fn(),
     NO_ERROR: 0, getError: vi.fn(() => 0), getParameter: () => 4096,
@@ -127,6 +128,7 @@ function setup({
   }
   const page = { levels: new Map([[bar, 0], [panel, 1]]), labels: new Map(), portals: [panel], passes: 2, total: 2 };
   const projection = pagePortal ? {
+    native: native ? { hasAttribute: () => true } as unknown as HTMLElement : undefined,
     foregrounds: layered ? [ink as unknown as HTMLElement] : [],
     plane: (node: HTMLElement) => page.levels.get(node) ?? -1, page,
   } : localScroll ? {
@@ -178,6 +180,34 @@ function setupUnderlay() {
 }
 
 describe("stage paint lifecycle", () => {
+  it("keeps native section slots and refreshes a fading foreground before portal refraction", () => {
+    const strip = {
+      upload: vi.fn(() => true), present: vi.fn(), layout: vi.fn(), publish: vi.fn(), dispose: vi.fn(),
+    };
+    vi.spyOn(regions, "scrollRegions").mockReturnValue(strip);
+    const { page, gl, ink, runtime, paint, container, canvas, onFallback } =
+      setup({ native: true, pagePortal: true, layered: true });
+    paint([ink]);
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCompositePage", 1);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledOnce();
+    paint([ink]);
+    expect(gl.texElementSubImage2D).toHaveBeenCalledTimes(2);
+    expect(strip.upload).toHaveBeenCalledOnce();
+
+    page.levels.delete(page.portals.pop()!);
+    page.passes = page.total = 1;
+    container.clientHeight = 160;
+    runtime.update({ blurRadius: 1 }, null, null, [{ id: "rear" }]);
+    expect(canvas.style).toMatchObject({ height: "480px" });
+    paint([ink]);
+    expect(canvas.style).toMatchObject({ height: "160px" });
+    expect(gl.uniform1i).toHaveBeenCalledWith("uCompositePage", 0);
+    expect(gl.clear).toHaveBeenCalledOnce();
+    expect(onFallback).not.toHaveBeenCalled();
+    expect(strip.dispose).not.toHaveBeenCalled();
+    runtime.dispose();
+  });
+
   it("releases a shared context exactly once when its owner unmounts", () => {
     const { page, art } = setupUnderlay();
     art.runtime.dispose();
